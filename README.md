@@ -8,20 +8,37 @@
 
 实现映射、设计令牌与 M1–M3 落地顺序见 [`docs/prototype/README.md`](docs/prototype/README.md)。原型的设计工作区为 Open Design 项目 `Oh My AstrBot`。
 
-## 环境准备与初始化说明
+## 环境准备与运行
 
-> 当前仓库已完成 Dart/Flutter 应用层目录结构与配置初始化。由于初始化环境未检测到本地 Flutter SDK，原生平台宿主目录（`android/`、`ios/`）需在安装 Flutter SDK 后执行以下命令生成：
+项目已包含 `android/`、`ios/` 原生宿主工程，基于 **Flutter 3.50.1 / Dart 3.14**（Material 3，使用新的 `material_ui` / `cupertino_ui` 包）。
 
 ```bash
-# 1. 生成 Android 与 iOS 原生工程壳（不会覆盖已有的 lib/ 与 pubspec.yaml）
-flutter create . --platforms=android,ios --project-name oh_my_astrbot
+# Flutter SDK 安装在本机 ~/flutter（如尚未加入 PATH）
+export PATH="$HOME/flutter/bin:$PATH"
 
-# 2. 拉取依赖
+# 1. 拉取依赖
 flutter pub get
 
-# 3. 运行测试或启动调试
+# 2. 静态检查与测试
+flutter analyze
+flutter test
+
+# 3. 运行（连接 Android 设备或启动模拟器）
 flutter run
+
+# 4. 构建调试包
+flutter build apk --debug
 ```
+
+> Android 清单已声明 `INTERNET`、`RECORD_AUDIO` 权限并允许明文 HTTP，用于连接局域网自托管实例；HTTPS 自签名证书按实例 SHA-256 指纹信任，不会全局关闭 TLS 校验。iOS 已声明麦克风、语音识别、相册与相机用途说明。
+
+## 已实现能力（M1–M3）
+
+- **连接与安全（M1）**：HTTP/HTTPS 实例连接、API Key 使用系统安全存储（Android Keystore / iOS Keychain）、Scope 体检、自签名证书指纹确认、多实例切换。
+- **流式对话（M1）**：`POST /api/v1/chat` SSE 流式输出、Markdown/代码块、Thinking 折叠卡片、Tool Call 状态与参数/结果、停止生成、断线续传。
+- **会话与附件（M1）**：会话抽屉搜索/分组/重命名/删除/批量删除、草稿本地保存、图片与文件上传、图片预览。
+- **对话控制（M2）**：重新生成、编辑用户消息、Config Profile / Persona / Provider·Model 切换、Artifact 沙箱预览与导出。
+- **语音与轻运维（M3）**：语音输入（STT）、回复朗读（TTS）、Bot / MCP / 插件 / Skill 状态与启停、IM 主动消息、深浅色主题与触感反馈。
 
 ## 目录架构（Feature-First Clean Architecture）
 

@@ -1,0 +1,82 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
+
+void main() {
+  group('ChatHistoryParser', () {
+    test('parses session metadata and AstrBot segments', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'session': {
+            'id': 's-1',
+            'display_name': '周报整理',
+            'created_at': '2026-11-01T09:30:00Z',
+            'updated_at': '2026-11-02T10:00:00Z',
+          },
+          'messages': [
+            {
+              'id': 'm-1',
+              'role': 'user',
+              'content': [
+                {'type': 'plain', 'text': '帮我整理本周进展'},
+              ],
+              'created_at': '2026-11-01T09:31:00Z',
+            },
+            {
+              'id': 'm-2',
+              'role': 'assistant',
+              'content': [
+                {'type': 'reasoning', 'text': '先回顾提交记录'},
+                {'type': 'plain', 'text': '好的。'},
+              ],
+              'created_at': '2026-11-01T09:32:00Z',
+            },
+          ],
+        },
+      );
+
+      expect(parsed.session.id, 's-1');
+      expect(parsed.session.title, '周报整理');
+      expect(parsed.messages, hasLength(2));
+      expect(parsed.messages.first.role, ChatRole.user);
+      expect(parsed.messages.first.text, '帮我整理本周进展');
+      expect(parsed.messages.last.text, '好的。');
+      expect(parsed.messages.last.reasoningText, '先回顾提交记录');
+      expect(parsed.session.preview, '好的。');
+    });
+
+    test('accepts a bare list wrapped in data and uses fallback id', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'data': {
+            'items': [
+              {'role': 'user', 'content': 'hello'},
+              {'role': 'assistant', 'content': 'world'},
+            ],
+          },
+        },
+        fallbackSessionId: 'fallback',
+      );
+
+      expect(parsed.session.id, 'fallback');
+      expect(
+          parsed.messages.map((message) => message.text), ['hello', 'world']);
+    });
+
+    test('drops malformed messages instead of throwing', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'messages': [
+            null,
+            'not-a-map',
+            {'role': 'assistant', 'content': 'ok'},
+          ],
+        },
+        fallbackSessionId: 's',
+      );
+
+      expect(parsed.messages, hasLength(1));
+      expect(parsed.messages.single.text, 'ok');
+    });
+  });
+}
