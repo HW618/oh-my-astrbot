@@ -1,0 +1,2575 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Oh My AstrBot · 移动端高保真原型</title>
+  <style>
+    :root, [data-theme="light"] {
+      --stage: #e9e6de;
+      --bg: #faf9f5;
+      --bg-deep: #f5f4ed;
+      --surface: #ffffff;
+      --surface-soft: #f3f1ea;
+      --surface-muted: #efede4;
+      --ink: #141413;
+      --ink-2: #3d3d3a;
+      --muted: #6e6c66;
+      --subtle: #8b8981;
+      --line: #e8e6dc;
+      --line-strong: #d6d3c8;
+      --accent: #c96442;
+      --accent-deep: #a94f31;
+      --accent-soft: #f5e6dd;
+      --accent-faint: #fbf1eb;
+      --on-accent: #fffaf5;
+      --success: #3f7a5a;
+      --success-soft: #e9f2ec;
+      --warning: #96652b;
+      --warning-soft: #f8efdf;
+      --danger: #b53333;
+      --danger-soft: #f8e8e4;
+      --code-bg: #1d1c1a;
+      --code-fg: #f2efe7;
+      --scrim: rgba(20, 20, 19, 0.42);
+      --user-bubble: #ede9de;
+      --glass: rgba(250, 249, 245, 0.88);
+      --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04), 0 8px 24px rgba(20, 20, 19, 0.05);
+      --shadow-float: 0 18px 48px rgba(20, 20, 19, 0.16);
+      --font-display: "Iowan Old Style", "Charter", "Songti SC", "Noto Serif SC", Georgia, serif;
+      --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+    }
+
+    [data-theme="dark"] {
+      --stage: #0c0c0b;
+      --bg: #1a1917;
+      --bg-deep: #141413;
+      --surface: #242320;
+      --surface-soft: #2b2a27;
+      --surface-muted: #201f1d;
+      --ink: #f7f4ec;
+      --ink-2: #d8d4c9;
+      --muted: #a8a49a;
+      --subtle: #817e75;
+      --line: #34322e;
+      --line-strong: #474540;
+      --accent: #d97757;
+      --accent-deep: #e08b6f;
+      --accent-soft: rgba(217, 119, 87, 0.16);
+      --accent-faint: rgba(217, 119, 87, 0.08);
+      --on-accent: #1a1917;
+      --success: #8bb99f;
+      --success-soft: rgba(63, 122, 90, 0.2);
+      --warning: #d8ac6d;
+      --warning-soft: rgba(150, 101, 43, 0.2);
+      --danger: #e0857e;
+      --danger-soft: rgba(181, 51, 51, 0.18);
+      --code-bg: #0f0f0e;
+      --code-fg: #e9e5da;
+      --scrim: rgba(0, 0, 0, 0.62);
+      --user-bubble: #2e2c29;
+      --glass: rgba(26, 25, 23, 0.9);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 10px 28px rgba(0, 0, 0, 0.22);
+      --shadow-float: 0 22px 56px rgba(0, 0, 0, 0.5);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 34px;
+      padding: 24px;
+      background:
+        radial-gradient(48% 60% at 50% 8%, rgba(201, 100, 66, 0.1), transparent 72%),
+        var(--stage);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      transition: background 220ms ease, color 220ms ease;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    button:active { transform: scale(0.975); }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #3898ec;
+      outline-offset: 2px;
+    }
+    h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    .ic { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .ic.sm { width: 15px; height: 15px; }
+    .ic.xs { width: 13px; height: 13px; }
+    .ic.fill { fill: currentColor; stroke: none; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .serif { font-family: var(--font-display); font-weight: 500; }
+    .muted { color: var(--muted); }
+    .subtle { color: var(--subtle); }
+
+    .inspector {
+      width: 264px;
+      flex: 0 0 264px;
+      align-self: center;
+      max-height: calc(100dvh - 48px);
+      overflow-y: auto;
+      padding: 22px 20px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 26px;
+      background: rgba(255, 255, 255, 0.58);
+      box-shadow: 0 24px 60px rgba(20, 20, 19, 0.1);
+      backdrop-filter: blur(24px);
+    }
+    [data-theme="dark"] .inspector {
+      border-color: rgba(255, 255, 255, 0.06);
+      background: rgba(36, 35, 32, 0.72);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+    }
+    .brandline { display: flex; align-items: center; gap: 10px; }
+    .brandmark {
+      width: 34px; height: 34px; flex: 0 0 34px;
+      display: grid; place-items: center;
+      border-radius: 11px;
+      background: var(--accent);
+      color: var(--on-accent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 14px rgba(201, 100, 66, 0.24);
+    }
+    .brandmark svg { width: 20px; height: 20px; }
+    .brandname { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
+    .brandsub { margin-top: 2px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle); }
+    .insp-section { margin-top: 24px; }
+    .insp-label {
+      margin-bottom: 9px;
+      font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--subtle);
+    }
+    .navlist { display: flex; flex-direction: column; gap: 3px; }
+    .navitem {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 9px 9px;
+      border-radius: 11px;
+      text-align: left;
+      color: var(--muted);
+      transition: background 160ms ease, color 160ms ease;
+    }
+    .navitem:hover { background: rgba(20, 20, 19, 0.04); color: var(--ink); }
+    [data-theme="dark"] .navitem:hover { background: rgba(255, 255, 255, 0.05); }
+    .navitem.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(20, 20, 19, 0.06); }
+    [data-theme="dark"] .navitem.active { background: var(--surface-soft); }
+    .navitem .num { font-family: var(--font-mono); font-size: 9px; color: var(--subtle); }
+    .navitem .navcopy { min-width: 0; display: block; }
+    .navitem .navtitle { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .navitem .navdesc { display: block; margin-top: 1px; font-size: 10px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .navitem .tag { font-family: var(--font-mono); font-size: 8px; color: var(--accent); background: var(--accent-soft); padding: 2px 5px; border-radius: 999px; }
+    .insp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .mini-btn {
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 10.5px;
+      box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03);
+    }
+    .mini-btn:hover { border-color: var(--line-strong); }
+    .theme-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    .theme-row .theme-copy { font-size: 11.5px; font-weight: 600; }
+    .theme-row .theme-sub { font-size: 9.5px; color: var(--subtle); margin-top: 1px; }
+    .insp-foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      line-height: 1.7;
+      color: var(--subtle);
+    }
+
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .device {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      flex: 0 0 auto;
+      border-radius: 54px;
+      padding: 11px;
+      background: linear-gradient(155deg, #34322e 0%, #171614 46%, #0b0b0a 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+        inset 0 0 0 2px rgba(0, 0, 0, 0.7),
+        0 40px 90px -18px rgba(20, 20, 19, 0.5),
+        0 14px 34px -14px rgba(20, 20, 19, 0.4);
+      isolation: isolate;
+    }
+    .device::before, .device::after {
+      content: "";
+      position: absolute;
+      width: 3px;
+      top: 132px;
+      bottom: 120px;
+      border-radius: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.07) 12%, transparent 24%, transparent 76%, rgba(255, 255, 255, 0.05) 88%, transparent);
+      pointer-events: none;
+    }
+    .device::before { left: -1px; }
+    .device::after { right: -1px; }
+    .rail { position: absolute; width: 3px; border-radius: 2px; background: #0a0a09; }
+    .rail.r1 { left: -3px; top: 178px; height: 30px; }
+    .rail.r2 { left: -3px; top: 224px; height: 56px; }
+    .rail.r3 { left: -3px; top: 292px; height: 56px; }
+    .rail.r4 { right: -3px; top: 258px; height: 94px; }
+    .device-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 44px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      transition: background 220ms ease;
+    }
+    .punch {
+      position: absolute;
+      z-index: 60;
+      top: 13px;
+      left: 50%;
+      width: 11px;
+      height: 11px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: #050505;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06), inset 0 0 2px rgba(120, 160, 255, 0.5);
+      pointer-events: none;
+    }
+    .statusbar {
+      flex: 0 0 42px;
+      padding: 13px 24px 0;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      position: relative;
+      z-index: 55;
+    }
+    .statusbar .right { display: inline-flex; align-items: center; gap: 5px; }
+    .statusbar svg { width: 16px; height: 11px; fill: currentColor; }
+    .statusbar .battery { width: 24px; }
+    .app { position: relative; flex: 1 1 auto; overflow: hidden; }
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--ink);
+      overflow: hidden;
+    }
+    .screen.active { display: flex; animation: screen-in 180ms ease both; }
+    @keyframes screen-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: none; }
+    }
+    .gesture {
+      position: absolute;
+      z-index: 70;
+      left: 50%;
+      bottom: 7px;
+      width: 118px;
+      height: 4px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: var(--ink);
+      opacity: 0.72;
+      pointer-events: none;
+    }
+    .stage-caption {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--subtle);
+    }
+    .stage-caption .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
+
+    .topbar {
+      flex: 0 0 auto;
+      min-height: 52px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      z-index: 20;
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+    }
+    .topbar.hairline { border-bottom: 1px solid var(--line); }
+    .iconbtn {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      color: var(--ink-2);
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .iconbtn:hover { background: var(--surface-soft); color: var(--ink); }
+    .iconbtn.accent { color: var(--accent); }
+    .topbar-title {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+    }
+    .topbar-title .t { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .topbar-title .s { font-family: var(--font-mono); font-size: 9px; color: var(--subtle); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .online-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px var(--success-soft); }
+    .topbar-left { display: flex; align-items: center; gap: 2px; }
+    .topbar-right { display: flex; align-items: center; gap: 2px; }
+    .screen-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
+      overscroll-behavior: contain;
+      padding-bottom: 30px;
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+    }
+    .screen-body::-webkit-scrollbar, .messages::-webkit-scrollbar, .drawer-list::-webkit-scrollbar, .hscroll::-webkit-scrollbar { display: none; }
+    .pad { padding-left: 20px; padding-right: 20px; }
+    .overline {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--subtle);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow-card);
+    }
+    .card.flat { box-shadow: none; }
+    .card.tint { background: var(--surface-soft); }
+    .primary {
+      width: 100%;
+      min-height: 47px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 18px rgba(201, 100, 66, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: background 160ms ease, opacity 160ms ease;
+    }
+    .primary:hover { background: var(--accent-deep); }
+    .primary:disabled { opacity: 0.5; cursor: wait; }
+    .secondary {
+      min-height: 40px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .textbtn { color: var(--accent); font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; gap: 4px; }
+    .textbtn:hover { color: var(--accent-deep); }
+    .divider { height: 1px; background: var(--line); }
+    .vdivider { width: 1px; align-self: stretch; background: var(--line); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.01em;
+      background: var(--surface-soft);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.ok { background: var(--success-soft); color: var(--success); }
+    .pill.warn { background: var(--warning-soft); color: var(--warning); }
+    .pill.bad { background: var(--danger-soft); color: var(--danger); }
+    .pill.accent { background: var(--accent-soft); color: var(--accent-deep); }
+    .section-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .section-label .l { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--subtle); }
+    .section-label .r { font-size: 11px; color: var(--accent); font-weight: 600; }
+    .list { display: flex; flex-direction: column; }
+    .listrow {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 0;
+      border-top: 1px solid var(--line);
+    }
+    .listrow:first-child { border-top: 0; padding-top: 2px; }
+    .listrow:last-child { padding-bottom: 2px; }
+    .listrow .grow { flex: 1; min-width: 0; display: block; }
+    .listrow .title { font-size: 13px; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 6px; }
+    .listrow .sub { display: block; margin-top: 2px; font-size: 10.5px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .square-icon {
+      width: 38px; height: 38px; flex: 0 0 38px;
+      border-radius: 11px;
+      display: grid; place-items: center;
+      background: var(--surface-soft);
+      color: var(--ink-2);
+      border: 1px solid var(--line);
+    }
+    .square-icon.accent { background: var(--accent-soft); color: var(--accent-deep); border-color: transparent; }
+    .square-icon.success { background: var(--success-soft); color: var(--success); border-color: transparent; }
+    .switch {
+      width: 40px; height: 23px; flex: 0 0 40px;
+      border-radius: 999px;
+      background: var(--line-strong);
+      position: relative;
+      transition: background 180ms ease;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 17px; height: 17px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      transition: transform 180ms ease;
+    }
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(17px); }
+    .seg {
+      display: flex;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+    }
+    .seg button {
+      flex: 1;
+      min-height: 30px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .seg button.active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 650;
+      box-shadow: 0 1px 3px rgba(20, 20, 19, 0.08);
+    }
+    .hscroll { overflow-x: auto; scrollbar-width: none; }
+    .chips { display: flex; gap: 6px; }
+    .chip {
+      flex: 0 0 auto;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    .chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+    .notice {
+      display: flex;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .notice.warn { background: var(--warning-soft); border-color: transparent; color: var(--warning); }
+    .notice.danger { background: var(--danger-soft); border-color: transparent; color: var(--danger); }
+    .notice .ic { flex: 0 0 auto; margin-top: 1px; }
+    .empty-hint { color: var(--subtle); font-size: 11.5px; text-align: center; padding: 22px 10px; }
+
+    .connect-hero { padding: 18px 22px 0; }
+    .connect-brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+    .connect-brand .left { display: flex; align-items: center; gap: 9px; }
+    .connect-brand .wordmark { font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+    .connect-brand .ver { font-family: var(--font-mono); font-size: 9px; color: var(--subtle); }
+    .connect-hero h1 { margin-top: 8px; font-family: var(--font-display); font-size: 32px; line-height: 1.12; letter-spacing: -0.025em; font-weight: 500; }
+    .connect-hero p { margin-top: 9px; font-size: 12.5px; line-height: 1.58; color: var(--muted); max-width: 300px; }
+    .connect-form { padding: 18px 20px 18px; }
+    .field { margin-bottom: 11px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
+    .inputwrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--bg);
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .inputwrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-faint); }
+    .inputwrap .ic { color: var(--subtle); flex: 0 0 auto; }
+    .inputwrap input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 13px; color: var(--ink); }
+    .inputwrap input::placeholder { color: var(--subtle); }
+    .inputwrap .suffix { font-family: var(--font-mono); font-size: 9px; color: var(--subtle); white-space: nowrap; }
+    .two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .scope-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+    .scope-chip {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+    }
+    .scope-chip .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--success); }
+    .scope-chip.off { opacity: 0.55; }
+    .scope-chip.off .dot { background: var(--subtle); }
+    .scope-result {
+      margin-top: 12px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      background: var(--success-soft);
+      border: 1px solid transparent;
+      color: var(--success);
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .scope-result .head { display: flex; align-items: center; gap: 6px; font-weight: 650; }
+    .scope-result .detail { margin-top: 4px; color: var(--muted); }
+    .connect-actions { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .connect-foot { display: flex; align-items: flex-start; gap: 7px; margin-top: 14px; color: var(--subtle); font-size: 9.5px; line-height: 1.55; }
+    .connect-foot .ic { flex: 0 0 auto; }
+    .recent {
+      margin: 0 20px 24px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+    }
+    .linkline { color: var(--accent); font-size: 11px; font-weight: 600; }
+
+    .messages {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
+      padding: 4px 18px 16px;
+      scroll-behavior: smooth;
+    }
+    .date-sep { display: flex; align-items: center; gap: 10px; margin: 6px 0 18px; color: var(--subtle); font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.06em; }
+    .date-sep::before, .date-sep::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .msg { margin-bottom: 20px; }
+    .msg.user { display: flex; justify-content: flex-end; }
+    .msg.user .bubble {
+      max-width: 84%;
+      padding: 11px 14px;
+      border-radius: 18px 18px 6px 18px;
+      background: var(--user-bubble);
+      color: var(--ink);
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+    .assistant-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .assistant-head .avatar { width: 25px; height: 25px; flex: 0 0 25px; border-radius: 8px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+    .assistant-head .avatar svg { width: 15px; height: 15px; }
+    .assistant-head .who { font-size: 12px; font-weight: 650; }
+    .assistant-head .model { font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); margin-top: 1px; }
+    .assistant-head .head-actions { margin-left: auto; display: flex; gap: 2px; }
+    .ghostbtn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--subtle); }
+    .ghostbtn:hover { background: var(--surface-soft); color: var(--ink-2); }
+    .thinking {
+      margin-bottom: 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      overflow: hidden;
+    }
+    .thinking-head { display: flex; align-items: center; gap: 8px; padding: 9px 11px; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+    .thinking-head .ic { color: var(--accent); }
+    .thinking-head .chev { margin-left: auto; transition: transform 160ms ease; }
+    .thinking.open .thinking-head .chev { transform: rotate(180deg); }
+    .thinking-body { display: none; padding: 0 12px 11px 30px; color: var(--muted); font-size: 11px; line-height: 1.65; border-top: 1px solid var(--line); }
+    .thinking.open .thinking-body { display: block; padding-top: 9px; }
+    .md { font-size: 14.5px; line-height: 1.66; color: var(--ink-2); }
+    .md p { margin: 0 0 11px; }
+    .md p:last-child { margin-bottom: 0; }
+    .md strong { color: var(--ink); font-weight: 650; }
+    .md ul, .md ol { margin: 0 0 11px; padding-left: 19px; }
+    .md li { margin: 4px 0; }
+    .md code { padding: 1px 5px; border-radius: 4px; background: var(--surface-soft); font-family: var(--font-mono); font-size: 12px; color: var(--accent-deep); }
+    .toolcard {
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .toolhead { display: flex; align-items: center; gap: 9px; padding: 10px 11px; cursor: pointer; }
+    .toolicon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-soft); color: var(--ink-2); }
+    .toolicon .ic { width: 14px; height: 14px; }
+    .toolname { flex: 1; min-width: 0; display: block; }
+    .toolname .n { display: block; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .toolname .a { display: block; margin-top: 1px; font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); }
+    .toolbody { display: none; padding: 0 11px 10px; border-top: 1px solid var(--line); }
+    .toolcard.open .toolbody { display: block; padding-top: 9px; }
+    .toolbody .k { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--subtle); margin-bottom: 5px; }
+    .toolbody pre { margin: 0 0 8px; padding: 8px 9px; border-radius: 8px; background: var(--surface-muted); color: var(--ink-2); font-family: var(--font-mono); font-size: 9.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+    .codewrap { margin: 12px 0; border-radius: 13px; overflow: hidden; background: var(--code-bg); color: var(--code-fg); }
+    .codehead { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.56); font-family: var(--font-mono); font-size: 8.5px; }
+    .codehead .dots { display: flex; gap: 3px; margin-right: 3px; }
+    .codehead .dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+    .codehead .copy { margin-left: auto; color: rgba(255, 255, 255, 0.62); display: inline-flex; align-items: center; gap: 4px; }
+    .codehead .copy:hover { color: #fff; }
+    .codewrap pre { margin: 0; padding: 10px 11px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 10px; line-height: 1.65; }
+    .codewrap .kw { color: #d97757; }
+    .codewrap .str { color: #a8c78f; }
+    .codewrap .num { color: #d8ac6d; }
+    .codewrap .punc { color: rgba(255, 255, 255, 0.56); }
+    .artifactcard {
+      margin: 13px 0;
+      padding: 11px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color 150ms ease, transform 150ms ease;
+    }
+    .artifactcard:hover { border-color: var(--line-strong); }
+    .artifactcard .aicon { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-deep); }
+    .artifactcard .aicon .ic { width: 16px; height: 16px; }
+    .artifactcard .amain { flex: 1; min-width: 0; display: block; }
+    .artifactcard .at { display: block; font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .artifactcard .am { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); }
+    .artifactcard .aprev { padding: 5px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-deep); font-size: 9.5px; font-weight: 650; white-space: nowrap; }
+    .assistant-actions { display: flex; align-items: center; gap: 15px; padding-top: 2px; color: var(--subtle); font-size: 9.5px; }
+    .assistant-actions button { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
+    .assistant-actions button:hover { color: var(--ink-2); }
+    .streamline { display: flex; align-items: center; gap: 7px; margin-top: 12px; color: var(--accent); font-size: 10.5px; font-weight: 600; }
+    .streamdots { display: inline-flex; gap: 2px; }
+    .streamdots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; animation: pulse 1s ease-in-out infinite; }
+    .streamdots i:nth-child(2) { animation-delay: 0.16s; }
+    .streamdots i:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes pulse { 0%, 100% { opacity: 0.25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+    .stoppedline { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--subtle); font-size: 10.5px; }
+    .stoppedline button { color: var(--accent); font-weight: 650; }
+    .composer { flex: 0 0 auto; padding: 7px 13px 11px; background: var(--bg); position: relative; z-index: 18; }
+    .composer::before { content: ""; position: absolute; left: 0; right: 0; top: -18px; height: 18px; background: linear-gradient(180deg, transparent, var(--bg)); pointer-events: none; }
+    .quickrow { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 1px 7px; }
+    .quickrow::-webkit-scrollbar { display: none; }
+    .quickchip { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+    .quickchip:hover { border-color: var(--line-strong); color: var(--ink-2); }
+    .composerbox {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 6px 6px 6px 8px;
+      border: 1px solid var(--line-strong);
+      border-radius: 23px;
+      background: var(--surface);
+      box-shadow: 0 6px 20px rgba(20, 20, 19, 0.06);
+    }
+    [data-theme="dark"] .composerbox { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24); }
+    .composerbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-faint), 0 6px 20px rgba(20, 20, 19, 0.06); }
+    .composerbox .attach { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 999px; display: grid; place-items: center; color: var(--subtle); }
+    .composerbox .attach:hover { background: var(--surface-soft); color: var(--ink-2); }
+    .composerbox textarea {
+      flex: 1;
+      min-height: 31px;
+      max-height: 96px;
+      padding: 6px 1px 5px;
+      border: 0;
+      outline: 0;
+      resize: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 13.5px;
+      line-height: 1.45;
+      scrollbar-width: none;
+    }
+    .composerbox textarea::-webkit-scrollbar { display: none; }
+    .composerbox textarea::placeholder { color: var(--subtle); }
+    .composerbox .mic { width: 31px; height: 31px; flex: 0 0 31px; border-radius: 999px; display: grid; place-items: center; color: var(--subtle); }
+    .composerbox .mic:hover { background: var(--surface-soft); color: var(--ink-2); }
+    .sendbtn {
+      width: 32px; height: 32px; flex: 0 0 32px;
+      border-radius: 999px;
+      display: grid; place-items: center;
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(201, 100, 66, 0.24);
+      transition: background 150ms ease, transform 150ms ease;
+    }
+    .sendbtn:hover { background: var(--accent-deep); }
+    .sendbtn.stop { background: var(--ink); color: var(--bg); box-shadow: none; }
+    .sendbtn .ic { width: 15px; height: 15px; }
+    .composer-note { margin-top: 6px; text-align: center; font-size: 8.5px; color: var(--subtle); }
+
+    .drawer-overlay, .sheet-overlay, .dialog-overlay { position: absolute; inset: 0; z-index: 90; display: none; }
+    .drawer-overlay.open, .sheet-overlay.open, .dialog-overlay.open { display: block; }
+    .scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity 220ms ease; backdrop-filter: blur(1.5px); }
+    .open > .scrim { opacity: 1; }
+    .drawer {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 87%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      border-radius: 0 26px 26px 0;
+      box-shadow: 26px 0 64px rgba(0, 0, 0, 0.2);
+      transform: translateX(-103%);
+      transition: transform 280ms cubic-bezier(0.2, 0.85, 0.25, 1);
+    }
+    .open > .drawer, .open > .sheet { transform: none; }
+    .drawer-head { padding: 17px 17px 10px; }
+    .drawer-head .row1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .drawer-head h2 { font-family: var(--font-display); font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+    .drawer-head .row2 { display: flex; align-items: center; gap: 7px; margin-top: 4px; color: var(--muted); font-size: 10.5px; }
+    .drawer-head .row2 .pill { margin-left: auto; }
+    .drawer-search { margin: 13px 17px 0; display: flex; align-items: center; gap: 8px; padding: 0 11px; min-height: 39px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+    .drawer-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12px; }
+    .drawer-search input::placeholder { color: var(--subtle); }
+    .drawer-new { margin: 10px 17px 0; display: flex; align-items: center; gap: 8px; min-height: 41px; padding: 0 12px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+    .drawer-new:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-faint); }
+    .drawer-list { flex: 1; overflow-y: auto; padding: 8px 10px 10px; scrollbar-width: none; }
+    .group-label { padding: 13px 8px 5px; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
+    .session {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 8px;
+      border-radius: 12px;
+      text-align: left;
+      color: var(--ink-2);
+      position: relative;
+    }
+    .session:hover { background: var(--surface-soft); }
+    .session.active { background: var(--surface); box-shadow: 0 1px 4px rgba(20, 20, 19, 0.05); }
+    .session.active::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 2px; border-radius: 2px; background: var(--accent); }
+    .session .sicon { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-soft); color: var(--muted); font-size: 13px; }
+    .session.active .sicon { background: var(--accent-soft); color: var(--accent-deep); }
+    .session .smain { flex: 1; min-width: 0; display: block; }
+    .session .st { display: block; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session .sp { display: block; margin-top: 2px; font-size: 9.5px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session .stime { font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); align-self: flex-start; padding-top: 2px; }
+    .session .check { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: none; flex: 0 0 18px; }
+    .drawer.selecting .session .check { display: grid; place-items: center; }
+    .drawer.selecting .session.checked .check { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .drawer.selecting .session .stime { display: none; }
+    .drawer-foot { padding: 8px 12px 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+    .footrow { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 11px; text-align: left; }
+    .footrow:hover { background: var(--surface-soft); }
+    .footrow .ft { flex: 1; display: block; }
+    .footrow .ftt { display: block; font-size: 12px; font-weight: 600; }
+    .footrow .fts { display: block; margin-top: 1px; font-size: 9.5px; color: var(--subtle); }
+    .batchbar { display: none; padding: 8px 12px 12px; border-top: 1px solid var(--line); gap: 8px; }
+    .drawer.selecting .batchbar { display: flex; }
+    .drawer.selecting .drawer-foot { display: none; }
+    .batchbar .count { flex: 1; font-size: 11px; color: var(--muted); align-self: center; }
+    .batchbar .danger { color: var(--danger); border-color: var(--danger); }
+
+    .sheet {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      max-height: 84%;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      border-radius: 26px 26px 0 0;
+      box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.2);
+      transform: translateY(103%);
+      transition: transform 280ms cubic-bezier(0.2, 0.85, 0.25, 1);
+      overflow: hidden;
+    }
+    .sheet-grab { width: 38px; height: 4px; border-radius: 999px; background: var(--line-strong); margin: 8px auto 0; flex: 0 0 auto; }
+    .sheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px 8px; }
+    .sheet-head h2 { flex: 1; font-family: var(--font-display); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
+    .sheet-body { flex: 1; overflow-y: auto; padding: 4px 18px 16px; scrollbar-width: none; }
+    .sheet-body::-webkit-scrollbar { display: none; }
+    .sheet-foot { padding: 10px 18px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+    .optioncard {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 11px;
+      margin-bottom: 7px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--surface);
+      text-align: left;
+    }
+    .optioncard.selected { border-color: var(--accent); background: var(--accent-faint); }
+    .optioncard .radio { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; }
+    .optioncard.selected .radio { border-color: var(--accent); }
+    .optioncard.selected .radio::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+    .optioncard .oc { flex: 1; min-width: 0; display: block; }
+    .optioncard .ot { font-size: 12px; font-weight: 650; display: flex; align-items: center; gap: 6px; }
+    .optioncard .os { display: block; margin-top: 2px; font-size: 10px; color: var(--subtle); }
+    .modelrow { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+    .providerlogo { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-family: var(--font-display); font-size: 15px; }
+    .modelrow .mm { flex: 1; min-width: 0; display: block; }
+    .modelrow .mt { display: block; font-size: 12px; font-weight: 650; }
+    .modelrow .ms { display: block; margin-top: 1px; font-size: 9.5px; color: var(--subtle); }
+
+    .dialog-wrap { position: absolute; inset: 0; padding: 22px; display: grid; place-items: center; }
+    .dialog {
+      width: 100%;
+      max-width: 330px;
+      background: var(--surface);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow-float);
+      border: 1px solid var(--line);
+    }
+    .dialog h3 { font-family: var(--font-display); font-size: 21px; font-weight: 500; letter-spacing: -0.02em; }
+    .dialog p { margin-top: 6px; font-size: 11px; line-height: 1.6; color: var(--muted); }
+    .fingerprint { margin-top: 12px; padding: 10px; border-radius: 10px; background: var(--surface-soft); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 9.5px; line-height: 1.7; word-break: break-all; color: var(--ink-2); }
+    .checkbox-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 10.5px; color: var(--muted); line-height: 1.5; cursor: pointer; }
+    .checkbox-row input { margin: 2px 0 0; accent-color: var(--accent); }
+    .dialog-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .dialog-actions .secondary, .dialog-actions .primary { flex: 1; min-height: 40px; padding: 9px 12px; font-size: 12px; }
+
+    .artifact-top { flex: 0 0 auto; }
+    .artifact-body { flex: 1; overflow-y: auto; background: var(--bg-deep); padding: 0 14px 22px; scrollbar-width: none; }
+    .artifact-body::-webkit-scrollbar { display: none; }
+    .sandbox-note { display: flex; align-items: center; gap: 6px; padding: 8px 2px 10px; color: var(--subtle); font-size: 9px; }
+    .artifact-paper {
+      background: #faf9f5;
+      color: #1d1c1a;
+      border-radius: 17px;
+      padding: 18px;
+      border: 1px solid #e8e6dc;
+      box-shadow: 0 12px 34px rgba(20, 20, 19, 0.1);
+    }
+    .artifact-paper .ap-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .artifact-paper .ap-brand { display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.06em; text-transform: uppercase; color: #7a786f; }
+    .artifact-paper .ap-brand .bm { width: 18px; height: 18px; border-radius: 6px; background: #c96442; display: grid; place-items: center; color: #fffaf5; }
+    .artifact-paper .ap-brand .bm svg { width: 11px; height: 11px; }
+    .artifact-paper .ap-date { font-family: var(--font-mono); font-size: 8px; color: #8b8981; }
+    .artifact-paper h3 { margin-top: 16px; font-family: var(--font-display); font-size: 23px; line-height: 1.15; letter-spacing: -0.025em; font-weight: 500; color: #141413; }
+    .artifact-paper .ap-sub { margin-top: 4px; font-size: 10px; color: #6e6c66; }
+    .artifact-paper .ap-status { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 3px 7px; border-radius: 999px; background: #e9f2ec; color: #3f7a5a; font-family: var(--font-mono); font-size: 8px; }
+    .artifact-paper .ap-status .dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+    .artifact-paper .ap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 14px; }
+    .artifact-paper .ap-metric { padding: 9px 10px; border: 1px solid #e8e6dc; border-radius: 10px; background: #f5f4ed; }
+    .artifact-paper .ap-metric .mv { font-family: var(--font-mono); font-size: 18px; font-weight: 600; letter-spacing: -0.03em; color: #141413; }
+    .artifact-paper .ap-metric .ml { margin-top: 1px; font-size: 8px; color: #7a786f; }
+    .artifact-paper .ap-section { margin-top: 16px; }
+    .artifact-paper .ap-section .sl { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.08em; text-transform: uppercase; color: #8b8981; margin-bottom: 7px; }
+    .artifact-paper .ap-bars { display: flex; align-items: flex-end; gap: 5px; height: 48px; padding: 6px 8px; border: 1px solid #e8e6dc; border-radius: 9px; background: #f5f4ed; }
+    .artifact-paper .ap-bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: #d9b7a6; min-height: 8px; }
+    .artifact-paper .ap-bars i.hot { background: #c96442; }
+    .artifact-paper .ap-item { display: flex; align-items: flex-start; gap: 7px; padding: 7px 0; border-top: 1px solid #e8e6dc; font-size: 9px; line-height: 1.5; color: #3d3d3a; }
+    .artifact-paper .ap-item:first-of-type { border-top: 0; }
+    .artifact-paper .ap-item .ad { width: 4px; height: 4px; border-radius: 50%; background: #c96442; margin-top: 4px; flex: 0 0 4px; }
+    .artifact-paper .ap-item .ad.ok { background: #3f7a5a; }
+    .artifact-paper .ap-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 10px; border-top: 1px solid #e8e6dc; font-family: var(--font-mono); font-size: 7.5px; color: #8b8981; }
+    .artifact-actions { display: flex; gap: 8px; margin-top: 13px; }
+    .artifact-actions .primary, .artifact-actions .secondary { flex: 1; min-height: 42px; font-size: 11.5px; }
+    .sourceblock { margin-top: 2px; border-radius: 16px; overflow: hidden; background: var(--code-bg); }
+    .sourceblock pre { margin: 0; padding: 14px; overflow-x: auto; font-family: var(--font-mono); font-size: 9px; line-height: 1.75; color: var(--code-fg); }
+    .sourceblock .tag { color: #d97757; }
+    .sourceblock .attr { color: #d8ac6d; }
+    .sourceblock .str { color: #a8c78f; }
+    .sourceblock .cm { color: rgba(255, 255, 255, 0.38); }
+
+    .ops-hero {
+      margin: 2px 18px 16px;
+      padding: 16px;
+      border-radius: 19px;
+      background: #242320;
+      color: #f7f4ec;
+      box-shadow: 0 14px 34px rgba(20, 20, 19, 0.22);
+      position: relative;
+      overflow: hidden;
+    }
+    .ops-hero::after { content: ""; position: absolute; right: -40px; top: -50px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(217, 119, 87, 0.22), transparent 68%); }
+    .ops-hero .oh-top { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: rgba(247, 244, 236, 0.68); }
+    .ops-hero .oh-top .pill { margin-left: auto; background: rgba(139, 185, 159, 0.16); color: #a7d0b8; }
+    .ops-hero h2 { margin-top: 13px; font-family: var(--font-display); font-size: 29px; line-height: 1.1; font-weight: 500; letter-spacing: -0.025em; }
+    .ops-hero .oh-sub { margin-top: 5px; font-size: 9.5px; color: rgba(247, 244, 236, 0.58); }
+    .ops-hero .oh-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 15px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+    .ops-hero .oh-metric .v { font-family: var(--font-mono); font-size: 15px; font-weight: 600; }
+    .ops-hero .oh-metric .l { margin-top: 2px; font-size: 8px; color: rgba(247, 244, 236, 0.56); }
+    .ops-hero .spark { position: absolute; right: 14px; bottom: 42px; width: 92px; height: 30px; opacity: 0.85; }
+    .ops-tabs { padding: 0 16px 14px; }
+    .ops-tabs .seg { overflow-x: auto; }
+    .ops-section { padding: 0 18px 18px; }
+    .ops-section .section-label { margin-bottom: 7px; }
+    .ops-card { padding: 0 13px; }
+    .quick-action {
+      display: flex; align-items: center; gap: 11px;
+      padding: 13px;
+      margin-top: 8px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--accent-faint);
+      text-align: left;
+    }
+    .quick-action .qa { flex: 1; }
+    .quick-action .qat { font-size: 12px; font-weight: 650; color: var(--ink); }
+    .quick-action .qas { margin-top: 2px; font-size: 9.5px; color: var(--muted); }
+    .quick-action .qi { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-deep); }
+    .metricgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metriccard { padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+    .metriccard .mv { font-family: var(--font-mono); font-size: 21px; font-weight: 600; letter-spacing: -0.03em; }
+    .metriccard .ml { margin-top: 2px; font-size: 9.5px; color: var(--subtle); }
+    .metriccard .mt { margin-top: 7px; font-size: 8.5px; color: var(--success); }
+
+    .settings-section { padding: 18px 18px 4px; }
+    .settings-section:first-of-type { padding-top: 8px; }
+    .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+    .settings-row { display: flex; align-items: center; gap: 11px; padding: 12px 13px; border-top: 1px solid var(--line); }
+    .settings-row:first-child { border-top: 0; }
+    .settings-row .sr-icon { width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-soft); color: var(--muted); }
+    .settings-row .sr-main { flex: 1; min-width: 0; display: block; }
+    .settings-row .srt { display: block; font-size: 12px; font-weight: 600; }
+    .settings-row .srs { display: block; margin-top: 1px; font-size: 9.5px; color: var(--subtle); }
+    .settings-row .srv { font-size: 10.5px; color: var(--muted); }
+    .instance-card { padding: 13px; border-radius: 15px; border: 1px solid var(--line); background: var(--surface); margin-bottom: 8px; }
+    .instance-card.active { border-color: var(--accent); background: var(--accent-faint); }
+    .instance-card .ic-top { display: flex; align-items: center; gap: 9px; }
+    .instance-card .name { font-size: 12.5px; font-weight: 650; }
+    .instance-card .url { margin-top: 1px; font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); }
+    .instance-card .ic-bottom { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+    .instance-card .spacer { flex: 1; }
+    .add-instance { width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+    .add-instance:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-faint); }
+    .danger-row { color: var(--danger); }
+    .settings-foot { padding: 14px 18px 22px; text-align: center; font-family: var(--font-mono); font-size: 8px; line-height: 1.7; color: var(--subtle); }
+
+    .empty-state { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 10px 24px 6px; }
+    .empty-mark { width: 46px; height: 46px; border-radius: 14px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 10px 24px rgba(201, 100, 66, 0.22); }
+    .empty-mark svg { width: 26px; height: 26px; }
+    .empty-state h1 { margin-top: 20px; font-family: var(--font-display); font-size: 31px; line-height: 1.13; font-weight: 500; letter-spacing: -0.03em; }
+    .empty-state .es-sub { margin-top: 7px; font-size: 12px; color: var(--muted); }
+    .suggest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 22px; }
+    .suggest { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); text-align: left; min-height: 83px; }
+    .suggest:hover { border-color: var(--line-strong); background: var(--surface-soft); }
+    .suggest .si { width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-soft); color: var(--accent-deep); }
+    .suggest .st { font-size: 10.5px; font-weight: 600; line-height: 1.35; color: var(--ink-2); }
+
+    .toast {
+      position: absolute;
+      z-index: 120;
+      left: 50%;
+      bottom: 86px;
+      transform: translate(-50%, 10px);
+      max-width: 80%;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--bg);
+      font-size: 10.5px;
+      font-weight: 550;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 980px) {
+      body { padding: 12px; }
+      .inspector { display: none; }
+      .device { transform: scale(min(1, calc((100dvh - 64px) / 844))); transform-origin: center; }
+    }
+    @media (max-width: 480px) {
+      body { padding: 0; gap: 0; background: var(--bg); }
+      .stage { width: 100vw; height: 100dvh; gap: 0; }
+      .device { width: 100vw; height: 100dvh; padding: 0; border-radius: 0; box-shadow: none; background: var(--bg); transform: none; }
+      .device::before, .device::after, .rail, .punch { display: none; }
+      .device-screen { border-radius: 0; }
+      .statusbar { padding-top: 9px; flex-basis: 38px; }
+      .gesture { opacity: 0.5; }
+      .stage-caption { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24">
+      <path d="M12 2.6c.7 4.9 2.7 7 7.6 7.7-4.9.7-6.9 2.8-7.6 7.7-.7-4.9-2.7-7-7.6-7.7 4.9-.7 6.9-2.8 7.6-7.7Z" fill="currentColor" stroke="none"/>
+      <circle cx="18.4" cy="18.2" r="1.6" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m8.5 12.5 6.2-6.2a3.4 3.4 0 0 1 4.8 4.8l-7.6 7.6a5.2 5.2 0 0 1-7.4-7.4l7.2-7.2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.5 21 20H3L12 4.5Z"/><path d="M12 10v4.5M12 17.3v.2"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5c2.2 1.6 4.4 2.4 7 2.6v5.5c0 4.3-2.7 7.3-7 8.9-4.3-1.6-7-4.6-7-8.9V6.1c2.6-.2 4.8-1 7-2.6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01M12 7h4M12 17h4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.8 12h16.4M12 3.5c2.2 2.3 3.3 5.1 3.3 8.5s-1.1 6.2-3.3 8.5c-2.2-2.3-3.3-5.1-3.3-8.5S9.8 5.8 12 3.5Z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h8M17 12v3M20 12v2"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.1 2.2 5.8 6.3 6.3-4.1.6-5.7 2.3-6.3 6.3-.6-4-2.2-5.7-6.3-6.3 4.1-.5 5.7-2.2 6.3-6.3ZM18.5 15.5c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.5 4.5A3 3 0 0 0 6 7.4a3 3 0 0 0-1.8 5.3A3.2 3.2 0 0 0 7 17.9a3 3 0 0 0 5.5-.9V6.4a2 2 0 0 0-3-1.9ZM14.5 4.5A3 3 0 0 1 18 7.4a3 3 0 0 1 1.8 5.3 3.2 3.2 0 0 1-2.8 5.2 3 3 0 0 1-5.5-.9"/><path d="M9 8.5c1.2 0 2 .7 2 1.8M15 8.5c-1.2 0-2 .7-2 1.8M9 14c1.2 0 2-.6 2-1.6M15 14c-1.2 0-2-.6-2-1.6"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1-5.2 5.2L5 16l3 3 4.3-4.3a4 4 0 0 0 5.2-5.2l-2.3 2.3-2.7-2.7 2-2.6Z"/><path d="m14.5 14.5 4 4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H7v-17Z"/><path d="M14 3.5v4h4M10 12h5M10 15.5h5"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 4l-3 16"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.3 5.8 12 5.8 21.2 12 21.2 12 17.7 18.2 12 18.2 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5V9h-4.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 4v10M8.5 7.5 12 4l3.5 3.5"/><path d="M6 12.5V19h12v-6.5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7.2 7.2 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.7a7.2 7.2 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7.2 7.2 0 0 0 2 1.2l.4 2.7h4.4l.4-2.7a7.2 7.2 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4.1 12 2.2-6H21"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="7.5" width="14" height="11" rx="4"/><path d="M12 3.5v4M8.5 12.5h.01M15.5 12.5h.01M9 16h6"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5v4M15 3.5v4M7 7.5h10v3a5 5 0 0 1-10 0v-3ZM12 15.5v5"/></symbol>
+    <symbol id="i-skill" viewBox="0 0 24 24"><path d="m3.5 9 8.5-4.5L20.5 9 12 13.5 3.5 9Z"/><path d="M6.5 10.5v5.2c0 1.6 2.5 2.8 5.5 2.8s5.5-1.2 5.5-2.8v-5.2M20.5 9v5"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11" rx="2"/><path d="M9 19.5h6M12 15.5v4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4.5h6V7M7 7l.8 13h8.4L17 7M10 10.5v6M14 10.5v6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3ZM14 5.5l3 3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14v2.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v5H5V6h5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m4.5 17 4.8-4.8 3.2 3.2 2.2-2.2 4.8 4.8"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h4l1.5-2h5L16 8.5h4v10H4v-10Z"/><circle cx="12" cy="13.5" r="3"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 4V5Z"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 6.5A2.5 2.5 0 1 0 6.5 9H9V6.5ZM9 15v2.5A2.5 2.5 0 1 1 6.5 15H9ZM15 6.5A2.5 2.5 0 1 1 17.5 9H15V6.5ZM15 15h2.5A2.5 2.5 0 1 1 15 17.5V15ZM9 9h6v6H9V9Z"/></symbol>
+  </svg>
+
+  <aside class="inspector">
+    <div class="brandline">
+      <div class="brandmark"><svg><use href="#i-logo"></use></svg></div>
+      <div>
+        <div class="brandname">Oh My AstrBot</div>
+        <div class="brandsub">Open Design prototype</div>
+      </div>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-label">屏幕</div>
+      <nav class="navlist">
+        <button class="navitem active" data-nav="connect">
+          <svg class="ic"><use href="#i-server"></use></svg>
+          <span class="navcopy"><span class="navtitle">连接实例</span><span class="navdesc">安全接入与 Scope 体检</span></span>
+          <span class="num">01</span>
+        </button>
+        <button class="navitem" data-nav="chat">
+          <svg class="ic"><use href="#i-message"></use></svg>
+          <span class="navcopy"><span class="navtitle">对话工作台</span><span class="navdesc">SSE · Thinking · Tool Call</span></span>
+          <span class="num">02</span>
+        </button>
+        <button class="navitem" data-nav="drawer">
+          <svg class="ic"><use href="#i-command"></use></svg>
+          <span class="navcopy"><span class="navtitle">会话抽屉</span><span class="navdesc">分组 / 搜索 / 批量删除</span></span>
+          <span class="num">03</span>
+        </button>
+        <button class="navitem" data-nav="selector">
+          <svg class="ic"><use href="#i-brain"></use></svg>
+          <span class="navcopy"><span class="navtitle">配置切换</span><span class="navdesc">Config / Persona / Model</span></span>
+          <span class="num">04</span>
+        </button>
+        <button class="navitem" data-nav="artifact">
+          <svg class="ic"><use href="#i-code"></use></svg>
+          <span class="navcopy"><span class="navtitle">Artifact 预览</span><span class="navdesc">沙箱渲染与源码切换</span></span>
+          <span class="num">05</span>
+        </button>
+        <button class="navitem" data-nav="ops">
+          <svg class="ic"><use href="#i-activity"></use></svg>
+          <span class="navcopy"><span class="navtitle">轻运维</span><span class="navdesc">Bot / MCP / 插件 / Skill</span></span>
+          <span class="num">06</span>
+        </button>
+        <button class="navitem" data-nav="settings">
+          <svg class="ic"><use href="#i-settings"></use></svg>
+          <span class="navcopy"><span class="navtitle">设置</span><span class="navdesc">多实例、主题与安全</span></span>
+          <span class="num">07</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-label">演示状态</div>
+      <div class="insp-actions">
+        <button class="mini-btn" data-demo="drawer">会话抽屉</button>
+        <button class="mini-btn" data-demo="selector">配置弹窗</button>
+        <button class="mini-btn" data-demo="cert">证书确认</button>
+        <button class="mini-btn" data-demo="empty">空对话</button>
+        <button class="mini-btn" data-demo="stopped">已停止</button>
+        <button class="mini-btn" data-demo="im">发送 IM</button>
+      </div>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-label">外观</div>
+      <div class="theme-row">
+        <div>
+          <div class="theme-copy">深色模式</div>
+          <div class="theme-sub">暖炭黑 · 不刺眼</div>
+        </div>
+        <button class="switch" id="themeSwitch" aria-label="切换深色模式" aria-pressed="false"></button>
+      </div>
+    </div>
+
+    <div class="insp-foot">
+      PRD v1.1 · M1–M3<br>
+      AstrBot OpenAPI v1.0.0 · 248 routes<br>
+      390 × 844 · Android-first
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="device">
+      <span class="rail r1"></span><span class="rail r2"></span><span class="rail r3"></span><span class="rail r4"></span>
+      <div class="device-screen">
+        <div class="punch"></div>
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="right" aria-hidden="true">
+            <svg viewBox="0 0 18 12"><path d="M1 8.5h2V11H1zM5 6.5h2V11H5zM9 4h2v7H9zM13 1.5h2V11h-2z"/></svg>
+            <svg viewBox="0 0 16 12"><path d="M8 10.8 6.1 8.9a2.7 2.7 0 0 1 3.8 0L8 10.8ZM8 7.1 5 4.1a4.2 4.2 0 0 1 6 0L8 7.1ZM8 3.4 4 0a5.7 5.7 0 0 1 8 0L8 3.4Z"/></svg>
+            <svg class="battery" viewBox="0 0 26 12"><rect x="1" y="2" width="20" height="8" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="4" width="15" height="4" rx="1.2"/><path d="M23 4.4v3.2a1.8 1.8 0 0 0 0-3.2Z"/></svg>
+          </span>
+        </div>
+
+        <div class="app" id="app">
+          <section class="screen active" data-screen="connect" data-od-id="screen-connect">
+            <div class="screen-body">
+              <div class="connect-hero">
+                <div class="connect-brand">
+                  <span class="left">
+                    <span class="brandmark" style="width:27px;height:27px;flex-basis:27px;border-radius:8px"><svg style="width:16px;height:16px"><use href="#i-logo"></use></svg></span>
+                    <span class="wordmark">Oh My AstrBot</span>
+                  </span>
+                  <span class="ver">v1.0 · M1</span>
+                </div>
+                <div class="overline">Self-hosted · AI workspace</div>
+                <h1>把 AstrBot<br>装进口袋。</h1>
+                <p>连接你的自托管实例，在手机上继续 Claude 式的深度对话。</p>
+              </div>
+
+              <div class="connect-form">
+                <div class="field">
+                  <label>服务器地址 <span>HTTPS</span></label>
+                  <div class="inputwrap">
+                    <svg class="ic sm"><use href="#i-globe"></use></svg>
+                    <input value="https://astrbot.home.lan" aria-label="服务器地址" />
+                    <span class="suffix">内网</span>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>API Key <span>abk_…</span></label>
+                  <div class="inputwrap">
+                    <svg class="ic sm"><use href="#i-key"></use></svg>
+                    <input value="abk_••••••••••••7f3a" aria-label="API Key" />
+                    <span class="suffix">已加密</span>
+                  </div>
+                </div>
+
+                <div class="two-fields">
+                  <div class="field">
+                    <label>用户名</label>
+                    <div class="inputwrap">
+                      <input value="admin" aria-label="用户名" />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>实例名称</label>
+                    <div class="inputwrap">
+                      <input value="Home NAS" aria-label="实例名称" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>权限预检 <span id="scopeCount">8 可用 · 3 受限</span></label>
+                  <div class="scope-row" id="scopeChips">
+                    <span class="scope-chip"><i class="dot"></i>chat</span>
+                    <span class="scope-chip"><i class="dot"></i>chat:admin</span>
+                    <span class="scope-chip"><i class="dot"></i>file</span>
+                    <span class="scope-chip"><i class="dot"></i>config</span>
+                    <span class="scope-chip"><i class="dot"></i>persona</span>
+                    <span class="scope-chip"><i class="dot"></i>provider</span>
+                    <span class="scope-chip"><i class="dot"></i>skill</span>
+                    <span class="scope-chip"><i class="dot"></i>data</span>
+                    <span class="scope-chip off"><i class="dot"></i>bot</span>
+                    <span class="scope-chip off"><i class="dot"></i>mcp</span>
+                    <span class="scope-chip off"><i class="dot"></i>plugin</span>
+                  </div>
+                </div>
+
+                <div class="scope-result" id="scopeResult" hidden>
+                  <div class="head"><svg class="ic sm"><use href="#i-check-circle"></use></svg>连接成功 · 8 个 Scope 可用</div>
+                  <div class="detail">对话、文件、配置与人格模块已就绪；bot / mcp / plugin 写操作需在 AstrBot 中补充权限。</div>
+                </div>
+
+                <div class="connect-actions">
+                  <button class="primary" id="testConnect">
+                    <svg class="ic sm"><use href="#i-activity"></use></svg>
+                    <span>测试连接</span>
+                  </button>
+                  <button class="secondary" onclick="go('chat'); toast('已连接 Home NAS')">
+                    保存并进入对话
+                    <svg class="ic xs"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+
+                <div class="connect-foot">
+                  <svg class="ic xs"><use href="#i-shield"></use></svg>
+                  <span>API Key 存储于 Android Keystore，日志自动掩码为 <span class="mono">abk_***</span>。自签名证书仅按指纹放行。</span>
+                </div>
+                <div style="margin-top:9px;text-align:center">
+                  <button class="linkline" data-demo="cert">查看服务器证书 SHA-256 指纹</button>
+                </div>
+              </div>
+            </div>
+
+          </section>
+
+          <div class="drawer-overlay" id="drawerOverlay">
+            <div class="scrim" data-close-drawer></div>
+            <aside class="drawer" id="drawer" aria-label="会话列表">
+              <div class="drawer-head">
+                <div class="row1">
+                  <h2>会话</h2>
+                  <div style="display:flex;align-items:center;gap:4px">
+                    <button class="textbtn" id="selectToggle" style="padding:6px 8px">选择</button>
+                    <button class="iconbtn" aria-label="关闭会话列表" data-close-drawer><svg class="ic sm"><use href="#i-close"></use></svg></button>
+                  </div>
+                </div>
+                <div class="row2">
+                  <i class="online-dot"></i>Home NAS
+                  <span class="pill">已连接</span>
+                </div>
+              </div>
+              <div class="drawer-search">
+                <svg class="ic sm" style="color:var(--subtle)"><use href="#i-search"></use></svg>
+                <input id="sessionSearch" placeholder="搜索会话" aria-label="搜索会话" />
+              </div>
+              <button class="drawer-new" onclick="newChat()">
+                <svg class="ic sm"><use href="#i-plus"></use></svg>新建对话
+              </button>
+              <div class="drawer-list" id="drawerList">
+                <div class="group-label">今天</div>
+                <button class="session active" data-session-title="服务器巡检" data-session-preview="今天共处理 128 条消息…" data-session-model="Claude Sonnet 4.5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                  <span class="smain"><span class="st">服务器巡检</span><span class="sp">今天共处理 128 条消息…</span></span>
+                  <span class="stime">14:32</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+                <button class="session" data-session-title="Flutter 路由设计" data-session-preview="GoRouter 与深链接的取舍" data-session-model="Claude Opus 4.1">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-code"></use></svg></span>
+                  <span class="smain"><span class="st">Flutter 路由设计</span><span class="sp">GoRouter 与深链接的取舍</span></span>
+                  <span class="stime">11:08</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+                <button class="session" data-session-title="周报草稿" data-session-preview="把本周的运维记录整理成周报" data-session-model="GPT-5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-edit"></use></svg></span>
+                  <span class="smain"><span class="st">周报草稿</span><span class="sp">把本周的运维记录整理成周报</span></span>
+                  <span class="stime">09:24</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+
+                <div class="group-label">7 天内</div>
+                <button class="session" data-session-title="MCP 工具调试" data-session-preview="browser 超时与重连策略" data-session-model="Claude Sonnet 4.5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-tool"></use></svg></span>
+                  <span class="smain"><span class="st">MCP 工具调试</span><span class="sp">browser 超时与重连策略</span></span>
+                  <span class="stime">昨天</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+                <button class="session" data-session-title="插件排障记录" data-session-preview="websearch 失败日志分析" data-session-model="Claude Sonnet 4.5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                  <span class="smain"><span class="st">插件排障记录</span><span class="sp">websearch 失败日志分析</span></span>
+                  <span class="stime">周一</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+                <button class="session" data-session-title="RAG 知识库整理" data-session-preview="把文档分块并生成检索索引" data-session-model="Claude Opus 4.1">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-skill"></use></svg></span>
+                  <span class="smain"><span class="st">RAG 知识库整理</span><span class="sp">把文档分块并生成检索索引</span></span>
+                  <span class="stime">11月28日</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+
+                <div class="group-label">更早</div>
+                <button class="session" data-session-title="NAS 迁移计划" data-session-preview="从旧机器迁移到新 NAS" data-session-model="GPT-5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-server"></use></svg></span>
+                  <span class="smain"><span class="st">NAS 迁移计划</span><span class="sp">从旧机器迁移到新 NAS</span></span>
+                  <span class="stime">11月21日</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+                <button class="session" data-session-title="API Key 权限梳理" data-session-preview="chat:admin 与最小权限原则" data-session-model="Claude Sonnet 4.5">
+                  <span class="sicon"><svg class="ic sm"><use href="#i-key"></use></svg></span>
+                  <span class="smain"><span class="st">API Key 权限梳理</span><span class="sp">chat:admin 与最小权限原则</span></span>
+                  <span class="stime">11月18日</span>
+                  <span class="check"><svg class="ic xs"><use href="#i-check"></use></svg></span>
+                </button>
+              </div>
+              <div class="drawer-foot">
+                <button class="footrow" onclick="closeDrawer(); go('ops')">
+                  <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                  <span class="ft"><span class="ftt">轻运维</span><span class="fts">4 个服务在线 · 1 个告警</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+                <button class="footrow" onclick="closeDrawer(); go('settings')">
+                  <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-settings"></use></svg></span>
+                  <span class="ft"><span class="ftt">设置</span><span class="fts">Home NAS · v1.0.0</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+              </div>
+              <div class="batchbar">
+                <span class="count" id="batchCount">已选 0 项</span>
+                <button class="secondary" onclick="exitSelectMode()">取消</button>
+                <button class="secondary danger" onclick="deleteSelected()">删除</button>
+              </div>
+            </aside>
+          </div>
+
+          <div class="sheet-overlay" id="selectorOverlay">
+            <div class="scrim" data-close-selector></div>
+            <div class="sheet" aria-label="对话配置">
+              <div class="sheet-grab"></div>
+              <div class="sheet-head">
+                <h2>对话配置</h2>
+                <button class="iconbtn" aria-label="关闭" data-close-selector><svg class="ic sm"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="sheet-body">
+                <div style="display:flex;align-items:center;gap:7px;margin-bottom:13px;color:var(--muted);font-size:10.5px">
+                  <i class="online-dot"></i>Home NAS · 已连接
+                  <span class="pill" style="margin-left:auto">chat + config</span>
+                </div>
+
+                <div class="section-label"><span class="l">配置方案</span><span class="r">Config Profile</span></div>
+                <button class="optioncard selected" data-config-option data-config-name="默认配置" data-config-model="Claude Sonnet 4.5">
+                  <span class="radio"></span>
+                  <span class="oc"><span class="ot">默认配置 <span class="pill accent">当前</span></span><span class="os">Claude Sonnet 4.5 · 通用对话</span></span>
+                </button>
+                <button class="optioncard" data-config-option data-config-name="代码助手" data-config-model="Claude Opus 4.1">
+                  <span class="radio"></span>
+                  <span class="oc"><span class="ot">代码助手</span><span class="os">Claude Opus 4.1 · 长上下文</span></span>
+                </button>
+                <button class="optioncard" data-config-option data-config-name="写作模式" data-config-model="GPT-5">
+                  <span class="radio"></span>
+                  <span class="oc"><span class="ot">写作模式</span><span class="os">GPT-5 · 创意写作</span></span>
+                </button>
+
+                <div class="section-label" style="margin-top:16px"><span class="l">人格</span><span class="r">Persona</span></div>
+                <div class="chips hscroll" id="personaChips">
+                  <button class="chip active">AstrBot 默认</button>
+                  <button class="chip">严谨分析师</button>
+                  <button class="chip">猫娘</button>
+                  <button class="chip">自定义</button>
+                </div>
+
+                <div class="section-label" style="margin-top:16px"><span class="l">模型</span><span class="r">Provider</span></div>
+                <div class="modelrow">
+                  <span class="providerlogo">A</span>
+                  <span class="mm"><span class="mt" id="sheetModel">Claude Sonnet 4.5</span><span class="ms">200K 上下文 · 支持 Thinking</span></span>
+                  <button class="textbtn" onclick="toast('打开模型列表（scope: provider）')">更换</button>
+                </div>
+                <div class="notice" style="margin-top:10px">
+                  <svg class="ic sm"><use href="#i-sparkle"></use></svg>
+                  <span>常规对话通过 Config Profile 切换；重新生成时可临时覆盖 <span class="mono">selected_provider</span> / <span class="mono">selected_model</span>。</span>
+                </div>
+              </div>
+              <div class="sheet-foot">
+                <button class="primary" data-apply-config>应用配置</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="certOverlay">
+            <div class="scrim" data-close-cert></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-label="确认服务器证书">
+                <h3>确认服务器证书</h3>
+                <p>无法验证 <span class="mono">astrbot.home.lan</span> 的证书链。请核对 SHA-256 指纹后再决定是否信任。</p>
+                <div class="fingerprint">SHA-256<br>8F:2A:9C:41:7B:D0:35:6E<br>1C:88:4A:93:0E:77:B2:5D<br>E4:19:6F:AA:03:C7:52:8B<br>31:9D:64:F0:7E:22:A1</div>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="certTrust" />
+                  <span>我确认这是自己的服务器，并信任此自签名证书。仅对该实例生效，不全局跳过 SSL 校验。</span>
+                </label>
+                <div class="notice danger" style="margin-top:11px">
+                  <svg class="ic sm"><use href="#i-alert"></use></svg>
+                  <span>证书变更后会再次弹出确认；指纹不会上传到任何第三方。</span>
+                </div>
+                <div class="dialog-actions">
+                  <button class="secondary" data-close-cert>取消</button>
+                  <button class="primary" id="trustCert" disabled onclick="closeCert(); toast('已信任该证书指纹')">信任并继续</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-overlay" id="imOverlay">
+            <div class="scrim" data-close-im></div>
+            <div class="sheet" aria-label="发送 IM 消息">
+              <div class="sheet-grab"></div>
+              <div class="sheet-head">
+                <h2>发送 IM 消息</h2>
+                <button class="iconbtn" aria-label="关闭" data-close-im><svg class="ic sm"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="sheet-body">
+                <div class="field">
+                  <label>目标 Bot <span>scope: im</span></label>
+                  <div class="inputwrap"><svg class="ic sm"><use href="#i-bot"></use></svg><input value="AstrBot Main · QQ 官方" aria-label="目标 Bot" /></div>
+                </div>
+                <div class="field">
+                  <label>UMO</label>
+                  <div class="inputwrap"><input value="qq_official:FriendMessage:2******8" aria-label="UMO" /></div>
+                </div>
+                <div class="field">
+                  <label>消息内容</label>
+                  <div class="inputwrap" style="align-items:flex-start;padding-top:10px;padding-bottom:10px"><textarea rows="3" style="width:100%;border:0;outline:0;background:transparent;resize:none;font-size:12px;line-height:1.55">今天的 AstrBot 巡检已完成，运行正常。详细报告见 Oh My AstrBot。</textarea></div>
+                </div>
+                <div class="notice" style="margin-top:2px">
+                  <svg class="ic sm"><use href="#i-shield"></use></svg>
+                  <span>将通过 <span class="mono">POST /api/v1/im/messages</span> 主动推送，请确认 UMO 正确。</span>
+                </div>
+              </div>
+              <div class="sheet-foot">
+                <button class="primary" onclick="closeIm(); toast('IM 消息已发送')">发送消息</button>
+              </div>
+            </div>
+          </div>
+          <section class="screen" data-screen="artifact" data-od-id="screen-artifact">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="关闭预览" onclick="go('chat')"><svg class="ic"><use href="#i-close"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">服务器巡检报告</span>
+                <span class="s"><i class="online-dot"></i>沙箱 · HTML</span>
+              </div>
+              <button class="iconbtn" aria-label="分享" onclick="toast('已打开分享面板')"><svg class="ic"><use href="#i-share"></use></svg></button>
+            </header>
+            <div class="artifact-top" style="padding:0 14px 8px">
+              <div class="seg" id="artifactTabs">
+                <button class="active" data-artifact-tab="preview">预览</button>
+                <button data-artifact-tab="source">源码</button>
+              </div>
+            </div>
+            <div class="artifact-body">
+              <div class="sandbox-note">
+                <svg class="ic xs"><use href="#i-shield"></use></svg>
+                沙箱预览 · 外部跳转与原生桥接已拦截
+              </div>
+
+              <div id="artifactPreview">
+                <div class="artifact-paper">
+                  <div class="ap-top">
+                    <div class="ap-brand">
+                      <span class="bm"><svg><use href="#i-logo"></use></svg></span>
+                      AstrBot · 巡检报告
+                    </div>
+                    <div class="ap-date">2026-12-02 14:32</div>
+                  </div>
+                  <h3>今日运行概览</h3>
+                  <div class="ap-sub">Home NAS · Claude Sonnet 4.5 · 自动生成</div>
+                  <div class="ap-status"><i class="dot"></i>运行正常</div>
+
+                  <div class="ap-grid">
+                    <div class="ap-metric"><div class="mv">128</div><div class="ml">今日消息</div></div>
+                    <div class="ap-metric"><div class="mv">24</div><div class="ml">活跃会话</div></div>
+                    <div class="ap-metric"><div class="mv">37</div><div class="ml">工具调用</div></div>
+                    <div class="ap-metric"><div class="mv">1</div><div class="ml">异常记录</div></div>
+                  </div>
+
+                  <div class="ap-section">
+                    <div class="sl">过去 7 天消息量</div>
+                    <div class="ap-bars">
+                      <i style="height:34%"></i><i style="height:48%"></i><i style="height:42%"></i>
+                      <i style="height:66%"></i><i style="height:58%"></i><i style="height:74%"></i>
+                      <i class="hot" style="height:96%"></i>
+                    </div>
+                  </div>
+
+                  <div class="ap-section">
+                    <div class="sl">待处理</div>
+                    <div class="ap-item"><span class="ad"></span><span><strong>websearch 插件</strong> 有 1 次失败记录，建议更新到 v1.4.2。</span></div>
+                    <div class="ap-item"><span class="ad ok"></span><span><strong>browser MCP</strong> 10:42 超时后已自动恢复，无需操作。</span></div>
+                  </div>
+
+                  <div class="ap-foot">
+                    <span>由 Oh My AstrBot 生成</span>
+                    <span>OpenAPI v1.0.0</span>
+                  </div>
+                </div>
+                <div class="artifact-actions">
+                  <button class="primary" onclick="toast('已导出 HTML')"><svg class="ic sm"><use href="#i-download"></use></svg>导出 HTML</button>
+                  <button class="secondary" onclick="toast('已复制源码')"><svg class="ic sm"><use href="#i-copy"></use></svg>复制代码</button>
+                </div>
+              </div>
+
+              <div id="artifactSource" hidden>
+                <div class="sourceblock">
+                  <pre><span class="cm">&lt;!-- 服务器巡检报告 · 沙箱渲染 --&gt;</span>
+<span class="tag">&lt;article</span> <span class="attr">class</span>=<span class="str">"report"</span><span class="tag">&gt;</span>
+  <span class="tag">&lt;header&gt;</span>
+    <span class="tag">&lt;h1&gt;</span>今日运行概览<span class="tag">&lt;/h1&gt;</span>
+    <span class="tag">&lt;span</span> <span class="attr">class</span>=<span class="str">"status"</span><span class="tag">&gt;</span>运行正常<span class="tag">&lt;/span&gt;</span>
+  <span class="tag">&lt;/header&gt;</span>
+  <span class="tag">&lt;section</span> <span class="attr">class</span>=<span class="str">"metrics"</span><span class="tag">&gt;</span>
+    <span class="tag">&lt;div&gt;</span><strong>128</strong> 今日消息<span class="tag">&lt;/div&gt;</span>
+    <span class="tag">&lt;div&gt;</span><strong>24</strong> 活跃会话<span class="tag">&lt;/div&gt;</span>
+    <span class="tag">&lt;div&gt;</span><strong>37</strong> 工具调用<span class="tag">&lt;/div&gt;</span>
+  <span class="tag">&lt;/section&gt;</span>
+  <span class="tag">&lt;section</span> <span class="attr">class</span>=<span class="str">"todo"</span><span class="tag">&gt;</span>
+    <span class="tag">&lt;p&gt;</span>websearch 插件有 1 次失败记录<span class="tag">&lt;/p&gt;</span>
+    <span class="tag">&lt;p&gt;</span>browser MCP 已自动恢复<span class="tag">&lt;/p&gt;</span>
+  <span class="tag">&lt;/section&gt;</span>
+<span class="tag">&lt;/article&gt;</span></pre>
+                </div>
+                <div class="artifact-actions">
+                  <button class="primary" onclick="toast('已复制源码')"><svg class="ic sm"><use href="#i-copy"></use></svg>复制源码</button>
+                  <button class="secondary" onclick="toast('已导出 HTML')"><svg class="ic sm"><use href="#i-download"></use></svg>导出文件</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="ops" data-od-id="screen-ops">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回" onclick="go('chat')"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">轻运维</span>
+                <span class="s"><i class="online-dot"></i>Home NAS · 只读权限部分开放</span>
+              </div>
+              <button class="iconbtn" aria-label="刷新" onclick="toast('状态已刷新')"><svg class="ic"><use href="#i-refresh"></use></svg></button>
+            </header>
+            <div class="screen-body">
+              <div class="ops-hero">
+                <div class="oh-top">
+                  <svg class="ic xs"><use href="#i-server"></use></svg>
+                  Home NAS
+                  <span class="pill"><i class="online-dot" style="box-shadow:none"></i>运行中</span>
+                </div>
+                <h2>3 天 14 小时</h2>
+                <div class="oh-sub">持续运行 · 上次重启 11月29日 00:12</div>
+                <div class="oh-metrics">
+                  <div class="oh-metric"><div class="v">128</div><div class="l">今日消息</div></div>
+                  <div class="oh-metric"><div class="v">8</div><div class="l">启用插件</div></div>
+                  <div class="oh-metric"><div class="v">4</div><div class="l">MCP 在线</div></div>
+                </div>
+                <svg class="spark" viewBox="0 0 92 30" aria-hidden="true">
+                  <path d="M2 24 13 18 24 21 35 12 46 15 57 8 68 12 79 6 90 9" fill="none" stroke="#d97757" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M2 24 13 18 24 21 35 12 46 15 57 8 68 12 79 6 90 9V30H2Z" fill="rgba(217,119,87,.12)" stroke="none"/>
+                </svg>
+              </div>
+
+              <div class="ops-tabs">
+                <div class="seg" id="opsTabs">
+                  <button class="active" data-ops-tab="overview">概览</button>
+                  <button data-ops-tab="bot">Bot</button>
+                  <button data-ops-tab="mcp">MCP</button>
+                  <button data-ops-tab="plugin">插件</button>
+                  <button data-ops-tab="skill">Skill</button>
+                </div>
+              </div>
+
+              <div id="opsOverview">
+                <div class="notice warn" style="margin:0 18px 16px">
+                  <svg class="ic sm"><use href="#i-lock"></use></svg>
+                  <span>当前 API Key 缺少 <span class="mono">mcp</span> 写权限：可查看状态，但无法启停 MCP Server。</span>
+                </div>
+
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">Bot 状态</span><span class="r">2 个</span></div>
+                  <div class="ops-card settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-bot"></use></svg></span>
+                      <span class="grow"><span class="title">AstrBot Main <span class="pill ok">在线</span></span><span class="sub">QQ 官方机器人 · 64 条 / 今日</span></span>
+                      <button class="switch on" aria-label="切换 AstrBot Main" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-bot"></use></svg></span>
+                      <span class="grow"><span class="title">Telegram Bot <span class="pill">离线</span></span><span class="sub">上次在线 3 小时前</span></span>
+                      <button class="switch" aria-label="切换 Telegram Bot" aria-pressed="false"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">MCP 服务</span><span class="r">4 在线 · 1 告警</span></div>
+                  <div class="ops-card settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-tool"></use></svg></span>
+                      <span class="grow"><span class="title">filesystem <span class="pill ok">在线</span></span><span class="sub">12 个工具 · 0.8s 平均响应</span></span>
+                      <button class="textbtn" onclick="toast('filesystem 测试通过')">测试</button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon" style="color:var(--warning)"><svg class="ic sm"><use href="#i-globe"></use></svg></span>
+                      <span class="grow"><span class="title">browser <span class="pill warn">1 次超时</span></span><span class="sub">10:42 自动恢复 · 需 mcp scope 启停</span></span>
+                      <button class="textbtn" onclick="toast('browser 测试通过')">测试</button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-server"></use></svg></span>
+                      <span class="grow"><span class="title">sqlite <span class="pill ok">在线</span></span><span class="sub">3 个数据库 · 只读模式</span></span>
+                      <button class="textbtn" onclick="toast('sqlite 测试通过')">测试</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">插件</span><span class="r">12 启用 · 1 失败</span></div>
+                  <div class="ops-card settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_websearch</span><span class="sub">v1.4.1 · 1 次失败 · 建议更新</span></span>
+                      <span class="pill bad">失败</span>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_memory</span><span class="sub">v2.0.3 · 运行正常</span></span>
+                      <button class="textbtn" onclick="toast('插件已重载')">重载</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">快捷操作</span><span class="r">IM</span></div>
+                  <button class="quick-action" data-open-im>
+                    <span class="qi"><svg class="ic sm"><use href="#i-message"></use></svg></span>
+                    <span class="qa"><span class="qat">发送 IM 消息</span><span class="qas">选择 Bot 与 UMO，主动推送到 QQ / Telegram</span></span>
+                    <svg class="ic sm" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+                <div class="settings-foot" style="padding-top:2px">仅展示当前 API Key 有权限读取的数据</div>
+              </div>
+
+              <div id="opsBot" hidden>
+                <div class="ops-section">
+                  <div class="metricgrid">
+                    <div class="metriccard"><div class="mv">64</div><div class="ml">今日消息</div><div class="mt">+12% vs 昨日</div></div>
+                    <div class="metriccard"><div class="mv">2</div><div class="ml">已配置 Bot</div><div class="mt">1 在线 · 1 离线</div></div>
+                  </div>
+                </div>
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">全部 Bot</span><span class="r">scope: bot</span></div>
+                  <div class="settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-bot"></use></svg></span>
+                      <span class="grow"><span class="title">AstrBot Main</span><span class="sub">QQ 官方机器人 · 在线 3d 14h</span></span>
+                      <button class="secondary" style="min-height:30px;padding:5px 10px;font-size:10px" onclick="toast('连通测试通过')">测试</button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-bot"></use></svg></span>
+                      <span class="grow"><span class="title">Telegram Bot</span><span class="sub">离线 · 需要 bot scope 才能启用</span></span>
+                      <button class="switch" aria-label="切换 Telegram Bot" aria-pressed="false"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="opsMcp" hidden>
+                <div class="ops-section">
+                  <div class="notice warn" style="margin-bottom:12px">
+                    <svg class="ic sm"><use href="#i-lock"></use></svg>
+                    <span>启停 MCP Server 需要 <span class="mono">mcp</span> scope。当前为只读视图。</span>
+                  </div>
+                  <div class="settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-tool"></use></svg></span>
+                      <span class="grow"><span class="title">filesystem</span><span class="sub">stdio · 12 tools · 在线</span></span>
+                      <span class="pill ok">在线</span>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon" style="color:var(--warning)"><svg class="ic sm"><use href="#i-globe"></use></svg></span>
+                      <span class="grow"><span class="title">browser</span><span class="sub">sse · 8 tools · 1 次超时</span></span>
+                      <span class="pill warn">告警</span>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-server"></use></svg></span>
+                      <span class="grow"><span class="title">sqlite</span><span class="sub">stdio · 3 tools · 在线</span></span>
+                      <span class="pill ok">在线</span>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-search"></use></svg></span>
+                      <span class="grow"><span class="title">websearch</span><span class="sub">http · 2 tools · 在线</span></span>
+                      <span class="pill ok">在线</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="opsPlugin" hidden>
+                <div class="ops-section">
+                  <div class="section-label"><span class="l">已安装插件</span><span class="r">12 启用 · 1 失败</span></div>
+                  <div class="settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_websearch <span class="pill bad">失败</span></span><span class="sub">v1.4.1 · 最近错误：timeout</span></span>
+                      <button class="switch on" aria-label="切换 websearch" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_memory</span><span class="sub">v2.0.3 · 运行正常</span></span>
+                      <button class="switch on" aria-label="切换 memory" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon success"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_weather</span><span class="sub">v1.2.0 · 运行正常</span></span>
+                      <button class="switch on" aria-label="切换 weather" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                      <span class="grow"><span class="title">astrbot_plugin_rss</span><span class="sub">v0.9.6 · 已停用</span></span>
+                      <button class="switch" aria-label="切换 rss" aria-pressed="false"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="opsSkill" hidden>
+                <div class="ops-section">
+                  <div class="settings-card">
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon accent"><svg class="ic sm"><use href="#i-skill"></use></svg></span>
+                      <span class="grow"><span class="title">web-research</span><span class="sub">深度检索 · 已激活 · 12 个工具</span></span>
+                      <button class="switch on" aria-label="切换 web-research" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon accent"><svg class="ic sm"><use href="#i-skill"></use></svg></span>
+                      <span class="grow"><span class="title">code-review</span><span class="sub">代码审查 · 已激活 · 6 个工具</span></span>
+                      <button class="switch on" aria-label="切换 code-review" aria-pressed="true"></button>
+                    </div>
+                    <div class="listrow" style="padding-left:13px;padding-right:13px">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-skill"></use></svg></span>
+                      <span class="grow"><span class="title">data-analysis</span><span class="sub">数据分析 · 未激活</span></span>
+                      <button class="switch" aria-label="切换 data-analysis" aria-pressed="false"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="settings" data-od-id="screen-settings">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回" onclick="go('chat')"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">设置</span>
+                <span class="s">Home NAS · v1.0.0</span>
+              </div>
+              <span style="width:36px"></span>
+            </header>
+            <div class="screen-body">
+              <div class="settings-section">
+                <div class="section-label"><span class="l">服务器实例</span><span class="r">2 个</span></div>
+                <div class="instance-card active">
+                  <div class="ic-top">
+                    <span class="square-icon accent" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-server"></use></svg></span>
+                    <div style="flex:1;min-width:0">
+                      <div class="name">Home NAS <span class="pill ok" style="margin-left:3px">当前</span></div>
+                      <div class="url">https://astrbot.home.lan</div>
+                    </div>
+                    <svg class="ic sm" style="color:var(--success)"><use href="#i-check-circle"></use></svg>
+                  </div>
+                  <div class="ic-bottom">
+                    <span class="pill">8 Scope</span>
+                    <span class="pill">chat:admin</span>
+                    <span class="spacer"></span>
+                    <button class="textbtn" onclick="toast('打开实例编辑')">编辑</button>
+                  </div>
+                </div>
+                <div class="instance-card">
+                  <div class="ic-top">
+                    <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-server"></use></svg></span>
+                    <div style="flex:1;min-width:0">
+                      <div class="name">Cloud Relay</div>
+                      <div class="url">https://bot.example.com</div>
+                    </div>
+                  </div>
+                  <div class="ic-bottom">
+                    <span class="pill">6 Scope</span>
+                    <span class="pill warn">缺少文件权限</span>
+                    <span class="spacer"></span>
+                    <button class="textbtn" onclick="toast('已切换实例（原型）')">切换</button>
+                  </div>
+                </div>
+                <button class="add-instance" onclick="toast('添加新的 AstrBot 实例')">
+                  <svg class="ic sm"><use href="#i-plus"></use></svg>添加实例
+                </button>
+              </div>
+
+              <div class="settings-section">
+                <div class="section-label"><span class="l">外观</span><span class="r">浅色</span></div>
+                <div class="seg" id="themeSeg" style="margin-bottom:2px">
+                  <button data-theme-choice="light">浅色</button>
+                  <button data-theme-choice="dark">深色</button>
+                  <button data-theme-choice="system">跟随系统</button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <div class="section-label"><span class="l">对话</span><span class="r">SSE</span></div>
+                <div class="settings-card">
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                    <span class="sr-main"><span class="srt">流式输出</span><span class="srs">逐块渲染，支持断线续接</span></span>
+                    <button class="switch on" aria-label="流式输出" aria-pressed="true"></button>
+                  </div>
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-sparkle"></use></svg></span>
+                    <span class="sr-main"><span class="srt">默认展示思考过程</span><span class="srs">输出结束后自动折叠</span></span>
+                    <button class="switch on" aria-label="默认展示思考过程" aria-pressed="true"></button>
+                  </div>
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-arrow-up-right"></use></svg></span>
+                    <span class="sr-main"><span class="srt">自动跟随滚动</span><span class="srs">上滑阅读时暂停跟随</span></span>
+                    <button class="switch on" aria-label="自动跟随滚动" aria-pressed="true"></button>
+                  </div>
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-edit"></use></svg></span>
+                    <span class="sr-main"><span class="srt">草稿自动保存</span><span class="srs">按会话缓存在本地</span></span>
+                    <button class="switch on" aria-label="草稿自动保存" aria-pressed="true"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <div class="section-label"><span class="l">安全</span><span class="r">1 张证书</span></div>
+                <div class="settings-card">
+                  <button class="settings-row" style="width:100%;text-align:left" data-demo="cert">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-shield"></use></svg></span>
+                    <span class="sr-main"><span class="srt">已信任证书</span><span class="srs">astrbot.home.lan · SHA-256</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="toast('本地缓存已清理')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-trash"></use></svg></span>
+                    <span class="sr-main"><span class="srt">清除本地缓存</span><span class="srs">会话标题、草稿与附件缩略图</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <div class="section-label"><span class="l">关于</span><span class="r">OpenAPI v1</span></div>
+                <div class="settings-card">
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-logo"></use></svg></span>
+                    <span class="sr-main"><span class="srt">Oh My AstrBot</span><span class="srs">v1.0.0 · M1 核心对话闭环</span></span>
+                    <span class="srv">非官方</span>
+                  </div>
+                  <div class="settings-row">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-code"></use></svg></span>
+                    <span class="sr-main"><span class="srt">接口版本</span><span class="srs">AstrBot OpenAPI v1.0.0</span></span>
+                    <span class="srv">248 routes</span>
+                  </div>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="toast('诊断日志已导出')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-file"></use></svg></span>
+                    <span class="sr-main"><span class="srt">诊断日志</span><span class="srs">已脱敏，可导出给开发者</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <button class="settings-card danger-row" style="width:100%;padding:13px;display:flex;align-items:center;gap:9px;font-size:12px;font-weight:600" onclick="toast('移除实例需要二次确认')">
+                  <svg class="ic sm"><use href="#i-trash"></use></svg>移除 Home NAS
+                </button>
+              </div>
+              <div class="settings-foot">Oh My AstrBot · 非官方 AstrBot 客户端<br>为自托管用户而设计</div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="chat" data-od-id="screen-chat">
+            <header class="topbar">
+              <div class="topbar-left">
+                <button class="iconbtn" aria-label="打开会话列表" data-open-drawer><svg class="ic"><use href="#i-menu"></use></svg></button>
+              </div>
+              <button class="topbar-title" data-open-selector aria-label="切换对话配置">
+                <span class="t" id="chatTitle">服务器巡检</span>
+                <span class="s"><i class="online-dot"></i><span id="chatModel">Home NAS · Claude Sonnet 4.5</span><svg class="ic xs"><use href="#i-chevron-down"></use></svg></span>
+              </button>
+              <div class="topbar-right">
+                <button class="iconbtn" aria-label="更多操作" onclick="toast('会话操作：重命名、导出、删除')"><svg class="ic"><use href="#i-more"></use></svg></button>
+              </div>
+            </header>
+
+            <div class="messages" id="chatThread">
+              <div class="date-sep">今天 14:32</div>
+
+              <div class="msg user">
+                <div class="bubble">帮我总结一下今天的 AstrBot 运行情况，并检查 MCP 工具是否都正常。</div>
+              </div>
+
+              <article class="msg assistant" id="assistantOne">
+                <div class="assistant-head">
+                  <span class="avatar"><svg><use href="#i-logo"></use></svg></span>
+                  <div>
+                    <div class="who">AstrBot</div>
+                    <div class="model">Claude Sonnet 4.5 · 14:32</div>
+                  </div>
+                  <div class="head-actions">
+                    <button class="ghostbtn" aria-label="复制回答" onclick="toast('已复制 Markdown')"><svg class="ic sm"><use href="#i-copy"></use></svg></button>
+                    <button class="ghostbtn" aria-label="重新生成" onclick="replayStream()"><svg class="ic sm"><use href="#i-refresh"></use></svg></button>
+                  </div>
+                </div>
+
+                <div class="thinking" id="thinkingOne">
+                  <div class="thinking-head" data-toggle-thinking>
+                    <svg class="ic sm"><use href="#i-sparkle"></use></svg>
+                    <span>已思考 12 秒 · 检查了 4 个 MCP 服务</span>
+                    <svg class="ic xs chev"><use href="#i-chevron-down"></use></svg>
+                  </div>
+                  <div class="thinking-body">
+                    先读取今日运行指标，再并行探测 filesystem、browser、sqlite 与 websearch 四个 MCP 服务。browser 在 10:42 出现一次超时，但后续心跳已恢复。
+                  </div>
+                </div>
+
+                <div class="md">
+                  <p>今天共处理 <strong>128</strong> 条消息，整体运行平稳。有两处需要你留意：</p>
+                  <ul>
+                    <li><strong>browser MCP</strong> 在 10:42 超时一次，已自动恢复。</li>
+                    <li>插件 <code>astrbot_plugin_websearch</code> 有 1 次失败记录。</li>
+                  </ul>
+                  <p>两个 MCP 服务均在线，工具调用成功率 <strong>97.3%</strong>。建议在本周内更新 websearch 插件。</p>
+                </div>
+
+                <div class="toolcard" id="toolOne">
+                  <div class="toolhead" data-toggle-tool>
+                    <span class="toolicon"><svg class="ic"><use href="#i-tool"></use></svg></span>
+                    <span class="toolname">
+                      <span class="n">mcp__filesystem</span>
+                      <span class="a">read_file · /var/log/astrbot/app.log</span>
+                    </span>
+                    <span class="pill ok"><i class="online-dot" style="box-shadow:none"></i>成功 · 0.8s</span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-down"></use></svg>
+                  </div>
+                  <div class="toolbody">
+                    <div class="k">Arguments</div>
+                    <pre>{ "path": "/var/log/astrbot/app.log", "lines": 120 }</pre>
+                    <div class="k">Result</div>
+                    <pre>120 lines · 4.2 KB
+WARN 10:42:16 browser mcp timeout, retrying…
+INFO 10:42:19 browser mcp reconnected</pre>
+                  </div>
+                </div>
+
+                <div class="toolcard" id="toolTwo">
+                  <div class="toolhead" data-toggle-tool>
+                    <span class="toolicon"><svg class="ic"><use href="#i-activity"></use></svg></span>
+                    <span class="toolname">
+                      <span class="n">plugin__system_info</span>
+                      <span class="a">get_status · 系统运行指标</span>
+                    </span>
+                    <span class="pill ok"><i class="online-dot" style="box-shadow:none"></i>成功 · 0.3s</span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-down"></use></svg>
+                  </div>
+                  <div class="toolbody">
+                    <div class="k">Result</div>
+                    <pre>{ "messages_today": 128, "sessions": 24, "tool_calls": 37, "failed": 1 }</pre>
+                  </div>
+                </div>
+
+                <div class="codewrap">
+                  <div class="codehead">
+                    <span class="dots"><i></i><i></i><i></i></span>
+                    <span>json · tool_result</span>
+                    <button class="copy" onclick="toast('已复制 JSON')"><svg class="ic xs"><use href="#i-copy"></use></svg>复制</button>
+                  </div>
+                  <pre>{
+  <span class="kw">"mcp_online"</span><span class="punc">:</span> <span class="num">4</span>,
+  <span class="kw">"tool_calls"</span><span class="punc">:</span> <span class="num">37</span>,
+  <span class="kw">"failed"</span><span class="punc">:</span> <span class="num">1</span>,
+  <span class="kw">"uptime"</span><span class="punc">:</span> <span class="str">"3d 14h"</span>
+}</pre>
+                </div>
+
+                <button class="artifactcard" onclick="go('artifact')">
+                  <span class="aicon"><svg class="ic"><use href="#i-code"></use></svg></span>
+                  <span class="amain">
+                    <span class="at">服务器巡检报告</span>
+                    <span class="am">HTML · 12.4 KB · 可交互</span>
+                  </span>
+                  <span class="aprev">预览</span>
+                </button>
+
+                <div class="assistant-actions">
+                  <button onclick="toast('已复制纯文本')"><svg class="ic xs"><use href="#i-copy"></use></svg>复制</button>
+                  <button onclick="replayStream()"><svg class="ic xs"><use href="#i-refresh"></use></svg>重新生成</button>
+                  <button onclick="toast('已打开分享面板')"><svg class="ic xs"><use href="#i-share"></use></svg>分享</button>
+                </div>
+
+                <div class="streamline" id="streamLine">
+                  正在整理建议
+                  <span class="streamdots"><i></i><i></i><i></i></span>
+                </div>
+                <div class="stoppedline" id="stoppedLine" hidden>
+                  已停止生成 · <button onclick="replayStream()">继续生成</button>
+                </div>
+              </article>
+            </div>
+
+            <div class="empty-state" id="chatEmpty" hidden>
+              <div class="empty-mark"><svg><use href="#i-logo"></use></svg></div>
+              <div class="overline" style="margin-top:20px">New conversation</div>
+              <h1>今天想聊点什么？</h1>
+              <div class="es-sub">你的 AstrBot 已就绪，Home NAS · Claude Sonnet 4.5。</div>
+              <div class="suggest-grid">
+                <button class="suggest" onclick="useSuggestion('检查一下服务器状态')">
+                  <span class="si"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                  <span class="st">检查服务器状态</span>
+                </button>
+                <button class="suggest" onclick="useSuggestion('解释这段 Flutter 代码')">
+                  <span class="si"><svg class="ic sm"><use href="#i-code"></use></svg></span>
+                  <span class="st">解释一段代码</span>
+                </button>
+                <button class="suggest" onclick="useSuggestion('整理今天 AstrBot 的消息')">
+                  <span class="si"><svg class="ic sm"><use href="#i-message"></use></svg></span>
+                  <span class="st">整理今天的消息</span>
+                </button>
+                <button class="suggest" onclick="useSuggestion('生成一份今日巡检报告')">
+                  <span class="si"><svg class="ic sm"><use href="#i-file"></use></svg></span>
+                  <span class="st">生成巡检报告</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="composer">
+              <div class="quickrow">
+                <button class="quickchip" onclick="useSuggestion('解释这次 MCP 超时')">解释异常</button>
+                <button class="quickchip" onclick="useSuggestion('把巡检报告导出为 HTML')">导出报告</button>
+                <button class="quickchip" onclick="useSuggestion('列出需要更新的插件')">检查插件</button>
+              </div>
+              <div class="composerbox">
+                <button class="attach" aria-label="添加附件" onclick="toast('相册 / 拍照 / 文件')"><svg class="ic"><use href="#i-plus"></use></svg></button>
+                <textarea id="composerInput" rows="1" placeholder="继续追问…" aria-label="输入消息"></textarea>
+                <button class="mic" aria-label="语音输入" onclick="toast('端侧 STT 已就绪')"><svg class="ic"><use href="#i-mic"></use></svg></button>
+                <button class="sendbtn stop" id="sendBtn" aria-label="停止生成" onclick="handleSend()">
+                  <svg class="ic fill" id="sendIcon"><use href="#i-stop"></use></svg>
+                </button>
+              </div>
+              <div class="composer-note">AstrBot 可能会出错，请核查重要信息</div>
+            </div>
+          </section>
+        </div>
+
+        <div class="gesture"></div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+    </div>
+    <div class="stage-caption">
+      <span>Android · 390 × 844</span><span class="dot"></span><span>High-fidelity prototype</span><span class="dot"></span><span>Open Design · Claude</span>
+    </div>
+  </main>
+  <script>
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const screens = $$(".screen");
+    const navItems = $$(".navitem");
+    const toastEl = $("#toast");
+    let toastTimer;
+    let sendState = "stop";
+    let selectedConfig = { name: "默认配置", model: "Claude Sonnet 4.5" };
+
+    function go(name) {
+      closeDrawer();
+      closeSelector();
+      closeCert();
+      closeIm();
+      screens.forEach((screen) => screen.classList.toggle("active", screen.dataset.screen === name));
+      navItems.forEach((item) => item.classList.toggle("active", item.dataset.nav === name));
+      if (window.location.hash.slice(1) !== name) {
+        try { history.replaceState(null, "", "#" + name); } catch (_) {}
+      }
+    }
+
+    function toast(message) {
+      if (!toastEl) return;
+      toastEl.textContent = message;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1900);
+    }
+
+    function setTheme(mode) {
+      const resolved = mode === "system"
+        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : mode;
+      document.documentElement.dataset.theme = resolved;
+      const isDark = resolved === "dark";
+      const themeSwitch = $("#themeSwitch");
+      if (themeSwitch) {
+        themeSwitch.classList.toggle("on", isDark);
+        themeSwitch.setAttribute("aria-pressed", String(isDark));
+      }
+      $$("#themeSeg [data-theme-choice]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.themeChoice === mode);
+      });
+      try { localStorage.setItem("oma-theme", mode); } catch (_) {}
+    }
+
+    function openDrawer() {
+      $("#drawerOverlay").classList.add("open");
+      setTimeout(() => $("#sessionSearch")?.focus({ preventScroll: true }), 150);
+    }
+
+    function closeDrawer() {
+      $("#drawerOverlay")?.classList.remove("open");
+    }
+
+    function openSelector() {
+      $("#selectorOverlay").classList.add("open");
+    }
+
+    function closeSelector() {
+      $("#selectorOverlay")?.classList.remove("open");
+    }
+
+    function openCert() {
+      $("#certOverlay").classList.add("open");
+    }
+
+    function closeCert() {
+      $("#certOverlay")?.classList.remove("open");
+    }
+
+    function openIm() {
+      $("#imOverlay").classList.add("open");
+    }
+
+    function closeIm() {
+      $("#imOverlay")?.classList.remove("open");
+    }
+
+    function setSendState(state) {
+      sendState = state;
+      const button = $("#sendBtn");
+      const icon = $("#sendIcon use");
+      if (!button || !icon) return;
+      button.classList.toggle("stop", state === "stop");
+      button.setAttribute("aria-label", state === "stop" ? "停止生成" : "发送消息");
+      icon.setAttribute("href", state === "stop" ? "#i-stop" : "#i-send");
+    }
+
+    function stopStream() {
+      $("#streamLine")?.setAttribute("hidden", "");
+      const stopped = $("#stoppedLine");
+      if (stopped) stopped.removeAttribute("hidden");
+      setSendState("send");
+      toast("已停止生成");
+    }
+
+    function replayStream() {
+      const line = $("#streamLine");
+      if (line) line.removeAttribute("hidden");
+      $("#stoppedLine")?.setAttribute("hidden", "");
+      setSendState("stop");
+      toast("正在重新生成…");
+    }
+
+    function appendUserMessage(text) {
+      const thread = $("#chatThread");
+      if (!thread) return;
+      const message = document.createElement("div");
+      message.className = "msg user";
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+      message.appendChild(bubble);
+      thread.appendChild(message);
+    }
+
+    function appendAssistantReply(text) {
+      const thread = $("#chatThread");
+      if (!thread) return;
+      const article = document.createElement("article");
+      article.className = "msg assistant";
+      article.innerHTML = `
+        <div class="assistant-head">
+          <span class="avatar"><svg><use href="#i-logo"></use></svg></span>
+          <div>
+            <div class="who">AstrBot</div>
+            <div class="model">${selectedConfig.model} · 刚刚</div>
+          </div>
+        </div>
+        <div class="thinking open">
+          <div class="thinking-head" data-toggle-thinking>
+            <svg class="ic sm"><use href="#i-sparkle"></use></svg>
+            <span>已思考 4 秒</span>
+            <svg class="ic xs chev"><use href="#i-chevron-down"></use></svg>
+          </div>
+          <div class="thinking-body">这是原型的模拟回复。真实实现会通过 POST /api/v1/chat 接收 SSE 事件，并按块渲染 reasoning、plain、tool_call 与 inline_genui。</div>
+        </div>
+        <div class="md"><p>${text}</p></div>
+      `;
+      thread.appendChild(article);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function handleSend() {
+      if (sendState === "stop") {
+        stopStream();
+        return;
+      }
+      const input = $("#composerInput");
+      const text = input?.value.trim();
+      if (!text) {
+        toast("先输入一条消息");
+        input?.focus();
+        return;
+      }
+      $("#chatEmpty")?.setAttribute("hidden", "");
+      $("#chatThread")?.removeAttribute("hidden");
+      appendUserMessage(text);
+      input.value = "";
+      input.style.height = "auto";
+      setSendState("stop");
+      setTimeout(() => {
+        appendAssistantReply("收到。这条消息会通过 <strong>POST /api/v1/chat</strong> 发起，并以 SSE 流式返回。原型中已模拟一次完整回复。");
+        setSendState("send");
+      }, 900);
+    }
+
+    function useSuggestion(text) {
+      $("#chatEmpty")?.setAttribute("hidden", "");
+      $("#chatThread")?.removeAttribute("hidden");
+      const input = $("#composerInput");
+      if (input) {
+        input.value = text;
+        input.focus();
+        input.style.height = "auto";
+        input.style.height = Math.min(input.scrollHeight, 96) + "px";
+      }
+      toast("已填入输入框");
+    }
+
+    function newChat() {
+      closeDrawer();
+      go("chat");
+      $("#chatTitle").textContent = "新对话";
+      $("#chatThread")?.setAttribute("hidden", "");
+      $("#chatEmpty")?.removeAttribute("hidden");
+      const input = $("#composerInput");
+      if (input) {
+        input.value = "";
+        input.style.height = "auto";
+      }
+      setSendState("send");
+    }
+
+    function updateBatchCount() {
+      const count = $$(".session.checked").length;
+      const label = $("#batchCount");
+      if (label) label.textContent = `已选 ${count} 项`;
+    }
+
+    function exitSelectMode() {
+      $("#drawer")?.classList.remove("selecting");
+      $$(".session.checked").forEach((item) => item.classList.remove("checked"));
+      const toggle = $("#selectToggle");
+      if (toggle) toggle.textContent = "选择";
+      updateBatchCount();
+    }
+
+    function deleteSelected() {
+      const selected = $$(".session.checked");
+      if (!selected.length) {
+        toast("请先选择会话");
+        return;
+      }
+      selected.forEach((item) => item.remove());
+      toast(`已删除 ${selected.length} 个会话`);
+      exitSelectMode();
+    }
+
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      const nav = target.closest("[data-nav]");
+      if (nav) {
+        const name = nav.dataset.nav;
+        if (name === "drawer") { go("chat"); openDrawer(); }
+        else if (name === "selector") { go("chat"); openSelector(); }
+        else go(name);
+        return;
+      }
+
+      const demo = target.closest("[data-demo]");
+      if (demo) {
+        const action = demo.dataset.demo;
+        if (action === "drawer") { go("chat"); openDrawer(); }
+        if (action === "selector") { go("chat"); openSelector(); }
+        if (action === "cert") openCert();
+        if (action === "empty") { go("chat"); newChat(); }
+        if (action === "stopped") { go("chat"); stopStream(); }
+        if (action === "im") { go("ops"); openIm(); }
+        return;
+      }
+
+      if (target.closest("[data-open-drawer]")) { openDrawer(); return; }
+      if (target.closest("[data-close-drawer]")) { closeDrawer(); return; }
+      if (target.closest("[data-open-selector]")) { openSelector(); return; }
+      if (target.closest("[data-close-selector]")) { closeSelector(); return; }
+      if (target.closest("[data-close-cert]")) { closeCert(); return; }
+      if (target.closest("[data-close-im]")) { closeIm(); return; }
+      if (target.closest("[data-open-im]")) { openIm(); return; }
+
+      const thinking = target.closest("[data-toggle-thinking]");
+      if (thinking) { thinking.closest(".thinking")?.classList.toggle("open"); return; }
+      const tool = target.closest("[data-toggle-tool]");
+      if (tool) { tool.closest(".toolcard")?.classList.toggle("open"); return; }
+
+      const switchEl = target.closest(".switch");
+      if (switchEl) {
+        const next = !switchEl.classList.contains("on");
+        switchEl.classList.toggle("on", next);
+        switchEl.setAttribute("aria-pressed", String(next));
+        return;
+      }
+
+      const configOption = target.closest("[data-config-option]");
+      if (configOption) {
+        $$("[data-config-option]").forEach((option) => option.classList.remove("selected"));
+        configOption.classList.add("selected");
+        selectedConfig = { name: configOption.dataset.configName, model: configOption.dataset.configModel };
+        const model = $("#sheetModel");
+        if (model) model.textContent = selectedConfig.model;
+        return;
+      }
+
+      const persona = target.closest("#personaChips .chip");
+      if (persona) {
+        $$("#personaChips .chip").forEach((chip) => chip.classList.remove("active"));
+        persona.classList.add("active");
+        return;
+      }
+
+      if (target.closest("[data-apply-config]")) {
+        $("#chatModel").textContent = `Home NAS · ${selectedConfig.model}`;
+        closeSelector();
+        toast(`已应用「${selectedConfig.name}」`);
+        return;
+      }
+
+      const artifactTab = target.closest("[data-artifact-tab]");
+      if (artifactTab) {
+        $$("#artifactTabs [data-artifact-tab]").forEach((button) => button.classList.remove("active"));
+        artifactTab.classList.add("active");
+        const tab = artifactTab.dataset.artifactTab;
+        $("#artifactPreview").toggleAttribute("hidden", tab !== "preview");
+        $("#artifactSource").toggleAttribute("hidden", tab !== "source");
+        return;
+      }
+
+      const opsTab = target.closest("[data-ops-tab]");
+      if (opsTab) {
+        $$("#opsTabs [data-ops-tab]").forEach((button) => button.classList.remove("active"));
+        opsTab.classList.add("active");
+        const tab = opsTab.dataset.opsTab;
+        ["overview", "bot", "mcp", "plugin", "skill"].forEach((name) => {
+          const panel = $("#ops" + name.charAt(0).toUpperCase() + name.slice(1));
+          if (panel) panel.toggleAttribute("hidden", name !== tab);
+        });
+        return;
+      }
+
+      const themeChoice = target.closest("[data-theme-choice]");
+      if (themeChoice) {
+        setTheme(themeChoice.dataset.themeChoice);
+        return;
+      }
+
+      const session = target.closest(".session");
+      if (session) {
+        if ($("#drawer")?.classList.contains("selecting")) {
+          session.classList.toggle("checked");
+          updateBatchCount();
+          return;
+        }
+        $$(".session").forEach((item) => item.classList.remove("active"));
+        session.classList.add("active");
+        $("#chatTitle").textContent = session.dataset.sessionTitle;
+        $("#chatModel").textContent = `Home NAS · ${session.dataset.sessionModel}`;
+        $("#chatEmpty")?.setAttribute("hidden", "");
+        $("#chatThread")?.removeAttribute("hidden");
+        closeDrawer();
+        go("chat");
+        toast(`已打开「${session.dataset.sessionTitle}」`);
+        return;
+      }
+    });
+
+    $("#themeSwitch")?.addEventListener("click", () => {
+      setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    });
+
+    $("#selectToggle")?.addEventListener("click", () => {
+      const drawer = $("#drawer");
+      const selecting = drawer.classList.toggle("selecting");
+      $("#selectToggle").textContent = selecting ? "取消" : "选择";
+      if (!selecting) {
+        $$(".session.checked").forEach((item) => item.classList.remove("checked"));
+      }
+      updateBatchCount();
+    });
+
+    $("#sessionSearch")?.addEventListener("input", (event) => {
+      const query = event.target.value.trim().toLowerCase();
+      $$(".session").forEach((session) => {
+        const text = `${session.dataset.sessionTitle} ${session.dataset.sessionPreview}`.toLowerCase();
+        session.style.display = text.includes(query) ? "" : "none";
+      });
+    });
+
+    $("#certTrust")?.addEventListener("change", (event) => {
+      const button = $("#trustCert");
+      if (button) button.disabled = !event.target.checked;
+    });
+
+    $("#testConnect")?.addEventListener("click", (event) => {
+      const button = event.currentTarget;
+      const label = button.querySelector("span");
+      button.disabled = true;
+      if (label) label.textContent = "正在检查 Scope…";
+      setTimeout(() => {
+        button.disabled = false;
+        if (label) label.textContent = "重新测试";
+        $("#scopeResult")?.removeAttribute("hidden");
+        toast("连接成功 · 8 个 Scope 可用");
+      }, 950);
+    });
+
+    const input = $("#composerInput");
+    input?.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 96) + "px";
+    });
+    input?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        if (sendState === "send") handleSend();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closeDrawer();
+        closeSelector();
+        closeCert();
+        closeIm();
+      }
+    });
+
+    function applyHash() {
+      const name = window.location.hash.slice(1);
+      if (["connect", "chat", "artifact", "ops", "settings"].includes(name)) {
+        go(name);
+      } else if (name === "drawer") {
+        go("chat");
+        openDrawer();
+      } else if (name === "selector") {
+        go("chat");
+        openSelector();
+      } else if (name === "cert") {
+        go("connect");
+        openCert();
+      } else if (name === "empty") {
+        go("chat");
+        newChat();
+      } else if (name === "stopped") {
+        go("chat");
+        stopStream();
+      } else if (name === "im") {
+        go("ops");
+        openIm();
+      } else if (name === "dark") {
+        setTheme("dark");
+        go("chat");
+      } else if (name === "source") {
+        go("artifact");
+        $('#artifactTabs [data-artifact-tab="source"]')?.click();
+      }
+    }
+
+    window.addEventListener("hashchange", applyHash);
+
+    const storedTheme = (() => { try { return localStorage.getItem("oma-theme"); } catch (_) { return null; } })();
+    setTheme(storedTheme || "light");
+    applyHash();
+    matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+      const active = $("#themeSeg [data-theme-choice].active");
+      if (active?.dataset.themeChoice === "system") setTheme("system");
+    });
+  </script>
+</body>
+</html>
