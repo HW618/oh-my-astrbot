@@ -1,0 +1,1116 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oh_my_astrbot/app/providers.dart';
+import 'package:oh_my_astrbot/app/theme/app_colors.dart';
+import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/api_client.dart';
+import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
+
+class RegenerateChoice {
+  const RegenerateChoice({this.providerId, this.modelId, this.modelName});
+
+  final String? providerId;
+  final String? modelId;
+  final String? modelName;
+}
+
+Future<void> showChatConfigSheet(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) {
+      final colors = AppColors.of(sheetContext);
+      return Container(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.86,
+        decoration: BoxDecoration(
+          color: colors.bg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        child: const ChatConfigSheet(),
+      );
+    },
+  );
+}
+
+Future<RegenerateChoice?> showRegenerateSheet(
+  BuildContext context,
+  ChatMessage message,
+) {
+  return showModalBottomSheet<RegenerateChoice>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetContext) {
+      final colors = AppColors.of(sheetContext);
+      return Container(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.74,
+        decoration: BoxDecoration(
+          color: colors.bg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        child: RegenerateSheet(message: message),
+      );
+    },
+  );
+}
+
+class ChatConfigSheet extends ConsumerStatefulWidget {
+  const ChatConfigSheet({super.key});
+
+  @override
+  ConsumerState<ChatConfigSheet> createState() => _ChatConfigSheetState();
+}
+
+class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+  bool _loading = true;
+  String? _error;
+  List<ChatConfigProfile> _configs = const [];
+  List<PersonaInfo> _personas = const [];
+  List<ModelInfo> _models = const [];
+  List<String> _warnings = const [];
+
+  String? _configId;
+  String? _configName;
+  String? _personaId;
+  String? _personaName;
+  ModelInfo? _model;
+
+  @override
+  void initState() {
+    super.initState();
+    final selection = ref.read(chatControllerProvider).selection;
+    _configId = selection.configId;
+    _configName = selection.configName;
+    _personaId = selection.personaId;
+    _personaName = selection.personaName;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final client = await ref.read(apiClientProvider.future);
+    if (client == null) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = '尚未配置可用的实例。';
+        });
+      }
+      return;
+    }
+    final warnings = <String>[];
+    var configs = <ChatConfigProfile>[];
+    var personas = <PersonaInfo>[];
+    var models = <ModelInfo>[];
+
+    try {
+      configs = await client.fetchConfigProfiles();
+    } on ApiException catch (error) {
+      warnings.add('配置方案：${error.message}');
+    }
+    try {
+      personas = await client.fetchPersonas();
+    } on ApiException catch (error) {
+      warnings.add('人格：${error.message}');
+    }
+    try {
+      models = await _fetchModels(client);
+    } on ApiException catch (error) {
+      warnings.add('模型：${error.message}');
+    } catch (_) {
+      warnings.add('模型列表不可用');
+    }
+
+    if (!mounted) {
+      return;
+    }
+    final selection = ref.read(chatControllerProvider).selection;
+    ChatConfigProfile? selected;
+    for (final config in configs) {
+      if (config.id == selection.configId ||
+          config.name == selection.configName) {
+        selected = config;
+        break;
+      }
+    }
+    selected ??= configs.isNotEmpty
+        ? configs.firstWhere(
+            (config) => config.isDefault,
+            orElse: () => configs.first,
+          )
+        : null;
+    ModelInfo? model;
+    for (final item in models) {
+      if ((selection.modelId != null && item.id == selection.modelId) ||
+          (selection.modelName != null && item.name == selection.modelName)) {
+        model = item;
+        break;
+      }
+    }
+    setState(() {
+      _loading = false;
+      _configs = configs;
+      _personas = personas;
+      _models = models;
+      _warnings = warnings;
+      _configId = selected?.id ?? selection.configId;
+      _configName = selected?.name ?? selection.configName;
+      _personaId = selection.personaId;
+      _personaName = selection.personaName;
+      _model = model;
+      _error = null;
+    });
+  }
+
+  Future<List<ModelInfo>> _fetchModels(AstrBotApiClient client) async {
+    final providers = await client.fetchProviders();
+    final futures = <Future<List<ModelInfo>>>[];
+    for (final provider in providers) {
+      futures.add(
+        client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
+      );
+    }
+    final results = await Future.wait(futures);
+    return [for (final models in results) ...models];
+  }
+
+  Future<void> _pickModel() async {
+    final selected = await showModalBottomSheet<ModelInfo>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final colors = AppColors.of(sheetContext);
+        return Container(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+          decoration: BoxDecoration(
+            color: colors.bg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          child: _ModelPickerSheet(models: _models, selected: _model),
+        );
+      },
+    );
+    if (selected != null && mounted) {
+      setState(() => _model = selected);
+    }
+  }
+
+  Future<void> _apply() async {
+    ChatConfigProfile? config;
+    for (final item in _configs) {
+      if (item.id == _configId) {
+        config = item;
+        break;
+      }
+    }
+    final model = _model;
+    final selection = ChatSelection(
+      configId: _configId,
+      configName: _configName ?? config?.name,
+      personaId: _personaId,
+      personaName: _personaName,
+      providerId: model?.providerId,
+      providerName: model?.providerName,
+      modelId: model?.id,
+      modelName: model?.name,
+    );
+    await ref.read(chatControllerProvider.notifier).applySelection(selection);
+    if (mounted) {
+      showAppSnack(context, '配置已应用');
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final profile = ref.watch(activeProfileProvider);
+    final selection = ref.watch(chatControllerProvider).selection;
+    final displayModel = _model?.name ??
+        (selection.modelName?.isNotEmpty == true
+            ? selection.modelName
+            : null) ??
+        '跟随 Config Profile';
+
+    return Column(
+      children: [
+        const SizedBox(height: 10),
+        Container(
+          width: 38,
+          height: 4,
+          decoration: BoxDecoration(
+            color: colors.lineStrong,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '对话配置',
+                  style: AppTheme.serif(
+                    size: 25,
+                    color: colors.ink,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, size: 20, color: colors.muted),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+          child: Row(
+            children: [
+              const StatusDot(size: 6, glow: true),
+              const SizedBox(width: 6),
+              Text(
+                '${profile?.name ?? 'AstrBot'} · 已连接',
+                style: TextStyle(fontSize: 11, color: colors.muted),
+              ),
+              const Spacer(),
+              AppPill(
+                label: 'chat + config',
+                color: colors.muted,
+                background: colors.surfaceSoft,
+                compact: true,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+                  children: [
+                    if (_error != null) ...[
+                      _Notice(
+                        icon: Icons.error_outline_rounded,
+                        text: _error!,
+                        color: colors.danger,
+                        background: colors.dangerSoft,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    SectionLabel(
+                      label: '配置方案',
+                      trailing: Text(
+                        'CONFIG PROFILE',
+                        style: AppTheme.mono(
+                          size: 9,
+                          letterSpacing: 0.8,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                    if (_configs.isEmpty)
+                      _ConfigTile(
+                        name: _configName ?? '默认配置',
+                        subtitle:
+                            '${_model?.name ?? selection.modelName ?? '跟随服务端默认'} · 通用对话',
+                        selected: true,
+                        current: true,
+                        onTap: () {},
+                      )
+                    else
+                      for (final config in _configs)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _ConfigTile(
+                            name: config.name,
+                            subtitle: config.subtitle,
+                            selected: config.id == _configId,
+                            current: config.id == _configId ||
+                                config.name == selection.configName,
+                            onTap: () => setState(() {
+                              _configId = config.id;
+                              _configName = config.name;
+                            }),
+                          ),
+                        ),
+                    const SizedBox(height: 12),
+                    SectionLabel(
+                      label: '人格',
+                      trailing: Text(
+                        'PERSONA',
+                        style: AppTheme.mono(
+                          size: 9,
+                          letterSpacing: 0.8,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                    if (_personas.isEmpty)
+                      Text(
+                        '当前 Scope 无法读取人格列表。',
+                        style: TextStyle(fontSize: 11.5, color: colors.subtle),
+                      )
+                    else
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final persona in _personas)
+                            _PersonaChip(
+                              label: persona.name,
+                              selected: persona.id == _personaId ||
+                                  persona.name == _personaName,
+                              onTap: () => setState(() {
+                                if (_personaId == persona.id) {
+                                  _personaId = null;
+                                  _personaName = null;
+                                } else {
+                                  _personaId = persona.id;
+                                  _personaName = persona.name;
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 16),
+                    SectionLabel(
+                      label: '模型',
+                      trailing: Text(
+                        'PROVIDER',
+                        style: AppTheme.mono(
+                          size: 9,
+                          letterSpacing: 0.8,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(13, 11, 10, 11),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: colors.line),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: colors.ink,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Center(
+                              child: Text(
+                                _providerInitial(displayModel),
+                                style: AppTheme.serif(
+                                  size: 16,
+                                  color: colors.bg,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  displayModel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  _model?.subtitle.isNotEmpty == true
+                                      ? _model!.subtitle
+                                      : '重生成时可临时覆盖模型',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: colors.subtle,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _models.isEmpty ? null : _pickModel,
+                            child: Text(
+                              '更换',
+                              style: TextStyle(
+                                color: _models.isEmpty
+                                    ? colors.subtle
+                                    : colors.accent,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _Notice(
+                      icon: Icons.auto_awesome_rounded,
+                      text:
+                          '常规对话通过 Config Profile 切换；重新生成时可临时覆盖 selected_provider / selected_model。',
+                      color: colors.muted,
+                      background: colors.accentFaint,
+                      accent: colors.accent,
+                    ),
+                    if (_warnings.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      for (final warning in _warnings)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '· $warning',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: colors.warning,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            10,
+            22,
+            12 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          decoration: BoxDecoration(
+            color: colors.bg,
+            border: Border(top: BorderSide(color: colors.line)),
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _loading ? null : _apply,
+              child: const Text('应用配置'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _providerInitial(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return 'A';
+    }
+    return trimmed.substring(0, 1).toUpperCase();
+  }
+}
+
+class _ConfigTile extends StatelessWidget {
+  const _ConfigTile({
+    required this.name,
+    required this.subtitle,
+    required this.selected,
+    required this.current,
+    required this.onTap,
+  });
+
+  final String name;
+  final String subtitle;
+  final bool selected;
+  final bool current;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Material(
+      color: selected ? colors.accentFaint : colors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? colors.accent : colors.line,
+              width: selected ? 1.3 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 17,
+                height: 17,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? colors.accent : colors.lineStrong,
+                    width: 1.5,
+                  ),
+                ),
+                child: selected
+                    ? Center(
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: colors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: colors.ink,
+                            ),
+                          ),
+                        ),
+                        if (current) ...[
+                          const SizedBox(width: 6),
+                          AppPill(
+                            label: '当前',
+                            color: colors.accent,
+                            background: colors.accentSoft,
+                            compact: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PersonaChip extends StatelessWidget {
+  const _PersonaChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Material(
+      color: selected ? colors.ink : colors.surface,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? colors.ink : colors.line,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: selected ? colors.bg : colors.ink2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({
+    required this.icon,
+    required this.text,
+    required this.color,
+    required this.background,
+    this.accent,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final Color background;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: (accent ?? color).withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 15, color: accent ?? color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11.3,
+                height: 1.5,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelPickerSheet extends StatelessWidget {
+  const _ModelPickerSheet({required this.models, this.selected});
+
+  final List<ModelInfo> models;
+  final ModelInfo? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      children: [
+        const SizedBox(height: 10),
+        Container(
+          width: 38,
+          height: 4,
+          decoration: BoxDecoration(
+            color: colors.lineStrong,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '选择模型',
+                  style: AppTheme.serif(size: 22, color: colors.ink),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, size: 20, color: colors.muted),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: models.isEmpty
+              ? Center(
+                  child: Text(
+                    '当前 API Key 无法读取模型列表（需要 provider Scope）。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.muted, fontSize: 12),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  itemCount: models.length,
+                  itemBuilder: (context, index) {
+                    final model = models[index];
+                    final isSelected = selected?.id == model.id;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Material(
+                        color: isSelected ? colors.accentFaint : colors.surface,
+                        borderRadius: BorderRadius.circular(13),
+                        child: InkWell(
+                          onTap: () => Navigator.pop(context, model),
+                          borderRadius: BorderRadius.circular(13),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(
+                                color: isSelected ? colors.accent : colors.line,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 16,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? colors.accent
+                                          : colors.lineStrong,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                                  child: isSelected
+                                      ? Center(
+                                          child: Container(
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              color: colors.accent,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 11),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        model.name,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: colors.ink,
+                                        ),
+                                      ),
+                                      if (model.subtitle.isNotEmpty)
+                                        Text(
+                                          model.subtitle,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color: colors.muted,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class RegenerateSheet extends ConsumerStatefulWidget {
+  const RegenerateSheet({super.key, required this.message});
+
+  final ChatMessage message;
+
+  @override
+  ConsumerState<RegenerateSheet> createState() => _RegenerateSheetState();
+}
+
+class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
+  bool _loading = true;
+  List<ModelInfo> _models = const [];
+  ModelInfo? _selected;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final client = await ref.read(apiClientProvider.future);
+    if (client == null) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = '尚未配置可用的实例。';
+        });
+      }
+      return;
+    }
+    try {
+      final providers = await client.fetchProviders();
+      final results = await Future.wait([
+        for (final provider in providers)
+          client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
+      ]);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _models = [for (final models in results) ...models];
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final selection = ref.watch(chatControllerProvider).selection;
+    return Column(
+      children: [
+        const SizedBox(height: 10),
+        Container(
+          width: 38,
+          height: 4,
+          decoration: BoxDecoration(
+            color: colors.lineStrong,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 14, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '重新生成',
+                  style: AppTheme.serif(size: 24, color: colors.ink),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, size: 20, color: colors.muted),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+          child: Text(
+            '使用当前配置，或临时覆盖本次生成使用的模型。',
+            style: TextStyle(fontSize: 11.5, color: colors.muted),
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                  children: [
+                    _ModelChoice(
+                      title: selection.modelLabel,
+                      subtitle: '当前配置 · ${selection.configLabel}',
+                      selected: _selected == null,
+                      onTap: () => setState(() => _selected = null),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.warning,
+                          ),
+                        ),
+                      ),
+                    for (final model in _models)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: _ModelChoice(
+                          title: model.name,
+                          subtitle: model.subtitle,
+                          selected: _selected?.id == model.id,
+                          onTap: () => setState(() => _selected = model),
+                        ),
+                      ),
+                    if (_models.isEmpty && _loading == false)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                          '当前 API Key 无 provider Scope，仍可使用当前配置重新生成。',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.subtle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            10,
+            22,
+            12 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: colors.line)),
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.pop(
+                        context,
+                        RegenerateChoice(
+                          providerId: _selected?.providerId,
+                          modelId: _selected?.id,
+                          modelName: _selected?.name,
+                        ),
+                      ),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重新生成'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModelChoice extends StatelessWidget {
+  const _ModelChoice({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Material(
+      color: selected ? colors.accentFaint : colors.surface,
+      borderRadius: BorderRadius.circular(13),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? colors.accent : colors.line,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? colors.accent : colors.lineStrong,
+                    width: 1.4,
+                  ),
+                ),
+                child: selected
+                    ? Center(
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: colors.accent,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: colors.muted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,884 @@
+import 'dart:convert';
+
+enum ChatRole { user, assistant, system, tool }
+
+enum ToolCallStatus { running, success, error }
+
+class AttachmentRef {
+  const AttachmentRef({
+    required this.id,
+    required this.name,
+    this.mimeType,
+    this.localPath,
+    this.remoteUrl,
+    this.size,
+  });
+
+  final String id;
+  final String name;
+  final String? mimeType;
+  final String? localPath;
+  final String? remoteUrl;
+  final int? size;
+
+  bool get isImage {
+    final type = mimeType?.toLowerCase() ?? '';
+    if (type.startsWith('image/')) {
+      return true;
+    }
+    final lower = name.toLowerCase();
+    return lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.gif') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.heic');
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'mimeType': mimeType,
+        'localPath': localPath,
+        'remoteUrl': remoteUrl,
+        'size': size,
+      };
+
+  factory AttachmentRef.fromJson(Map<String, dynamic> json) => AttachmentRef(
+        id: json['id']?.toString() ??
+            json['attachment_id']?.toString() ??
+            json['name']?.toString() ??
+            '',
+        name: json['name']?.toString() ??
+            json['filename']?.toString() ??
+            'attachment',
+        mimeType:
+            json['mimeType']?.toString() ?? json['content_type']?.toString(),
+        localPath: json['localPath']?.toString(),
+        remoteUrl: json['remoteUrl']?.toString() ?? json['url']?.toString(),
+        size: json['size'] is num ? (json['size'] as num).toInt() : null,
+      );
+}
+
+class ToolCallInfo {
+  const ToolCallInfo({
+    required this.id,
+    required this.name,
+    this.argumentsText,
+    this.resultText,
+    this.status = ToolCallStatus.running,
+    this.durationMs,
+    this.error,
+  });
+
+  final String id;
+  final String name;
+  final String? argumentsText;
+  final String? resultText;
+  final ToolCallStatus status;
+  final int? durationMs;
+  final String? error;
+
+  ToolCallInfo copyWith({
+    String? id,
+    String? name,
+    String? argumentsText,
+    String? resultText,
+    ToolCallStatus? status,
+    int? durationMs,
+    String? error,
+  }) =>
+      ToolCallInfo(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        argumentsText: argumentsText ?? this.argumentsText,
+        resultText: resultText ?? this.resultText,
+        status: status ?? this.status,
+        durationMs: durationMs ?? this.durationMs,
+        error: error ?? this.error,
+      );
+
+  String get argumentsSummary {
+    final text = argumentsText;
+    if (text == null || text.trim().isEmpty) {
+      return '无参数';
+    }
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return compact.length > 48 ? '${compact.substring(0, 48)}…' : compact;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'argumentsText': argumentsText,
+        'resultText': resultText,
+        'status': status.name,
+        'durationMs': durationMs,
+        'error': error,
+      };
+
+  factory ToolCallInfo.fromJson(Map<String, dynamic> json) => ToolCallInfo(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? 'tool',
+        argumentsText: json['argumentsText']?.toString(),
+        resultText: json['resultText']?.toString(),
+        status: ToolCallStatus.values.firstWhere(
+          (value) => value.name == json['status'],
+          orElse: () => ToolCallStatus.success,
+        ),
+        durationMs: json['durationMs'] is num
+            ? (json['durationMs'] as num).toInt()
+            : null,
+        error: json['error']?.toString(),
+      );
+}
+
+/// A renderable artifact extracted from an assistant message.
+class ArtifactDocument {
+  const ArtifactDocument({
+    required this.id,
+    required this.title,
+    required this.language,
+    required this.code,
+  });
+
+  final String id;
+  final String title;
+  final String language;
+  final String code;
+
+  bool get isHtml => language == 'html' || language == 'htm';
+  bool get isSvg => language == 'svg';
+  bool get isMermaid => language == 'mermaid';
+
+  String get displayLanguage => language.toUpperCase();
+
+  static final RegExp _fence = RegExp(
+    r'```([a-zA-Z0-9_+-]+)\r?\n([\s\S]*?)```',
+    multiLine: true,
+  );
+
+  static List<ArtifactDocument> extractFromMarkdown(
+    String markdown, {
+    String messageId = '',
+  }) {
+    final artifacts = <ArtifactDocument>[];
+    for (final match in _fence.allMatches(markdown)) {
+      final language = (match.group(1) ?? '').toLowerCase();
+      if (!const {'html', 'htm', 'svg', 'mermaid'}.contains(language)) {
+        continue;
+      }
+      final code = (match.group(2) ?? '').trimRight();
+      if (code.trim().isEmpty) {
+        continue;
+      }
+      artifacts.add(
+        ArtifactDocument(
+          id: '$messageId-${artifacts.length}',
+          title: _titleFor(language, artifacts.length),
+          language: language,
+          code: code,
+        ),
+      );
+    }
+    return artifacts;
+  }
+
+  static String _titleFor(String language, int index) {
+    switch (language) {
+      case 'html':
+      case 'htm':
+        return index == 0 ? 'HTML 预览' : 'HTML 预览 ${index + 1}';
+      case 'svg':
+        return index == 0 ? 'SVG 图形' : 'SVG 图形 ${index + 1}';
+      case 'mermaid':
+        return index == 0 ? 'Mermaid 图表' : 'Mermaid 图表 ${index + 1}';
+      default:
+        return 'Artifact';
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'language': language,
+        'code': code,
+      };
+
+  factory ArtifactDocument.fromJson(Map<String, dynamic> json) =>
+      ArtifactDocument(
+        id: json['id']?.toString() ?? '',
+        title: json['title']?.toString() ?? 'Artifact',
+        language: json['language']?.toString() ?? 'html',
+        code: json['code']?.toString() ?? '',
+      );
+}
+
+abstract class MessagePart {
+  const MessagePart();
+
+  String get type;
+
+  Map<String, dynamic> toJson();
+
+  static MessagePart fromJson(Map<String, dynamic> json) {
+    switch (json['type']) {
+      case 'reasoning':
+        return ReasoningPart(
+          text: json['text']?.toString() ?? '',
+          durationMs: json['durationMs'] is num
+              ? (json['durationMs'] as num).toInt()
+              : null,
+        );
+      case 'tool':
+        final raw = json['tool'];
+        if (raw is Map) {
+          return ToolCallPart(
+            ToolCallInfo.fromJson(Map<String, dynamic>.from(raw)),
+          );
+        }
+        return const TextPart('');
+      case 'image':
+        final raw = json['attachment'];
+        if (raw is Map) {
+          return ImagePart(
+              AttachmentRef.fromJson(Map<String, dynamic>.from(raw)));
+        }
+        return const TextPart('');
+      case 'artifact':
+        final raw = json['artifact'];
+        if (raw is Map) {
+          return ArtifactPart(
+            ArtifactDocument.fromJson(Map<String, dynamic>.from(raw)),
+          );
+        }
+        return const TextPart('');
+      case 'error':
+        return ErrorPart(json['text']?.toString() ?? '发生未知错误');
+      default:
+        return TextPart(json['text']?.toString() ?? '');
+    }
+  }
+}
+
+class TextPart extends MessagePart {
+  const TextPart(this.text);
+
+  final String text;
+
+  @override
+  String get type => 'text';
+
+  @override
+  Map<String, dynamic> toJson() => {'type': type, 'text': text};
+}
+
+class ReasoningPart extends MessagePart {
+  const ReasoningPart({required this.text, this.durationMs});
+
+  final String text;
+  final int? durationMs;
+
+  ReasoningPart copyWith({String? text, int? durationMs}) => ReasoningPart(
+        text: text ?? this.text,
+        durationMs: durationMs ?? this.durationMs,
+      );
+
+  @override
+  String get type => 'reasoning';
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'type': type,
+        'text': text,
+        'durationMs': durationMs,
+      };
+}
+
+class ToolCallPart extends MessagePart {
+  const ToolCallPart(this.call);
+
+  final ToolCallInfo call;
+
+  ToolCallPart copyWith({ToolCallInfo? call}) =>
+      ToolCallPart(call ?? this.call);
+
+  @override
+  String get type => 'tool';
+
+  @override
+  Map<String, dynamic> toJson() => {'type': type, 'tool': call.toJson()};
+}
+
+class ImagePart extends MessagePart {
+  const ImagePart(this.attachment);
+
+  final AttachmentRef attachment;
+
+  @override
+  String get type => 'image';
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'type': type, 'attachment': attachment.toJson()};
+}
+
+class ArtifactPart extends MessagePart {
+  const ArtifactPart(this.artifact);
+
+  final ArtifactDocument artifact;
+
+  @override
+  String get type => 'artifact';
+
+  @override
+  Map<String, dynamic> toJson() =>
+      {'type': type, 'artifact': artifact.toJson()};
+}
+
+class ErrorPart extends MessagePart {
+  const ErrorPart(this.message);
+
+  final String message;
+
+  @override
+  String get type => 'error';
+
+  @override
+  Map<String, dynamic> toJson() => {'type': type, 'text': message};
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.role,
+    required this.parts,
+    required this.createdAt,
+    this.modelName,
+    this.streaming = false,
+    this.stopped = false,
+    this.error,
+    this.runId,
+    this.sessionId,
+    this.attachments = const [],
+    this.metadata = const {},
+  });
+
+  final String id;
+  final ChatRole role;
+  final List<MessagePart> parts;
+  final DateTime createdAt;
+  final String? modelName;
+  final bool streaming;
+  final bool stopped;
+  final String? error;
+  final String? runId;
+  final String? sessionId;
+  final List<AttachmentRef> attachments;
+  final Map<String, dynamic> metadata;
+
+  bool get isUser => role == ChatRole.user;
+  bool get isAssistant => role == ChatRole.assistant;
+
+  String get text => parts.whereType<TextPart>().map((p) => p.text).join();
+
+  String get reasoningText =>
+      parts.whereType<ReasoningPart>().map((p) => p.text).join('\n\n');
+
+  List<ReasoningPart> get reasoningParts =>
+      parts.whereType<ReasoningPart>().toList();
+
+  List<ToolCallPart> get toolParts => parts.whereType<ToolCallPart>().toList();
+
+  List<ImagePart> get imageParts => parts.whereType<ImagePart>().toList();
+
+  List<ArtifactDocument> get artifacts {
+    final embedded =
+        parts.whereType<ArtifactPart>().map((p) => p.artifact).toList();
+    if (embedded.isNotEmpty) {
+      return embedded;
+    }
+    return ArtifactDocument.extractFromMarkdown(text, messageId: id);
+  }
+
+  bool get isEmpty =>
+      text.trim().isEmpty &&
+      reasoningText.trim().isEmpty &&
+      toolParts.isEmpty &&
+      imageParts.isEmpty &&
+      parts.whereType<ArtifactPart>().isEmpty;
+
+  ChatMessage copyWith({
+    String? id,
+    ChatRole? role,
+    List<MessagePart>? parts,
+    DateTime? createdAt,
+    String? modelName,
+    bool? streaming,
+    bool? stopped,
+    String? error,
+    bool clearError = false,
+    String? runId,
+    String? sessionId,
+    List<AttachmentRef>? attachments,
+    Map<String, dynamic>? metadata,
+  }) =>
+      ChatMessage(
+        id: id ?? this.id,
+        role: role ?? this.role,
+        parts: parts ?? this.parts,
+        createdAt: createdAt ?? this.createdAt,
+        modelName: modelName ?? this.modelName,
+        streaming: streaming ?? this.streaming,
+        stopped: stopped ?? this.stopped,
+        error: clearError ? null : (error ?? this.error),
+        runId: runId ?? this.runId,
+        sessionId: sessionId ?? this.sessionId,
+        attachments: attachments ?? this.attachments,
+        metadata: metadata ?? this.metadata,
+      );
+
+  /// Replaces the last text part, creating one when needed.
+  ChatMessage withText(String value, {bool append = false}) {
+    final updated = [...parts];
+    final index = updated.lastIndexWhere((part) => part is TextPart);
+    if (index == -1) {
+      updated.add(TextPart(value));
+    } else {
+      final existing = updated[index] as TextPart;
+      updated[index] = TextPart(append ? existing.text + value : value);
+    }
+    return copyWith(parts: updated);
+  }
+
+  ChatMessage withReasoning(String value,
+      {bool append = false, int? durationMs}) {
+    final updated = [...parts];
+    final index = updated.lastIndexWhere((part) => part is ReasoningPart);
+    if (index == -1) {
+      final textIndex = updated.indexWhere((part) => part is TextPart);
+      updated.insert(
+        textIndex == -1 ? updated.length : textIndex,
+        ReasoningPart(text: value, durationMs: durationMs),
+      );
+    } else {
+      final existing = updated[index] as ReasoningPart;
+      updated[index] = existing.copyWith(
+        text: append ? existing.text + value : value,
+        durationMs: durationMs ?? existing.durationMs,
+      );
+    }
+    return copyWith(parts: updated);
+  }
+
+  ChatMessage upsertToolCall(ToolCallInfo call) {
+    final updated = [...parts];
+    final index = updated.indexWhere(
+      (part) => part is ToolCallPart && part.call.id == call.id,
+    );
+    if (index == -1) {
+      updated.add(ToolCallPart(call));
+    } else {
+      final existing = updated[index] as ToolCallPart;
+      updated[index] = existing.copyWith(
+        call: existing.call.copyWith(
+          name: call.name,
+          argumentsText: _mergeToolArguments(
+            existing.call.argumentsText,
+            call.argumentsText,
+          ),
+          resultText: call.resultText,
+          status: call.status,
+          durationMs: call.durationMs,
+          error: call.error,
+        ),
+      );
+    }
+    return copyWith(parts: updated);
+  }
+
+  /// Streamed tool arguments arrive as JSON fragments; concatenate them while
+  /// still allowing a later event to replace the value with a complete payload.
+  static String? _mergeToolArguments(String? existing, String? incoming) {
+    if (incoming == null || incoming.isEmpty) {
+      return existing;
+    }
+    if (existing == null || existing.isEmpty) {
+      return incoming;
+    }
+    if (incoming.startsWith(existing) || existing.endsWith(incoming)) {
+      return incoming.length >= existing.length ? incoming : existing;
+    }
+    final trimmed = incoming.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      return incoming;
+    }
+    return '$existing$incoming';
+  }
+
+  ChatMessage addImage(AttachmentRef attachment) {
+    return copyWith(parts: [...parts, ImagePart(attachment)]);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'role': role.name,
+        'parts': parts.map((part) => part.toJson()).toList(),
+        'createdAt': createdAt.toIso8601String(),
+        'modelName': modelName,
+        'streaming': streaming,
+        'stopped': stopped,
+        'error': error,
+        'runId': runId,
+        'sessionId': sessionId,
+        'attachments': attachments.map((a) => a.toJson()).toList(),
+        'metadata': metadata,
+      };
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
+        id: json['id']?.toString() ?? '',
+        role: ChatRole.values.firstWhere(
+          (role) => role.name == json['role'],
+          orElse: () => ChatRole.assistant,
+        ),
+        parts: (json['parts'] as List? ?? const [])
+            .whereType<Map>()
+            .map(
+                (part) => MessagePart.fromJson(Map<String, dynamic>.from(part)))
+            .toList(),
+        createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+            DateTime.now(),
+        modelName: json['modelName']?.toString(),
+        streaming: json['streaming'] == true,
+        stopped: json['stopped'] == true,
+        error: json['error']?.toString(),
+        runId: json['runId']?.toString(),
+        sessionId: json['sessionId']?.toString(),
+        attachments: (json['attachments'] as List? ?? const [])
+            .whereType<Map>()
+            .map((a) => AttachmentRef.fromJson(Map<String, dynamic>.from(a)))
+            .toList(),
+        metadata: json['metadata'] is Map
+            ? Map<String, dynamic>.from(json['metadata'] as Map)
+            : const {},
+      );
+}
+
+class ChatSession {
+  const ChatSession({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+    this.preview = '',
+    this.modelName,
+    this.createdAt,
+    this.messageCount = 0,
+  });
+
+  final String id;
+  final String title;
+  final String preview;
+  final String? modelName;
+  final DateTime updatedAt;
+  final DateTime? createdAt;
+  final int messageCount;
+
+  ChatSession copyWith({
+    String? id,
+    String? title,
+    String? preview,
+    String? modelName,
+    DateTime? updatedAt,
+    DateTime? createdAt,
+    int? messageCount,
+  }) =>
+      ChatSession(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        preview: preview ?? this.preview,
+        modelName: modelName ?? this.modelName,
+        updatedAt: updatedAt ?? this.updatedAt,
+        createdAt: createdAt ?? this.createdAt,
+        messageCount: messageCount ?? this.messageCount,
+      );
+
+  String get displayTitle => title.trim().isEmpty ? '未命名对话' : title.trim();
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'preview': preview,
+        'modelName': modelName,
+        'updatedAt': updatedAt.toIso8601String(),
+        'createdAt': createdAt?.toIso8601String(),
+        'messageCount': messageCount,
+      };
+
+  factory ChatSession.fromJson(Map<String, dynamic> json) => ChatSession(
+        id: json['id']?.toString() ?? '',
+        title: json['title']?.toString() ?? '未命名对话',
+        preview: json['preview']?.toString() ?? '',
+        modelName: json['modelName']?.toString(),
+        updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ??
+            DateTime.now(),
+        createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+        messageCount: json['messageCount'] is num
+            ? (json['messageCount'] as num).toInt()
+            : 0,
+      );
+}
+
+class SessionGroup {
+  const SessionGroup({required this.label, required this.sessions});
+
+  final String label;
+  final List<ChatSession> sessions;
+
+  static List<SessionGroup> group(List<ChatSession> sessions, {DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final today = <ChatSession>[];
+    final week = <ChatSession>[];
+    final earlier = <ChatSession>[];
+    for (final session in sessions) {
+      final date = session.updatedAt;
+      final difference = current.difference(date);
+      if (date.year == current.year &&
+          date.month == current.month &&
+          date.day == current.day) {
+        today.add(session);
+      } else if (difference.inDays < 7 && difference.inDays >= 0) {
+        week.add(session);
+      } else {
+        earlier.add(session);
+      }
+    }
+    return [
+      if (today.isNotEmpty) SessionGroup(label: '今天', sessions: today),
+      if (week.isNotEmpty) SessionGroup(label: '7 天内', sessions: week),
+      if (earlier.isNotEmpty) SessionGroup(label: '更早', sessions: earlier),
+    ];
+  }
+}
+
+class ChatConfigProfile {
+  const ChatConfigProfile({
+    required this.id,
+    required this.name,
+    this.modelName,
+    this.description,
+    this.isDefault = false,
+  });
+
+  final String id;
+  final String name;
+  final String? modelName;
+  final String? description;
+  final bool isDefault;
+
+  String get subtitle {
+    final model = modelName?.trim();
+    final desc = description?.trim();
+    if (model != null && model.isNotEmpty && desc != null && desc.isNotEmpty) {
+      return '$model · $desc';
+    }
+    return model?.isNotEmpty == true ? model! : (desc ?? '');
+  }
+
+  factory ChatConfigProfile.fromJson(Map<String, dynamic> json) =>
+      ChatConfigProfile(
+        id: (json['id'] ?? json['config_id'] ?? json['name'] ?? '').toString(),
+        name: (json['name'] ?? json['config_name'] ?? '配置').toString(),
+        modelName:
+            (json['model'] ?? json['model_name'] ?? json['display_model'])
+                ?.toString(),
+        description:
+            (json['description'] ?? json['desc'] ?? json['prompt_type'])
+                ?.toString(),
+        isDefault: json['is_default'] == true || json['default'] == true,
+      );
+}
+
+class PersonaInfo {
+  const PersonaInfo({
+    required this.id,
+    required this.name,
+    this.description,
+    this.emoji,
+  });
+
+  final String id;
+  final String name;
+  final String? description;
+  final String? emoji;
+
+  factory PersonaInfo.fromJson(Map<String, dynamic> json) => PersonaInfo(
+        id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
+        name: (json['name'] ?? json['persona_name'] ?? '人格').toString(),
+        description: (json['description'] ?? json['desc'])?.toString(),
+        emoji: json['emoji']?.toString(),
+      );
+}
+
+class ModelInfo {
+  const ModelInfo({
+    required this.id,
+    required this.name,
+    this.providerId,
+    this.providerName,
+    this.contextWindow,
+    this.supportsThinking = false,
+  });
+
+  final String id;
+  final String name;
+  final String? providerId;
+  final String? providerName;
+  final int? contextWindow;
+  final bool supportsThinking;
+
+  String get subtitle {
+    final parts = <String>[];
+    if (contextWindow != null) {
+      final k = contextWindow! >= 1000
+          ? '${(contextWindow! / 1000).round()}K'
+          : contextWindow.toString();
+      parts.add('$k 上下文');
+    }
+    if (supportsThinking) {
+      parts.add('支持 Thinking');
+    }
+    if (providerName != null && providerName!.isNotEmpty) {
+      parts.add(providerName!);
+    }
+    return parts.join(' · ');
+  }
+
+  factory ModelInfo.fromJson(
+    Map<String, dynamic> json, {
+    String? providerId,
+    String? providerName,
+  }) =>
+      ModelInfo(
+        id: (json['id'] ?? json['model'] ?? json['name'] ?? '').toString(),
+        name: (json['name'] ?? json['model'] ?? json['id'] ?? '模型').toString(),
+        providerId: providerId ?? json['provider_id']?.toString(),
+        providerName: providerName ?? json['provider_name']?.toString(),
+        contextWindow: json['context_window'] is num
+            ? (json['context_window'] as num).toInt()
+            : (json['context_length'] is num
+                ? (json['context_length'] as num).toInt()
+                : null),
+        supportsThinking: json['supports_thinking'] == true ||
+            json['enable_reasoning'] == true,
+      );
+}
+
+class ProviderInfo {
+  const ProviderInfo({
+    required this.id,
+    required this.name,
+    this.models = const [],
+  });
+
+  final String id;
+  final String name;
+  final List<ModelInfo> models;
+
+  factory ProviderInfo.fromJson(Map<String, dynamic> json) => ProviderInfo(
+        id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '')
+            .toString(),
+        name: (json['name'] ?? json['provider_name'] ?? 'Provider').toString(),
+        models: (json['models'] as List? ?? const [])
+            .whereType<Map>()
+            .map(
+                (model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
+            .toList(),
+      );
+}
+
+/// A lightweight snapshot used by the top status capsule.
+class ChatSelection {
+  const ChatSelection({
+    this.configId,
+    this.configName,
+    this.personaId,
+    this.personaName,
+    this.providerId,
+    this.providerName,
+    this.modelId,
+    this.modelName,
+  });
+
+  final String? configId;
+  final String? configName;
+  final String? personaId;
+  final String? personaName;
+  final String? providerId;
+  final String? providerName;
+  final String? modelId;
+  final String? modelName;
+
+  String get configLabel =>
+      (configName?.trim().isNotEmpty == true) ? configName! : '默认配置';
+
+  String get modelLabel {
+    if (modelName?.trim().isNotEmpty == true) {
+      return modelName!;
+    }
+    return '默认模型';
+  }
+
+  ChatSelection copyWith({
+    String? configId,
+    String? configName,
+    String? personaId,
+    String? personaName,
+    String? providerId,
+    String? providerName,
+    String? modelId,
+    String? modelName,
+    bool clearPersona = false,
+    bool clearModel = false,
+  }) =>
+      ChatSelection(
+        configId: configId ?? this.configId,
+        configName: configName ?? this.configName,
+        personaId: clearPersona ? null : (personaId ?? this.personaId),
+        personaName: clearPersona ? null : (personaName ?? this.personaName),
+        providerId: clearModel ? null : (providerId ?? this.providerId),
+        providerName: clearModel ? null : (providerName ?? this.providerName),
+        modelId: clearModel ? null : (modelId ?? this.modelId),
+        modelName: clearModel ? null : (modelName ?? this.modelName),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'configId': configId,
+        'configName': configName,
+        'personaId': personaId,
+        'personaName': personaName,
+        'providerId': providerId,
+        'providerName': providerName,
+        'modelId': modelId,
+        'modelName': modelName,
+      };
+
+  factory ChatSelection.fromJson(Map<String, dynamic> json) => ChatSelection(
+        configId: json['configId']?.toString(),
+        configName: json['configName']?.toString(),
+        personaId: json['personaId']?.toString(),
+        personaName: json['personaName']?.toString(),
+        providerId: json['providerId']?.toString(),
+        providerName: json['providerName']?.toString(),
+        modelId: json['modelId']?.toString(),
+        modelName: json['modelName']?.toString(),
+      );
+}
+
+String prettyJson(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    return const JsonEncoder.withIndent('  ').convert(decoded);
+  } catch (_) {
+    return raw;
+  }
+}
