@@ -398,8 +398,9 @@ class AstrBotApiClient {
     bool enableStreaming = true,
     CancelToken? cancelToken,
   }) {
+    final messagePayload = buildChatMessagePayload(message, attachments);
     final body = <String, dynamic>{
-      'message': message,
+      'message': messagePayload,
       'username': profile.username,
       'enable_streaming': enableStreaming,
       'flags': <String, dynamic>{
@@ -412,10 +413,30 @@ class AstrBotApiClient {
       if (configId != null && configId.isNotEmpty) 'config_id': configId,
       if (configName != null && configName.isNotEmpty)
         'config_name': configName,
-      if (attachments.isNotEmpty)
-        'attachments': attachments.map((a) => a.toJson()).toList(),
     };
     return _postStream('/chat', body, cancelToken: cancelToken);
+  }
+
+  /// Builds the `message` payload expected by AstrBot's WebChat pipeline.
+  ///
+  /// AstrBot only forwards media that is embedded in the message as parts:
+  /// a separate `attachments` field is ignored by the OpenAPI chat route.
+  static Object buildChatMessagePayload(
+    String message,
+    List<AttachmentRef> attachments,
+  ) {
+    if (attachments.isEmpty) {
+      return message;
+    }
+    return <Map<String, dynamic>>[
+      if (message.trim().isNotEmpty) {'type': 'plain', 'text': message},
+      for (final attachment in attachments)
+        {
+          'type': attachment.isImage ? 'image' : 'file',
+          'attachment_id': attachment.id,
+          'filename': attachment.name,
+        },
+    ];
   }
 
   Stream<ChatStreamEvent> resumeRun(
@@ -666,8 +687,11 @@ class AstrBotApiClient {
     if (provider.models.isNotEmpty) {
       return provider.models;
     }
+    final sourceId = provider.sourceId.trim().isEmpty
+        ? provider.id
+        : provider.sourceId;
     final response = await _guard(
-      () => _dio.get<dynamic>('/provider-sources/${provider.id}/models'),
+      () => _dio.get<dynamic>('/provider-sources/$sourceId/models'),
     );
     final list = _extractList(response.data, const ['models', 'items']);
     final models = <ModelInfo>[];
@@ -1009,10 +1033,33 @@ class AstrBotApiClient {
 
   Future<Response<T>> _guard<T>(Future<Response<T>> Function() request) async {
     try {
-      return await request();
+      final response = await request();
+      final message = errorMessageFromPayload(response.data);
+      if (message != null) {
+        throw ApiException(message: message, statusCode: response.statusCode);
+      }
+      return response;
     } on DioException catch (error) {
       throw _mapDio(error);
     }
+  }
+
+  /// AstrBot reports business errors with HTTP 200 and a `status: error`
+  /// envelope, so HTTP status alone cannot distinguish success from failure.
+  static String? errorMessageFromPayload(dynamic data) {
+    if (data is! Map) {
+      return null;
+    }
+    final status = data['status']?.toString().toLowerCase();
+    final success = data['success'];
+    if (status != 'error' && success != false) {
+      return null;
+    }
+    final message = data['message'] ?? data['error'] ?? data['detail'];
+    if (message is Map) {
+      return (message['message'] ?? message['detail'] ?? '请求失败').toString();
+    }
+    return message?.toString() ?? '请求失败';
   }
 
   ApiException _mapDio(DioException error) {

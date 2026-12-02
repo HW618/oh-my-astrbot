@@ -399,6 +399,17 @@ class ChatController extends StateNotifier<ChatState> {
         (message) => message.copyWith(id: event.messageId),
       );
     }
+    if (event.savedMessageId != null &&
+        event.savedMessageId!.isNotEmpty &&
+        _activeAssistantId != null &&
+        _activeAssistantId != event.savedMessageId) {
+      final oldId = _activeAssistantId!;
+      _activeAssistantId = event.savedMessageId;
+      _updateAssistant(
+        oldId,
+        (message) => message.copyWith(id: event.savedMessageId),
+      );
+    }
 
     switch (event.type) {
       case ChatStreamEventType.text:

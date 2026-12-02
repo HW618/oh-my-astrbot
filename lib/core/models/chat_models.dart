@@ -777,17 +777,26 @@ class ProviderInfo {
   const ProviderInfo({
     required this.id,
     required this.name,
+    this.sourceId = '',
     this.models = const [],
   });
 
   final String id;
   final String name;
+  final String sourceId;
   final List<ModelInfo> models;
 
   factory ProviderInfo.fromJson(Map<String, dynamic> json) => ProviderInfo(
         id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '')
             .toString(),
-        name: (json['name'] ?? json['provider_name'] ?? 'Provider').toString(),
+        name: (json['name'] ??
+                json['provider_name'] ??
+                json['provider'] ??
+                json['model'] ??
+                'Provider')
+            .toString(),
+        sourceId: (json['provider_source_id'] ?? json['provider_id'] ?? '')
+            .toString(),
         models: (json['models'] as List? ?? const [])
             .whereType<Map>()
             .map(

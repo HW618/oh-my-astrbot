@@ -27,6 +27,7 @@ class ChatStreamEvent {
     this.runId,
     this.sessionId,
     this.messageId,
+    this.savedMessageId,
     this.conversationId,
     this.raw = const {},
   });
@@ -44,6 +45,7 @@ class ChatStreamEvent {
   final String? runId;
   final String? sessionId;
   final String? messageId;
+  final String? savedMessageId;
   final String? conversationId;
   final Map<String, dynamic> raw;
 }
@@ -137,6 +139,8 @@ class ChatStreamEventMapper {
     final sessionId =
         _firstString(map, const ['session_id', 'sessionId', 'conversation_id']);
     final messageId = _firstString(map, const ['message_id', 'messageId']);
+    final savedMessageId =
+        eventName == 'message_saved' ? _firstString(map, const ['id']) : null;
     final conversationId =
         _firstString(map, const ['conversation_id', 'conversationId']);
 
@@ -146,6 +150,7 @@ class ChatStreamEventMapper {
         runId: runId,
         sessionId: sessionId,
         messageId: messageId,
+        savedMessageId: savedMessageId,
         conversationId: conversationId,
         raw: original,
       );
@@ -159,6 +164,7 @@ class ChatStreamEventMapper {
         runId: runId,
         sessionId: sessionId,
         messageId: messageId,
+        savedMessageId: savedMessageId,
         raw: original,
       );
     }
@@ -182,6 +188,7 @@ class ChatStreamEventMapper {
         runId: runId,
         sessionId: sessionId,
         messageId: messageId,
+        savedMessageId: savedMessageId,
         conversationId: conversationId,
         raw: original,
       );
@@ -195,6 +202,7 @@ class ChatStreamEventMapper {
         runId: runId,
         sessionId: sessionId,
         messageId: messageId,
+        savedMessageId: savedMessageId,
         conversationId: conversationId,
         raw: original,
       );
@@ -208,6 +216,7 @@ class ChatStreamEventMapper {
         runId: runId,
         sessionId: sessionId,
         messageId: messageId,
+        savedMessageId: savedMessageId,
         conversationId: conversationId,
         raw: original,
       );
@@ -218,6 +227,7 @@ class ChatStreamEventMapper {
       runId: runId,
       sessionId: sessionId,
       messageId: messageId,
+      savedMessageId: savedMessageId,
       conversationId: conversationId,
       raw: original,
     );
@@ -236,8 +246,6 @@ class ChatStreamEventMapper {
       'done',
       'end',
       'finished',
-      'complete',
-      'completed',
       'finish',
       'stopped',
       'message_end',
@@ -487,11 +495,12 @@ class ChatStreamEventMapper {
     }
     const fullNames = {
       'message',
-      'plain',
       'answer',
       'final',
       'result',
       'message_done',
+      'complete',
+      'completed',
     };
     return fullNames.contains(eventName);
   }

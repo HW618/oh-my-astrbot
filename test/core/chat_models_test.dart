@@ -119,5 +119,18 @@ void main() {}
       expect(second.toolParts.single.call.argumentsText, '{"q":"astrbot"}');
       expect(second.toolParts.single.call.status, ToolCallStatus.success);
     });
+
+    test('keeps the provider source id used by the models endpoint', () {
+      final provider = ProviderInfo.fromJson(const {
+        'id': 'agnes/agnes-3.0-flash',
+        'provider': 'openai',
+        'provider_source_id': 'agnes',
+        'model': 'agnes-3.0-flash',
+      });
+
+      expect(provider.id, 'agnes/agnes-3.0-flash');
+      expect(provider.sourceId, 'agnes');
+      expect(provider.name, 'openai');
+    });
   });
 }
