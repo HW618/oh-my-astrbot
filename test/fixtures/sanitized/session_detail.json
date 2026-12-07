@@ -1,0 +1,39 @@
+{
+  "status": "ok",
+  "data": {
+    "session": {
+      "id": "session-fixture-1",
+      "display_name": "Fixture session",
+      "created_at": "2026-01-01T09:30:00Z",
+      "updated_at": "2026-01-01T10:00:00Z"
+    },
+    "messages": [
+      {
+        "id": "message-fixture-1",
+        "role": "user",
+        "content": [
+          {
+            "type": "plain",
+            "text": "Hello fixture"
+          }
+        ],
+        "created_at": "2026-01-01T09:31:00Z"
+      },
+      {
+        "id": "message-fixture-2",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Fixture reasoning"
+          },
+          {
+            "type": "plain",
+            "text": "Fixture answer"
+          }
+        ],
+        "created_at": "2026-01-01T09:32:00Z"
+      }
+    ]
+  }
+}
