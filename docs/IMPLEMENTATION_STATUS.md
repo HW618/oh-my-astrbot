@@ -1,0 +1,164 @@
+# 实现状态
+
+> 本文档以 `dev` 分支的实际代码为准，记录“已经能用”“部分可用”“尚未实现”的边界。产品意图与里程碑见 [PRD](PRD.md)，接口契约见 [API_MAPPING](API_MAPPING.md)。
+
+| 文档属性 | 内容 |
+| :--- | :--- |
+| **代码基线** | `dev` 分支 `0dc4c35`（2026-12-07） |
+| **应用版本** | `0.1.0+1`（`pubspec.yaml`） |
+| **目标版本** | v1.0 稳定化（Android，面向本人与朋友） |
+| **验证结果** | `flutter analyze` 无告警；`flutter test` 65 项通过 |
+| **更新日期** | 2026-12-07 |
+
+图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
+
+---
+
+## 1. 能力矩阵
+
+### 1.1 连接、鉴权与安全
+
+| 能力 | 状态 | 代码位置 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 多实例 Profile 管理 | ✅ | `lib/features/settings/`、`lib/core/storage/profile_repository.dart` | 新增、编辑、切换、删除；按实例隔离存储 |
+| HTTP / HTTPS 连接 | ✅ | `lib/core/network/astrbot_http.dart` | 局域网 HTTP 与 HTTPS 均可 |
+| 自签名证书指纹信任 | ✅ | `lib/core/network/astrbot_http.dart` | 展示 SHA-256 指纹，仅信任当前实例，不做全局 TLS 放行 |
+| Dashboard 用户名/密码登录 | ✅ | `lib/core/auth/auth_service.dart` | `POST /api/v1/auth/login` |
+| TOTP 二次验证 | ✅ | `lib/features/onboarding/`、`test/features/totp_dialog_test.dart` | 需要时弹出验证码输入 |
+| 7 天 JWT 静默续登 | ✅ | `lib/core/auth/`、`lib/core/network/api_client.dart` | 解析 `exp`；401 时用安全存储中的密码重登并重试一次 |
+| 凭据安全存储 | ✅ | `lib/core/storage/secure_storage.dart` | 密码与 JWT 仅进入 Keystore / Keychain |
+| 登录态能力体检 | 🟡 | `AstrBotApiClient.checkAccess` | 只探测 `/chat/sessions`；JWT 登录态默认拥有全部 Scope，UI 统一显示已授权 |
+| 应用锁（生物识别/PIN） | ⏳ | — | v1.0 工作流 D，尚未接入 `local_auth` |
+| “仅 JWT”模式 | ⏳ | — | 目前默认保存密码以支持静默续登 |
+
+### 1.2 对话与消息
+
+| 能力 | 状态 | 代码位置 | 说明 |
+| :--- | :--- | :--- | :--- |
+| SSE 流式对话 | ✅ | `lib/core/network/api_client.dart`、`sse_parser.dart` | `POST /api/v1/chat`，逐事件解析 |
+| Markdown / GFM 表格 / 代码块 | ✅ | `lib/shared/widgets/markdown_message.dart`、`code_block.dart` | 代码块有语言标识、横向滚动、复制；**无语法高亮** |
+| LaTeX 公式 | ⏳ | — | 当前不解析 `$...$` / `$$...$$` |
+| Thinking 思考卡 | ✅ | `lib/features/chat/presentation/widgets/thinking_card.dart` | 生成中展开，结束后折叠 |
+| Tool Call / MCP 调用卡 | ✅ | 同上 | 状态、参数、结果、错误 |
+| 停止生成 | ✅ | `ChatController.stop` | `POST /chat/sessions/{id}/stop` |
+| 断线续接流 | 🟡 | `ChatController.resumeRun` | 依赖内存中的 `run_id`；应用进程存活时可续，杀进程后不可 |
+| 消息编辑重发 | ✅ | `ChatController.editMessage` | `PATCH /chat/sessions/{id}/messages/{mid}` |
+| 重新生成 | ✅ | `lib/features/persona_model/` | 支持临时覆盖 provider / model |
+| `/` 命令面板 | ✅ | `lib/features/chat/presentation/widgets/command_palette.dart` | `GET /api/v1/commands`；按名称/别名/描述/插件过滤 |
+| 块级 Markdown 缓存 | ⏳ | — | v1.0 工作流 B；当前流式增量会重建整条消息 |
+| 图片内存/磁盘缓存 | ⏳ | — | 当前依赖 Flutter 默认图片缓存 |
+
+### 1.3 会话、附件与富内容
+
+| 能力 | 状态 | 代码位置 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 会话列表 / 搜索 / 分组 | ✅ | `lib/features/sessions/` | 今天 / 7 天内 / 更早；本地关键词过滤 |
+| 新建会话 | ✅ | `ChatController.ensureSession` | 首条消息前调用 `/chat/sessions/new` |
+| 重命名 / 删除 / 批量删除 | ✅ | `SessionsController` | 单条与多选 |
+| 会话列表冷启动缓存 | ✅ | `SessionCache` | 最近 60 条，弱网优先渲染 |
+| 草稿本地保存 | ✅ | `DraftRepository` | 按实例 + 会话缓存；切换会话不丢失 |
+| 会话消息离线缓存 | ⏳ | — | v1.0 工作流 C；目前只有列表缓存 |
+| 图片 / 文件上传 | ✅ | `ChatScreen`、`AstrBotApiClient.uploadAttachment` | `POST /file`，失败回退 `/files` |
+| 大文件分片上传 | ⏳ | — | OpenAPI 有 `/files/upload/*`，客户端尚未接入 |
+| 图片缩略图 | ✅ | `MessageView` | 消息内展示本地/远端图片 |
+| 图片全屏缩放 / 保存相册 | ⏳ | — | 当前无全屏查看与保存动作 |
+| Artifact HTML/SVG/Mermaid 预览 | ✅ | `lib/features/artifact/` | WebView 沙箱、预览/源码、分享导出 |
+| `inline_genui` 流式内联视图 | 🟡 | `ChatHistoryParser` | 历史消息可转为 Artifact；流式事件尚未专门映射 |
+
+### 1.4 模型、人格与轻运维
+
+| 能力 | 状态 | 代码位置 | 说明 |
+| :--- | :--- | :--- | :--- |
+| Config Profile 切换 | ✅ | `ChatConfigSheet` | 读取 `data.info_list`，发送时带 `config_id` |
+| Persona 切换 | ✅ | `ChatConfigSheet` | 兼容 `persona_id` + `system_prompt` |
+| Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`，重生成可覆盖 |
+| Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
+| MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
+| 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
+| Skill 启停 | ✅ | 同上 | 兼容 `active` |
+| IM 主动消息 | ✅ | `ImMessageSheet` | `GET /im/bots` 返回 `bot_ids`；`POST /im/messages` |
+
+### 1.5 体验、测试与发布
+
+| 能力 | 状态 | 代码位置 | 说明 |
+| :--- | :--- | :--- | :--- |
+| 深浅色主题 / 跟随系统 | ✅ | `lib/app/theme/` | 暖纸浅色 + 暖炭黑暗色 |
+| 触觉反馈 / 键盘自适应 | ✅ | `ChatScreen`、`SettingsScreen` | 发送、切换、证书信任；键盘弹出保持最新回复可见 |
+| 设置项 | ✅ | `SettingsScreen` | 流式输出、思考折叠、自动滚动、草稿、触感、实例、证书、退出 |
+| CI | ✅ | `.github/workflows/ci.yml` | push / PR 执行 analyze + test |
+| 真实契约 fixture | ✅ | `test/fixtures/` | raw 不入库；sanitized 回放；14 项真实接口契约测试 |
+| 应用锁 / 凭据审计 / 诊断导出 | ⏳ | — | v1.0 工作流 D/E |
+| 签名 APK / 升级说明 | ⏳ | — | 当前构建仍是 debug 签名 |
+| iOS 适配 | ⏳ | `ios/` | 宿主工程已生成，未做功能适配 |
+
+---
+
+## 2. 真实契约验证状态
+
+已用真实 AstrBot 实例抓取并脱敏的接口：
+
+| 接口 | Fixture | 状态 | 真实响应要点 |
+| :--- | :--- | :--- | :--- |
+| `POST /auth/login` | `auth_login.json` | ✅ | `data.token` / `username` / 密码提示字段 |
+| `GET /chat/sessions` | `sessions_list.json` | ✅ | `data` 直接是数组；`display_name` 可为 `null` |
+| `GET /chat/sessions/{id}` | `session_detail.json` | ✅ | `data.session` + `data.history[]`；消息在 `content.type` / `content.message[]` |
+| `GET /chat/sessions/new` | `chat_session_new.json` | ✅ | 返回 `data.session_id` 与 `platform_id` |
+| `GET /commands` | `commands.json` | ✅ | `data.items[]` |
+| `GET /config-profiles` | `config_profiles.json` | ✅ | 列表在 `data.info_list`，不是 `configs` |
+| `GET /personas?scope=persona` | `personas.json` | ✅ | `data` 直接是数组；字段为 `persona_id` / `system_prompt` |
+| `GET /providers` | `providers.json` | ✅ | `data.providers[]`；名称为 `provider` + `model` |
+| `GET /bots` | `bots.json` | ✅ | `data.bots[]`；启用字段是 `enable`，名称需用 `type` 兜底 |
+| `GET /bots/stats` | `bots_stats.json` | ✅ | `data.platforms[]` + `data.summary` |
+| `GET /mcp/servers` | `mcp_servers.json` | ✅ | `data` 直接是数组；字段 `active` / `transport` / `connected` |
+| `GET /plugins` | `plugins.json` | ✅ | `data` 直接是数组；字段 `activated` / `display_name` |
+| `GET /skills` | `skills.json` | ✅ | `data.skills[]`；字段 `active` |
+| `GET /im/bots` | `im_bots.json` | ✅ | `data.bot_ids[]` 为字符串数组 |
+
+尚未用真实样本锁定：
+
+- `POST /chat` 的真实 SSE 帧（当前 `chat_stream.sse` 是合成样本）
+- `POST /chat/sessions/{id}/stop`、消息编辑、重新生成
+- `POST /file` / `GET /files/{id}/content`
+- `GET /provider-sources/{id}/models`
+- `PATCH /conversations/{id}`、`POST /sessions/rules`
+- 批量删除、插件重载、Bot/MCP 测试、`POST /im/messages`
+- 上述写操作的真实错误结构与权限边界
+
+---
+
+## 3. v1.0 工作流进度
+
+| 工作流 | 状态 | 已完成 | 待完成 |
+| :--- | :--- | :--- | :--- |
+| A 契约与兼容性 | 🟡 | 只读接口 fixture、脱敏工具、解析器硬化、契约测试 | 真实 SSE 抓取、版本/能力探测、写接口样本 |
+| B 性能与长会话 | ⏳ | — | 块级 Markdown、图片缓存、性能基线 |
+| C 可靠性 | ⏳ | 会话列表缓存、草稿缓存 | 流式状态持久化、消息离线缓存、错误分类、TOTP 过期 UX |
+| D 安全与凭据 | ⏳ | 安全存储、退出清理 | 应用锁、仅 JWT 模式、凭据审计、诊断脱敏 |
+| E 最小发布工程 | 🟡 | CI | 签名 APK、诊断导出、安装/升级文档、本地错误记录 |
+
+---
+
+## 4. 已知限制
+
+1. 当前 Android 包使用模板默认的 debug 签名，只能内部分发，不能上架或长期外部安装。
+2. 杀进程后无法恢复未完成的流式生成；`run_id` 只保存在内存。
+3. 断网时只能读取会话列表缓存，不能阅读消息详情。
+4. 长消息流式输出期间会重建整条消息，尚未做块级缓存。
+5. 不支持 LaTeX、代码语法高亮、图片全屏缩放/保存相册、分片上传。
+6. Chat Projects、Threads、cron、知识库不在 v1.0 范围。
+7. iOS 仅有宿主工程，未做功能适配。
+
+---
+
+## 5. 验证方式
+
+```bash
+export PATH="$HOME/flutter/bin:$PATH"
+flutter pub get
+flutter analyze
+flutter test --reporter compact
+```
+
+当前结果：`No issues found!`；`All tests passed!`（65 项）。
+
+真实实例抓包与脱敏流程见 [test/fixtures/README.md](../test/fixtures/README.md)。

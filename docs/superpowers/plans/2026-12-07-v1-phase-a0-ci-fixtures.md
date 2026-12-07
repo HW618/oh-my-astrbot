@@ -1,6 +1,10 @@
 # v1.0 Phase A0: CI 与 Fixture 基础设施实现计划
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **状态（2026-12-07）**：已完成。CI、fixture 目录/加载器、会话与 SSE 回放已落地；后续 A1/A2 也已用真实脱敏样本替换合成样本，并新增 14 项真实接口契约测试。当前全量测试 65 项。
+>
+> 说明：本文件保留为当时的执行计划，部分合成样本与预期数量已被后续真实样本更新；以 [实现状态](../../IMPLEMENTATION_STATUS.md) 为准。
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 建立可回归的真实响应 fixture 基础设施与 CI 门禁，为 v1.0 契约硬化提供地基。
 
@@ -15,7 +19,7 @@
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1: 创建 workflow**
+- [x] **Step 1: 创建 workflow**
 
 ```yaml
 name: CI
@@ -40,12 +44,12 @@ jobs:
       - run: flutter test --reporter compact
 ```
 
-- [ ] **Step 2: 本地确认命令可复现**
+- [x] **Step 2: 本地确认命令可复现**
 
 Run: `export PATH="$HOME/flutter/bin:$PATH"; flutter analyze && flutter test --reporter compact`
 Expected: `No issues found!` 且 `All tests passed!`
 
-- [ ] **Step 3: 提交**
+- [x] **Step 3: 提交**
 
 ```bash
 git add .github/workflows/ci.yml
@@ -61,7 +65,7 @@ git commit -m "ci: run analyze and tests on push and pull requests"
 - Create: `test/fixtures/raw/.gitignore`
 - Create: `test/fixtures/sanitized/.gitkeep`
 
-- [ ] **Step 1: 写 README**
+- [x] **Step 1: 写 README**
 
 ```markdown
 # Fixtures
@@ -84,7 +88,7 @@ git commit -m "ci: run analyze and tests on push and pull requests"
 保留：字段名、类型、分页包装、时间格式、错误结构。
 ```
 
-- [ ] **Step 2: 忽略 raw 内容**
+- [x] **Step 2: 忽略 raw 内容**
 
 `test/fixtures/raw/.gitignore`：
 
@@ -93,14 +97,14 @@ git commit -m "ci: run analyze and tests on push and pull requests"
 !.gitignore
 ```
 
-- [ ] **Step 3: 占位 sanitized 目录**
+- [x] **Step 3: 占位 sanitized 目录**
 
 ```bash
 mkdir -p test/fixtures/sanitized
 touch test/fixtures/sanitized/.gitkeep
 ```
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add test/fixtures
@@ -116,7 +120,7 @@ git commit -m "test: add fixture directory layout and sanitization rules"
 - Create: `test/fixtures/sanitized/sessions_list.json`
 - Create: `test/fixtures/fixture_loader_test.dart`
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```dart
 import 'dart:convert';
@@ -143,12 +147,12 @@ void main() {
 }
 ```
 
-- [ ] **Step 2: 运行测试确认失败**
+- [x] **Step 2: 运行测试确认失败**
 
 Run: `flutter test test/fixtures/fixture_loader_test.dart`
 Expected: FAIL because `fixture_loader.dart` does not exist.
 
-- [ ] **Step 3: 写加载器与样本**
+- [x] **Step 3: 写加载器与样本**
 
 `test/support/fixture_loader.dart`：
 
@@ -197,12 +201,12 @@ class FixtureLoader {
 }
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 Run: `flutter test test/fixtures/fixture_loader_test.dart`
 Expected: PASS (2 tests).
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add test/support/fixture_loader.dart test/fixtures/sanitized/sessions_list.json test/fixtures/fixture_loader_test.dart
@@ -217,7 +221,7 @@ git commit -m "test: add fixture loader"
 - Create: `test/fixtures/sanitized/session_detail.json`
 - Create: `test/fixtures/session_fixture_test.dart`
 
-- [ ] **Step 1: 写样本**
+- [x] **Step 1: 写样本**
 
 ```json
 {
@@ -252,7 +256,7 @@ git commit -m "test: add fixture loader"
 }
 ```
 
-- [ ] **Step 2: 写回放测试**
+- [x] **Step 2: 写回放测试**
 
 ```dart
 import 'package:flutter_test/flutter_test.dart';
@@ -280,12 +284,12 @@ void main() {
 }
 ```
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `flutter test test/fixtures/session_fixture_test.dart`
 Expected: PASS.
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add test/fixtures/sanitized/session_detail.json test/fixtures/session_fixture_test.dart
@@ -300,7 +304,7 @@ git commit -m "test: replay session detail fixture"
 - Create: `test/fixtures/sanitized/chat_stream.sse`
 - Create: `test/fixtures/sse_fixture_test.dart`
 
-- [ ] **Step 1: 写 SSE 样本**
+- [x] **Step 1: 写 SSE 样本**
 
 ```text
 data: {"type":"plain","data":"Fixture ","streaming":true}
@@ -315,7 +319,7 @@ data: {"type":"end","data":"","streaming":false}
 
 ```
 
-- [ ] **Step 2: 写回放测试**
+- [x] **Step 2: 写回放测试**
 
 ```dart
 import 'dart:typed_data';
@@ -350,12 +354,12 @@ void main() {
 }
 ```
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `flutter test test/fixtures/sse_fixture_test.dart`
 Expected: PASS. 若失败，先检查 fixture 的空行与 JSON 转义。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 ```bash
 git add test/fixtures/sanitized/chat_stream.sse test/fixtures/sse_fixture_test.dart
@@ -366,17 +370,17 @@ git commit -m "test: replay SSE fixture"
 
 ### Task 6: 全量验证
 
-- [ ] **Step 1: 静态检查**
+- [x] **Step 1: 静态检查**
 
 Run: `flutter analyze`
 Expected: `No issues found!`
 
-- [ ] **Step 2: 全量测试**
+- [x] **Step 2: 全量测试**
 
 Run: `flutter test --reporter compact`
-Expected: `All tests passed!`，总数为原来的 43 + 新增 4。
+Expected: `All tests passed!`；后续真实样本与契约测试使总数达到 65。
 
-- [ ] **Step 3: 确认工作区干净**
+- [x] **Step 3: 确认工作区干净**
 
 Run: `git status --short`
 Expected: 无输出。

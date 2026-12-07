@@ -1,6 +1,45 @@
 # AstrBot OpenAPI v1 接口对齐与契约核对表
 
-> 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
+> 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，并结合运行中实例的真实响应校准，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
+>
+> 最后更新：2026-12-07。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
+
+---
+
+## 0. 真实契约验证状态（2026-12-07）
+
+> 以下结论来自运行中的 AstrBot 实例抓包；样本已脱敏并提交到 `test/fixtures/sanitized/`。除登录外，只读接口由 `test/fixtures/real_contract_test.dart` 回放；登录逻辑由 `test/core/auth_service_test.dart` 覆盖。
+
+### 0.1 已锁定的只读接口
+
+| 接口 | 真实响应要点 | Fixture |
+| :--- | :--- | :--- |
+| `POST /auth/login` | `data.token`、`data.username`、密码提示字段 | `auth_login.json` |
+| `GET /chat/sessions` | `data` 直接是数组；元素含 `session_id`、`platform_id`、`display_name`（可为 `null`）、`created_at`、`updated_at` | `sessions_list.json` |
+| `GET /chat/sessions/{id}` | `data.session` + `data.history[]`；历史消息在 `content.type`（`user`/`bot`）、`content.message[]`（`plain`/`think`）、`content.reasoning` | `session_detail.json` |
+| `GET /chat/sessions/new` | `data.session_id` + `data.platform_id` | `chat_session_new.json` |
+| `GET /commands` | `data.items[]`；客户端只展示 `enabled && plugin_activated` | `commands.json` |
+| `GET /config-profiles` | 列表在 `data.info_list`，不是 `configs` / `profiles` | `config_profiles.json` |
+| `GET /personas?scope=persona` | `data` 直接是数组；字段为 `persona_id`、`system_prompt`，不一定有 `name` | `personas.json` |
+| `GET /providers` | `data.providers[]`；有 `provider`、`model`、`provider_source_id` | `providers.json` |
+| `GET /bots` | `data.bots[]`；启用字段为 `enable`，名称常缺省，需要用 `type`/`id` 兜底 | `bots.json` |
+| `GET /bots/stats` | `data.platforms[]` + `data.summary`（`total`/`running`/`error`/`total_errors`） | `bots_stats.json` |
+| `GET /mcp/servers` | `data` 直接是数组；字段为 `active`、`transport`、`connected` | `mcp_servers.json` |
+| `GET /plugins` | `data` 直接是数组；启用字段为 `activated`，展示名优先 `display_name` | `plugins.json` |
+| `GET /skills` | `data.skills[]`；启用字段为 `active` | `skills.json` |
+| `GET /im/bots` | `data.bot_ids[]` 为字符串数组，不是对象数组 | `im_bots.json` |
+
+### 0.2 尚未锁定的接口
+
+以下接口已有客户端实现，但还没有真实抓包样本，错误结构与字段差异仍可能在联调中暴露：
+
+- `POST /chat` 的真实 SSE 帧（当前 `chat_stream.sse` 为合成样本）
+- `GET /chat/runs/{run_id}/stream`、`POST /chat/sessions/{id}/stop`
+- `PATCH /chat/sessions/{id}/messages/{mid}`、`POST .../regenerate`
+- `POST /file` / `POST /files`、`GET /files/{id}/content`
+- `GET /provider-sources/{id}/models`
+- `PATCH /conversations/{id}`、`POST /sessions/rules`
+- `POST /chat/sessions/batch-delete`、插件重载、Bot/MCP 测试、`POST /im/messages`
 
 ---
 
@@ -91,7 +130,7 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 1. **获取可用列表**：
    - Persona：`GET /api/v1/personas` / `GET /api/v1/personas/tree`（`scope=persona`）
    - Provider & Models：`GET /api/v1/providers`、`GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`）
-   - Config Profiles：`GET /api/v1/config-profiles`（`scope=config`）
+   - Config Profiles：`GET /api/v1/config-profiles`（真实响应列表在 `data.info_list`）或 `GET /api/v1/chat/configs`（回退）
 2. **执行切换动作**：
    - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
@@ -107,10 +146,27 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 | 查看与启停 Skills | `GET /api/v1/skills`<br>`PATCH /api/v1/skills/{skill_name}` | `skill` | `SkillUpdateRequest`: `enabled`, `active` |
 | 查询 IM Bot 与主动推消息 | `GET /api/v1/im/bots`<br>`POST /api/v1/im/messages` | `im` | **注意路径为复数 `/im/messages`**；Body (`ImMessageRequest`): `umo`, `message`, `type` |
 
+> **真实响应字段提醒**：`/bots` 用 `enable`；`/mcp/servers` 用 `active` + `transport` + `connected`；`/plugins` 用 `activated` + `display_name`；`/skills` 用 `active`；`/im/bots` 返回 `data.bot_ids` 字符串数组；`/bots/stats` 返回 `platforms[]` 与 `summary`。客户端已按这些字段做兼容。
+
 ---
 
-## 3. M1 联调前仅剩的 2 项实机抓包验证项
+## 3. 真实样本与待验证项
 
-由于 `openapi.json` 中大多数 `200` 响应未标注 Pydantic `response_model`（均显示 `schema: {}`），M1 编码前只需对运行中的 AstrBot 实例执行一次实际请求抓包，即可补齐 Dart DTO：
-1. **`POST /api/v1/chat`（`enable_streaming: true`）真实 SSE 帧样本**：确认 `event` 名称、`run_id` / `session_id` / `message_id` 返回时机，以及 `reasoning`、`tool_call`、`plain`、`inline_genui`、`done` 的准确 JSON 字段名。
-2. **`GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{session_id}` 真实响应体**：确认分页包装字段（如 `status` / `data` / `sessions` / `total`）、`username` 参数传递方式，以及历史消息 `parts` 的反序列化结构。
+真实只读接口的样本已落盘到 `test/fixtures/sanitized/`，由 `real_contract_test.dart` 在 CI 中回放。当前解析层已按真实字段修正：
+
+- `config-profiles` → `data.info_list`
+- `personas` → `data[]` + `persona_id` / `system_prompt`
+- `providers` → `data.providers[]` + `provider` / `model`
+- `bots` → `data.bots[]` + `enable` / `type`
+- `bots/stats` → `data.platforms[]` + `data.summary`
+- `mcp/servers` → `data[]` + `active` / `transport`
+- `plugins` → `data[]` + `activated` / `display_name`
+- `skills` → `data.skills[]` + `active`
+- `im/bots` → `data.bot_ids[]`
+- 会话详情 → `data.session` + `data.history[]` + `content.type` / `content.message[]` / `content.reasoning`
+
+仍需在真实实例上补抓：
+
+1. `POST /api/v1/chat`（`enable_streaming: true`）的真实 SSE 帧：确认 `run_id`、`session_id`、`message_id`、`reasoning`、`tool_call`、`plain`、`inline_genui`、`end`/`error` 的准确字段。
+2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送。
+3. 自签名 HTTPS、TOTP、401 静默续登在真机网络下的端到端行为。
