@@ -1,0 +1,1279 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:oh_my_astrbot/core/auth/auth_models.dart';
+import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/models/ops_models.dart';
+import 'package:oh_my_astrbot/core/models/scope.dart';
+import 'package:oh_my_astrbot/core/models/server_profile.dart';
+import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/core/network/astrbot_http.dart';
+import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
+import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
+import 'package:oh_my_astrbot/core/network/sse_parser.dart';
+
+class TlsProbeResult {
+  const TlsProbeResult({
+    required this.trusted,
+    this.fingerprint,
+    this.host,
+    this.error,
+    this.requiresTrust = false,
+  });
+
+  final bool trusted;
+  final String? fingerprint;
+  final String? host;
+  final String? error;
+  final bool requiresTrust;
+}
+
+/// Thin, typed wrapper around the AstrBot OpenAPI v1.
+class AstrBotApiClient {
+  AstrBotApiClient({
+    required this.profile,
+    required this.tokenProvider,
+    Duration connectTimeout = const Duration(seconds: 15),
+    Duration receiveTimeout = const Duration(seconds: 90),
+    Dio? dio,
+  }) {
+    _dio = dio ??
+        createAstrBotDio(
+          profile,
+          connectTimeout: connectTimeout,
+          receiveTimeout: receiveTimeout,
+        );
+    _dio.interceptors.add(_AuthInterceptor(this, tokenProvider));
+  }
+
+  final ServerProfile profile;
+  final AccessTokenProvider tokenProvider;
+  late final Dio _dio;
+
+  static String _normalizeBaseUrl(String value) =>
+      normalizeAstrBotApiBaseUrl(value);
+
+  String attachmentUrl(String attachmentId) =>
+      '${_normalizeBaseUrl(profile.baseUrl)}/file?attachment_id=$attachmentId';
+
+  String fileContentUrl(String attachmentId) =>
+      '${_normalizeBaseUrl(profile.baseUrl)}/files/$attachmentId/content';
+
+  // ---------------------------------------------------------------------------
+  // TLS / certificate pinning
+  // ---------------------------------------------------------------------------
+
+  /// Performs a TLS handshake against the instance.
+  ///
+  /// When [pinnedFingerprint] matches the presented certificate the handshake
+  /// is allowed. A mismatch is reported together with the presented fingerprint
+  /// so the UI can ask the user to trust it explicitly.
+  static Future<TlsProbeResult> probeTls(
+    String baseUrl, {
+    String? pinnedFingerprint,
+  }) async {
+    var value = baseUrl.trim();
+    if (value.isEmpty) {
+      return const TlsProbeResult(trusted: false, error: '服务器地址不能为空');
+    }
+    if (!value.startsWith('http://') && !value.startsWith('https://')) {
+      value = 'https://$value';
+    }
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.host.isEmpty) {
+      return const TlsProbeResult(trusted: false, error: '服务器地址格式不正确');
+    }
+    if (uri.scheme != 'https') {
+      return TlsProbeResult(trusted: true, host: uri.host);
+    }
+
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12)
+      ..idleTimeout = const Duration(seconds: 6);
+    String? presented;
+    client.badCertificateCallback = (cert, host, port) {
+      presented = fingerprintOf(cert.der);
+      if (pinnedFingerprint != null &&
+          pinnedFingerprint.isNotEmpty &&
+          presented == pinnedFingerprint) {
+        return true;
+      }
+      return false;
+    };
+
+    try {
+      final request = await client
+          .getUrl(uri.replace(path: '/', query: ''))
+          .timeout(const Duration(seconds: 12));
+      final response =
+          await request.close().timeout(const Duration(seconds: 12));
+      await response.drain<void>();
+      return TlsProbeResult(
+        trusted: presented == null ||
+            pinnedFingerprint == null ||
+            presented == pinnedFingerprint,
+        fingerprint: presented,
+        host: uri.host,
+      );
+    } on HandshakeException catch (error) {
+      return TlsProbeResult(
+        trusted: false,
+        fingerprint: presented,
+        host: uri.host,
+        error: error.message,
+        requiresTrust: presented != null,
+      );
+    } on TlsException catch (error) {
+      return TlsProbeResult(
+        trusted: false,
+        fingerprint: presented,
+        host: uri.host,
+        error: error.message,
+        requiresTrust: presented != null,
+      );
+    } catch (error) {
+      if (presented != null) {
+        return TlsProbeResult(
+          trusted: false,
+          fingerprint: presented,
+          host: uri.host,
+          error: error.toString(),
+          requiresTrust: true,
+        );
+      }
+      return TlsProbeResult(
+        trusted: false,
+        host: uri.host,
+        error: error.toString(),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Connection / scope diagnostics
+  // ---------------------------------------------------------------------------
+
+  /// Verifies the instance is reachable and the JWT is accepted.
+  ///
+  /// A dashboard session always carries every OpenAPI capability, so a single
+  /// authenticated probe is enough; the UI still shows every scope as granted.
+  static Future<ScopeCheckResult> checkAccess(
+    ServerProfile profile,
+    AccessTokenProvider tokenProvider,
+  ) async {
+    final tls = await probeTls(
+      profile.baseUrl,
+      pinnedFingerprint: profile.certFingerprint,
+    );
+
+    if (tls.requiresTrust && !tls.trusted) {
+      return ScopeCheckResult(
+        statuses: const [],
+        reachable: false,
+        fingerprint: tls.fingerprint,
+        host: tls.host,
+        message: '无法验证服务器证书链，请核对指纹后决定是否信任。',
+        requiresTrust: true,
+      );
+    }
+
+    if (!tls.trusted) {
+      return ScopeCheckResult(
+        statuses: const [],
+        reachable: false,
+        fingerprint: tls.fingerprint,
+        host: tls.host,
+        message: tls.error ?? '无法建立安全连接。',
+      );
+    }
+
+    final client = AstrBotApiClient(
+      profile: profile,
+      tokenProvider: tokenProvider,
+    );
+    final statuses = <ScopeStatus>[];
+    String? failureMessage;
+    var reachable = true;
+
+    try {
+      final response = await client._dio.get<dynamic>(
+        '/chat/sessions',
+        // Let 401 surface as a DioException so the auth interceptor can
+        // silently re-login and retry once.
+        options: Options(validateStatus: (status) => status != 401),
+      );
+      final status = response.statusCode ?? 0;
+      if (status == 403) {
+        reachable = false;
+        failureMessage = '当前登录态权限不足，无法访问 AstrBot 管理接口。';
+      } else {
+        for (final definition in kAstrBotScopes) {
+          statuses.add(
+            ScopeStatus(
+              definition: definition,
+              state: ScopeState.granted,
+              detail: status >= 200 && status < 300
+                  ? null
+                  : '接口返回 HTTP $status（登录态可用）',
+            ),
+          );
+        }
+      }
+    } on DioException catch (error) {
+      final authError = error.error;
+      if (authError is AuthException) {
+        reachable = false;
+        failureMessage = authError.message;
+      } else if (error.response?.statusCode == 401) {
+        reachable = false;
+        failureMessage = '登录已失效，请重新输入面板密码。';
+      } else if (error.type == DioExceptionType.badCertificate ||
+          error.error is HandshakeException) {
+        return ScopeCheckResult(
+          statuses: statuses,
+          reachable: false,
+          fingerprint: tls.fingerprint,
+          host: tls.host,
+          message: '证书校验失败，请重新确认指纹。',
+        );
+      } else if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        reachable = false;
+        failureMessage = '无法连接到 AstrBot 实例，请检查地址与网络。';
+      } else {
+        failureMessage = error.message ?? '登录态校验失败。';
+      }
+    }
+
+    return ScopeCheckResult(
+      statuses: statuses,
+      reachable: reachable,
+      fingerprint: tls.fingerprint,
+      host: tls.host,
+      message: failureMessage,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chat
+  // ---------------------------------------------------------------------------
+
+  Stream<ChatStreamEvent> streamChat({
+    required String message,
+    String? sessionId,
+    String? configId,
+    String? configName,
+    List<AttachmentRef> attachments = const [],
+    bool enableReasoning = true,
+    bool enableStreaming = true,
+    CancelToken? cancelToken,
+  }) {
+    final messagePayload = buildChatMessagePayload(message, attachments);
+    final body = <String, dynamic>{
+      'message': messagePayload,
+      'username': profile.username,
+      'enable_streaming': enableStreaming,
+      'flags': <String, dynamic>{
+        'enable_streaming': enableStreaming,
+        'enable_reasoning': enableReasoning,
+        'enable_inline_genui': true,
+        'enable_default_system_prompt': true,
+      },
+      if (sessionId != null && sessionId.isNotEmpty) 'session_id': sessionId,
+      if (configId != null && configId.isNotEmpty) 'config_id': configId,
+      if (configName != null && configName.isNotEmpty)
+        'config_name': configName,
+    };
+    return _postStream('/chat', body, cancelToken: cancelToken);
+  }
+
+  /// Builds the `message` payload expected by AstrBot's WebChat pipeline.
+  ///
+  /// AstrBot only forwards media that is embedded in the message as parts:
+  /// a separate `attachments` field is ignored by the OpenAPI chat route.
+  static Object buildChatMessagePayload(
+    String message,
+    List<AttachmentRef> attachments,
+  ) {
+    if (attachments.isEmpty) {
+      return message;
+    }
+    return <Map<String, dynamic>>[
+      if (message.trim().isNotEmpty) {'type': 'plain', 'text': message},
+      for (final attachment in attachments)
+        {
+          'type': attachment.isImage ? 'image' : 'file',
+          'attachment_id': attachment.id,
+          'filename': attachment.name,
+        },
+    ];
+  }
+
+  Stream<ChatStreamEvent> resumeRun(
+    String runId, {
+    CancelToken? cancelToken,
+  }) =>
+      _getStream('/chat/runs/$runId/stream', cancelToken: cancelToken);
+
+  Stream<ChatStreamEvent> regenerateMessage({
+    required String sessionId,
+    required String messageId,
+    String? selectedProvider,
+    String? selectedModel,
+    bool enableStreaming = true,
+    CancelToken? cancelToken,
+  }) {
+    final body = <String, dynamic>{
+      'enable_streaming': enableStreaming,
+      if (selectedProvider != null) 'selected_provider': selectedProvider,
+      if (selectedModel != null) 'selected_model': selectedModel,
+      'flags': <String, dynamic>{
+        'enable_streaming': enableStreaming,
+        'enable_reasoning': true,
+        'enable_inline_genui': true,
+      },
+    };
+    return _postStream(
+      '/chat/sessions/$sessionId/messages/$messageId/regenerate',
+      body,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<void> stopGeneration(String sessionId) async {
+    await _guard(() => _dio.post<dynamic>('/chat/sessions/$sessionId/stop'));
+  }
+
+  Future<void> editMessage({
+    required String sessionId,
+    required String messageId,
+    required String content,
+  }) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/chat/sessions/$sessionId/messages/$messageId',
+        data: {
+          'content': {'type': 'plain', 'text': content},
+          'text': content,
+        },
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sessions
+  // ---------------------------------------------------------------------------
+
+  Future<List<ChatSession>> listSessions() async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/chat/sessions',
+        queryParameters: {'username': profile.username},
+      ),
+    );
+    final list = _extractList(response.data, const ['sessions', 'items']);
+    final sessions = <ChatSession>[];
+    for (final item in list) {
+      if (item is Map) {
+        final session = _parseSessionSummary(
+          Map<String, dynamic>.from(item),
+        );
+        if (session.id.isNotEmpty) {
+          sessions.add(session);
+        }
+      }
+    }
+    sessions.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return sessions;
+  }
+
+  Future<ParsedSession> getSession(
+    String sessionId, {
+    int page = 1,
+    int pageSize = 1000,
+  }) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/chat/sessions/$sessionId',
+        queryParameters: {
+          'page': page,
+          'page_size': pageSize,
+          'username': profile.username,
+        },
+      ),
+    );
+    dynamic body = response.data;
+    if (body is List) {
+      body = <String, dynamic>{'messages': body};
+    }
+    if (body is Map) {
+      return ChatHistoryParser.parseSession(
+        Map<String, dynamic>.from(body),
+        fallbackSessionId: sessionId,
+      );
+    }
+    return ParsedSession(
+      session: ChatSession(
+        id: sessionId,
+        title: '未命名对话',
+        updatedAt: DateTime.now(),
+      ),
+      messages: const [],
+    );
+  }
+
+  Future<ChatSession?> createSession() async {
+    try {
+      final response = await _guard(
+        () => _dio.get<dynamic>('/chat/sessions/new'),
+      );
+      final map = _extractMap(response.data);
+      if (map == null) {
+        return null;
+      }
+      return _parseSessionSummary(map);
+    } on ApiException {
+      return null;
+    }
+  }
+
+  Future<void> renameSession(String sessionId, String displayName) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/chat/sessions/$sessionId',
+        data: {'display_name': displayName},
+      ),
+    );
+  }
+
+  Future<void> deleteSession(String sessionId) async {
+    await _guard(() => _dio.delete<dynamic>('/chat/sessions/$sessionId'));
+  }
+
+  Future<void> batchDeleteSessions(List<String> sessionIds) async {
+    await _guard(
+      () => _dio.post<dynamic>(
+        '/chat/sessions/batch-delete',
+        data: {'session_ids': sessionIds},
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chat commands
+  // ---------------------------------------------------------------------------
+
+  /// Lists the `/` commands AstrBot and its plugins register for WebChat.
+  Future<List<ChatCommand>> fetchChatCommands() async {
+    final response = await _guard(() => _dio.get<dynamic>('/commands'));
+    final list = _extractList(response.data, const ['items', 'commands']);
+    final commands = <ChatCommand>[];
+    for (final raw in list) {
+      if (raw is! Map) {
+        continue;
+      }
+      final command = ChatCommand.fromJson(Map<String, dynamic>.from(raw));
+      if (command.name.isEmpty || !command.enabled) {
+        continue;
+      }
+      commands.add(command);
+    }
+    commands.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return commands;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Configuration / personas / providers
+  // ---------------------------------------------------------------------------
+
+  Future<List<ChatConfigProfile>> fetchConfigProfiles() async {
+    final candidates = ['/config-profiles', '/chat/configs'];
+    Object? lastError;
+    for (final path in candidates) {
+      try {
+        final response = await _guard(() => _dio.get<dynamic>(path));
+        final list = _extractList(
+          response.data,
+          const [
+            'info_list',
+            'configs',
+            'config_profiles',
+            'profiles',
+            'items',
+          ],
+        );
+        final profiles = <ChatConfigProfile>[];
+        for (final item in list) {
+          if (item is Map) {
+            final map = Map<String, dynamic>.from(item);
+            final profile = ChatConfigProfile.fromJson(map);
+            if (profile.name.isNotEmpty) {
+              profiles.add(profile);
+            }
+          }
+        }
+        if (profiles.isNotEmpty) {
+          return profiles;
+        }
+        // Some servers return a map keyed by config name.
+        final map = _extractMap(response.data);
+        if (map != null) {
+          for (final entry in map.entries) {
+            final value = entry.value;
+            if (value is Map) {
+              final profile = ChatConfigProfile.fromJson({
+                ...Map<String, dynamic>.from(value),
+                'name': value['name'] ?? entry.key,
+              });
+              profiles.add(profile);
+            }
+          }
+        }
+        if (profiles.isNotEmpty) {
+          return profiles;
+        }
+      } on ApiException catch (error) {
+        lastError = error;
+        if (error.isUnauthorized) {
+          rethrow;
+        }
+      }
+    }
+    if (lastError is ApiException) {
+      throw lastError;
+    }
+    return const [];
+  }
+
+  Future<List<PersonaInfo>> fetchPersonas() async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/personas',
+        queryParameters: {'scope': 'persona'},
+      ),
+    );
+    final list = _extractList(response.data, const ['personas', 'items']);
+    final personas = <PersonaInfo>[];
+    for (final item in list) {
+      if (item is Map) {
+        final persona = PersonaInfo.fromJson(Map<String, dynamic>.from(item));
+        if (persona.name.isNotEmpty) {
+          personas.add(persona);
+        }
+      }
+    }
+    return personas;
+  }
+
+  Future<List<ProviderInfo>> fetchProviders() async {
+    final response = await _guard(
+      () => _dio.get<dynamic>('/providers'),
+    );
+    final list = _extractList(response.data, const ['providers', 'items']);
+    final providers = <ProviderInfo>[];
+    for (final item in list) {
+      if (item is Map) {
+        final provider = ProviderInfo.fromJson(Map<String, dynamic>.from(item));
+        if (provider.name.isNotEmpty) {
+          providers.add(provider);
+        }
+      }
+    }
+    return providers;
+  }
+
+  Future<List<ModelInfo>> fetchProviderModels(ProviderInfo provider) async {
+    if (provider.models.isNotEmpty) {
+      return provider.models;
+    }
+    final sourceId =
+        provider.sourceId.trim().isEmpty ? provider.id : provider.sourceId;
+    final response = await _guard(
+      () => _dio.get<dynamic>('/provider-sources/$sourceId/models'),
+    );
+    final list = _extractList(response.data, const ['models', 'items']);
+    final models = <ModelInfo>[];
+    for (final item in list) {
+      if (item is Map) {
+        models.add(
+          ModelInfo.fromJson(
+            Map<String, dynamic>.from(item),
+            providerId: provider.id,
+            providerName: provider.name,
+          ),
+        );
+      } else if (item is String) {
+        models.add(
+          ModelInfo(
+            id: item,
+            name: item,
+            providerId: provider.id,
+            providerName: provider.name,
+          ),
+        );
+      }
+    }
+    return models;
+  }
+
+  Future<void> applyPersona({
+    required String personaId,
+    String? conversationId,
+    String? umo,
+    String? profileId,
+  }) async {
+    if (conversationId != null && conversationId.isNotEmpty) {
+      await _guard(
+        () => _dio.patch<dynamic>(
+          '/conversations/$conversationId',
+          data: {'persona_id': personaId},
+        ),
+      );
+      return;
+    }
+    if (umo != null && umo.isNotEmpty) {
+      await _guard(
+        () => _dio.post<dynamic>(
+          '/sessions/rules',
+          data: {
+            'umo': umo,
+            'rule_key': 'persona_id',
+            'rule_value': personaId,
+            if (profileId != null) 'profile_id': profileId,
+          },
+        ),
+      );
+      return;
+    }
+    throw ApiException(message: '当前会话尚未建立，请先发送一条消息后再切换人格。');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Files
+  // ---------------------------------------------------------------------------
+
+  Future<AttachmentRef> uploadAttachment(
+    String path, {
+    String? filename,
+    String? mimeType,
+  }) async {
+    final name = filename ?? path.split(Platform.pathSeparator).last;
+    final multipart = await MultipartFile.fromFile(path, filename: name);
+    final form = FormData.fromMap({'file': multipart});
+    try {
+      final response = await _guard(
+        () => _dio.post<dynamic>(
+          '/file',
+          data: form,
+          options: Options(contentType: 'multipart/form-data'),
+        ),
+      );
+      return _parseAttachment(response.data, fallbackName: name, path: path);
+    } on ApiException catch (error) {
+      if (error.statusCode == 404 || error.statusCode == 405) {
+        final response = await _guard(
+          () => _dio.post<dynamic>(
+            '/files',
+            data: form,
+            options: Options(contentType: 'multipart/form-data'),
+          ),
+        );
+        return _parseAttachment(response.data, fallbackName: name, path: path);
+      }
+      rethrow;
+    }
+  }
+
+  Future<Uint8List> downloadAttachment(String attachmentId) async {
+    final response = await _guard(
+      () => _dio.get<List<int>>(
+        '/files/$attachmentId/content',
+        options: Options(responseType: ResponseType.bytes),
+      ),
+    );
+    final data = response.data;
+    if (data is List<int>) {
+      return Uint8List.fromList(data);
+    }
+    return Uint8List(0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ops panel
+  // ---------------------------------------------------------------------------
+
+  Future<List<BotInfo>> fetchBots() async {
+    final response = await _guard(() => _dio.get<dynamic>('/bots'));
+    final list = _extractList(response.data, const ['bots', 'items']);
+    return list.whereType<Map>().map((raw) {
+      final map = Map<String, dynamic>.from(raw);
+      final status = (map['status'] ?? '').toString().toLowerCase();
+      final name = map['name'] ??
+          map['bot_name'] ??
+          map['display_name'] ??
+          map['type'] ??
+          map['id'];
+      return BotInfo(
+        id: (map['id'] ?? map['bot_id'] ?? map['name'] ?? '').toString(),
+        name: (name ?? 'Bot').toString(),
+        platform:
+            (map['platform'] ?? map['type'] ?? map['adapter'])?.toString(),
+        enabled: (map['enabled'] ?? map['enable']) != false,
+        online: map['online'] == true ||
+            map['running'] == true ||
+            status == 'online' ||
+            status == 'running',
+        messageCount: _intValue(map['message_count'] ?? map['today_messages']),
+        lastOnlineText: map['last_online']?.toString(),
+      );
+    }).toList();
+  }
+
+  Future<List<McpServerInfo>> fetchMcpServers() async {
+    final response = await _guard(() => _dio.get<dynamic>('/mcp/servers'));
+    final list = _extractList(response.data, const ['servers', 'items']);
+    return list.whereType<Map>().map((raw) {
+      final map = Map<String, dynamic>.from(raw);
+      final status = (map['status'] ?? '').toString().toLowerCase();
+      final tools = map['tools'] ?? map['tool_count'];
+      return McpServerInfo(
+        name: (map['name'] ?? map['server_name'] ?? 'MCP').toString(),
+        enabled: (map['enabled'] ?? map['active']) != false,
+        online: map['online'] == true ||
+            map['connected'] == true ||
+            status == 'online' ||
+            status == 'connected',
+        toolCount: tools is List ? tools.length : _intValue(tools),
+        statusText: (map['status'] ?? map['transport'])?.toString(),
+        averageResponse: map['average_response']?.toString(),
+        lastError: map['last_error']?.toString(),
+      );
+    }).toList();
+  }
+
+  Future<List<PluginInfo>> fetchPlugins() async {
+    final response = await _guard(() => _dio.get<dynamic>('/plugins'));
+    final list = _extractList(response.data, const ['plugins', 'items']);
+    return list.whereType<Map>().map((raw) {
+      final map = Map<String, dynamic>.from(raw);
+      final displayName = map['display_name']?.toString().trim();
+      return PluginInfo(
+        id: (map['id'] ?? map['plugin_id'] ?? map['name'] ?? '').toString(),
+        name: displayName != null && displayName.isNotEmpty
+            ? displayName
+            : (map['name'] ?? map['plugin_name'] ?? 'Plugin').toString(),
+        version: map['version']?.toString(),
+        enabled: (map['enabled'] ?? map['activated']) != false,
+        failed: map['failed'] == true ||
+            map['error'] != null ||
+            (map['status'] ?? '').toString().toLowerCase() == 'failed',
+        description: (map['description'] ?? map['desc'])?.toString(),
+      );
+    }).toList();
+  }
+
+  Future<List<SkillInfo>> fetchSkills() async {
+    final response = await _guard(() => _dio.get<dynamic>('/skills'));
+    final list = _extractList(response.data, const ['skills', 'items']);
+    return list.whereType<Map>().map((raw) {
+      final map = Map<String, dynamic>.from(raw);
+      return SkillInfo(
+        name: (map['name'] ?? map['skill_name'] ?? 'Skill').toString(),
+        enabled: (map['enabled'] ?? map['active']) != false,
+        description: (map['description'] ?? map['desc'])?.toString(),
+      );
+    }).toList();
+  }
+
+  Future<List<ImBotInfo>> fetchImBots() async {
+    final response = await _guard(() => _dio.get<dynamic>('/im/bots'));
+    final list = _extractList(response.data, const ['bots', 'items', 'bot_ids']);
+    final bots = <ImBotInfo>[];
+    for (final raw in list) {
+      if (raw is String) {
+        if (raw.isNotEmpty) {
+          bots.add(ImBotInfo(id: raw, name: raw));
+        }
+        continue;
+      }
+      if (raw is Map) {
+        final map = Map<String, dynamic>.from(raw);
+        bots.add(
+          ImBotInfo(
+            id: (map['id'] ?? map['bot_id'] ?? map['umo'] ?? '').toString(),
+            name: (map['name'] ?? map['bot_name'] ?? map['id'] ?? 'IM Bot')
+                .toString(),
+            platform: (map['platform'] ?? map['type'])?.toString(),
+            enabled: (map['enabled'] ?? map['enable']) != false,
+          ),
+        );
+      }
+    }
+    return bots;
+  }
+
+  Future<Map<String, dynamic>> fetchBotStats() async {
+    final response = await _guard(() => _dio.get<dynamic>('/bots/stats'));
+    return _extractMap(response.data) ?? const {};
+  }
+
+  Future<void> setBotEnabled(String botId, bool enabled) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/bots/$botId/enabled',
+        data: {'enabled': enabled},
+      ),
+    );
+  }
+
+  Future<void> testBot(String botId) async {
+    await _guard(() => _dio.post<dynamic>('/bots/$botId/test'));
+  }
+
+  Future<void> setMcpEnabled(String serverName, bool enabled) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/mcp/servers/$serverName/enabled',
+        data: {'enabled': enabled},
+      ),
+    );
+  }
+
+  Future<void> testMcp(String serverName) async {
+    await _guard(
+      () => _dio.post<dynamic>('/mcp/servers/$serverName/test'),
+    );
+  }
+
+  Future<void> setPluginEnabled(String pluginId, bool enabled) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/plugins/$pluginId/enabled',
+        data: {'enabled': enabled},
+      ),
+    );
+  }
+
+  Future<void> reloadPlugin(String pluginId) async {
+    await _guard(
+      () => _dio.post<dynamic>('/plugins/$pluginId/reload'),
+    );
+  }
+
+  Future<void> setSkillEnabled(String skillName, bool enabled) async {
+    await _guard(
+      () => _dio.patch<dynamic>(
+        '/skills/$skillName',
+        data: {'enabled': enabled, 'active': enabled},
+      ),
+    );
+  }
+
+  Future<void> sendImMessage({
+    required String umo,
+    required String message,
+    String type = 'text',
+  }) async {
+    await _guard(
+      () => _dio.post<dynamic>(
+        '/im/messages',
+        data: {'umo': umo, 'message': message, 'type': type},
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Streams
+  // ---------------------------------------------------------------------------
+
+  Stream<ChatStreamEvent> _postStream(
+    String path,
+    Map<String, dynamic> body, {
+    CancelToken? cancelToken,
+  }) async* {
+    Response<dynamic> response;
+    try {
+      response = await _dio.post<dynamic>(
+        path,
+        data: body,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {'Accept': 'text/event-stream'},
+          receiveTimeout: const Duration(minutes: 10),
+        ),
+      );
+    } on DioException catch (error) {
+      final bodyText = await _readErrorBody(error.response?.data);
+      if (bodyText != null) {
+        throw ApiException.fromStatus(error.response?.statusCode, bodyText);
+      }
+      throw _mapDio(error);
+    }
+    final data = response.data;
+    if (data is! ResponseBody) {
+      throw ApiException(message: '服务器未返回流式响应。');
+    }
+    yield* SseParser.parse(data.stream).map(ChatStreamEventMapper.fromSse);
+  }
+
+  Stream<ChatStreamEvent> _getStream(
+    String path, {
+    CancelToken? cancelToken,
+  }) async* {
+    Response<dynamic> response;
+    try {
+      response = await _dio.get<dynamic>(
+        path,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {'Accept': 'text/event-stream'},
+          receiveTimeout: const Duration(minutes: 10),
+        ),
+      );
+    } on DioException catch (error) {
+      final bodyText = await _readErrorBody(error.response?.data);
+      if (bodyText != null) {
+        throw ApiException.fromStatus(error.response?.statusCode, bodyText);
+      }
+      throw _mapDio(error);
+    }
+    final data = response.data;
+    if (data is! ResponseBody) {
+      throw ApiException(message: '服务器未返回流式响应。');
+    }
+    yield* SseParser.parse(data.stream).map(ChatStreamEventMapper.fromSse);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Plumbing
+  // ---------------------------------------------------------------------------
+
+  Future<Response<T>> _guard<T>(Future<Response<T>> Function() request) async {
+    try {
+      final response = await request();
+      final message = errorMessageFromPayload(response.data);
+      if (message != null) {
+        throw ApiException(message: message, statusCode: response.statusCode);
+      }
+      return response;
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+  }
+
+  /// AstrBot reports business errors with HTTP 200 and a `status: error`
+  /// envelope, so HTTP status alone cannot distinguish success from failure.
+  static String? errorMessageFromPayload(dynamic data) {
+    if (data is! Map) {
+      return null;
+    }
+    final status = data['status']?.toString().toLowerCase();
+    final success = data['success'];
+    if (status != 'error' && success != false) {
+      return null;
+    }
+    final message = data['message'] ?? data['error'] ?? data['detail'];
+    if (message is Map) {
+      return (message['message'] ?? message['detail'] ?? '请求失败').toString();
+    }
+    return message?.toString() ?? '请求失败';
+  }
+
+  ApiException _mapDio(DioException error) {
+    if (error.type == DioExceptionType.cancel) {
+      return ApiException(message: '已停止生成。');
+    }
+    final authError = error.error;
+    if (authError is AuthException) {
+      return ApiException(
+        message: authError.message,
+        statusCode:
+            authError.statusCode ?? (authError.requiresLogin ? 401 : null),
+        isNetworkError: authError.isNetworkError,
+        isTlsError: authError.isTlsError,
+      );
+    }
+    if (error.type == DioExceptionType.badCertificate ||
+        error.error is HandshakeException) {
+      return ApiException(
+        message: 'TLS 证书校验失败。若为自签名证书，请重新确认指纹。',
+        isTlsError: true,
+        host: profile.host,
+      );
+    }
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.connectionError) {
+      return ApiException(
+        message: '网络连接失败，请检查实例地址与网络状态。',
+        isNetworkError: true,
+      );
+    }
+    final response = error.response;
+    if (response != null) {
+      return ApiException.fromStatus(response.statusCode, response.data);
+    }
+    return ApiException(
+      message: error.message ?? '请求失败',
+      isNetworkError: true,
+    );
+  }
+
+  static Future<String?> _readErrorBody(dynamic data) async {
+    try {
+      if (data is ResponseBody) {
+        final bytes = await data.stream.toList();
+        final flattened = <int>[];
+        for (final chunk in bytes) {
+          flattened.addAll(chunk);
+        }
+        final text = utf8.decode(flattened, allowMalformed: true);
+        return text.trim().isEmpty ? null : text;
+      }
+      if (data is String) {
+        return data;
+      }
+      if (data is List<int>) {
+        return utf8.decode(data, allowMalformed: true);
+      }
+      if (data is Map || data is List) {
+        return jsonEncode(data);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  ChatSession _parseSessionSummary(Map<String, dynamic> map) {
+    final id = (map['id'] ?? map['session_id'] ?? map['conversation_id'] ?? '')
+        .toString();
+    final title = (map['display_name'] ??
+            map['title'] ??
+            map['name'] ??
+            map['summary'] ??
+            '未命名对话')
+        .toString();
+    final preview = (map['preview'] ??
+            map['last_message'] ??
+            map['last_message_preview'] ??
+            map['description'] ??
+            '')
+        .toString();
+    return ChatSession(
+      id: id,
+      title: title,
+      preview: preview,
+      modelName: (map['model'] ?? map['model_name'] ?? map['display_model'])
+          ?.toString(),
+      updatedAt: _date(map['updated_at'] ??
+              map['updatedAt'] ??
+              map['last_message_at'] ??
+              map['created_at']) ??
+          DateTime.now(),
+      createdAt: _date(map['created_at'] ?? map['createdAt']),
+      messageCount:
+          _intValue(map['message_count'] ?? map['messages_count']) ?? 0,
+    );
+  }
+
+  AttachmentRef _parseAttachment(
+    dynamic body, {
+    required String fallbackName,
+    required String path,
+  }) {
+    final map = _extractMap(body) ?? const <String, dynamic>{};
+    final nested = map['file'] ?? map['attachment'];
+    final source =
+        nested is Map ? {...map, ...Map<String, dynamic>.from(nested)} : map;
+    final id = (source['id'] ??
+            source['attachment_id'] ??
+            source['file_id'] ??
+            source['name'] ??
+            fallbackName)
+        .toString();
+    return AttachmentRef(
+      id: id,
+      name: (source['name'] ?? source['filename'] ?? fallbackName).toString(),
+      mimeType: (source['mime_type'] ?? source['content_type'])?.toString(),
+      localPath: path,
+      remoteUrl: (source['url'] ?? source['download_url'])?.toString(),
+      size: _intValue(source['size'] ?? source['file_size']),
+    );
+  }
+
+  static List<dynamic> _extractList(dynamic body, List<String> keys) {
+    dynamic current = body;
+    for (var depth = 0; depth < 5; depth++) {
+      if (current is List) {
+        return current;
+      }
+      if (current is! Map) {
+        return const [];
+      }
+      for (final key in keys) {
+        final value = current[key];
+        if (value is List) {
+          return value;
+        }
+      }
+      for (final key in const ['data', 'items', 'results', 'list', 'records']) {
+        final value = current[key];
+        if (value is List) {
+          return value;
+        }
+      }
+      final next = current['data'] ?? current['result'];
+      if (next == null || identical(next, current)) {
+        return const [];
+      }
+      current = next;
+    }
+    return const [];
+  }
+
+  static Map<String, dynamic>? _extractMap(dynamic body) {
+    dynamic current = body;
+    for (var depth = 0; depth < 5; depth++) {
+      if (current is Map) {
+        final map = Map<String, dynamic>.from(current);
+        final data = map['data'];
+        if (data is Map && !map.containsKey('id') && !map.containsKey('name')) {
+          current = data;
+          continue;
+        }
+        return map;
+      }
+      if (current is List) {
+        return null;
+      }
+      return null;
+    }
+    return null;
+  }
+
+  static DateTime? _date(dynamic value) {
+    if (value is String) {
+      return DateTime.tryParse(value);
+    }
+    if (value is num) {
+      final milliseconds = value > 1000000000000 ? value : value * 1000;
+      return DateTime.fromMillisecondsSinceEpoch(milliseconds.toInt());
+    }
+    return null;
+  }
+
+  static int? _intValue(dynamic value) {
+    if (value is num) {
+      return value.toInt();
+    }
+    if (value is String) {
+      return int.tryParse(value);
+    }
+    return null;
+  }
+}
+
+/// Injects the dashboard JWT and transparently re-logs in once when the
+/// server rejects it.
+class _AuthInterceptor extends Interceptor {
+  _AuthInterceptor(this._client, this._provider);
+
+  static const _retryKey = 'astrbot_auth_retried';
+
+  final AstrBotApiClient _client;
+  final AccessTokenProvider _provider;
+
+  @override
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) {
+    _authorize(options, handler);
+  }
+
+  Future<void> _authorize(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    // The retry path already installed a freshly refreshed token.
+    if (options.extra[_retryKey] == true) {
+      handler.next(options);
+      return;
+    }
+    try {
+      final token = await _provider.accessToken();
+      options.headers['Authorization'] = 'Bearer $token';
+      handler.next(options);
+    } on AuthException catch (error) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: error,
+          message: error.message,
+          type: DioExceptionType.unknown,
+        ),
+        true,
+      );
+    } catch (error) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: error,
+          message: error.toString(),
+          type: DioExceptionType.unknown,
+        ),
+        true,
+      );
+    }
+  }
+
+  @override
+  void onError(DioException error, ErrorInterceptorHandler handler) {
+    _retryAfterUnauthorized(error, handler);
+  }
+
+  Future<void> _retryAfterUnauthorized(
+    DioException error,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final isUnauthorized = error.response?.statusCode == 401;
+    final alreadyRetried = error.requestOptions.extra[_retryKey] == true;
+    if (!isUnauthorized || alreadyRetried) {
+      handler.next(error);
+      return;
+    }
+
+    try {
+      final token = await _provider.accessToken(forceRefresh: true);
+      final options = error.requestOptions;
+      options.headers['Authorization'] = 'Bearer $token';
+      options.extra[_retryKey] = true;
+      final response = await _client._dio.fetch<dynamic>(options);
+      handler.resolve(response);
+    } on AuthException catch (authError) {
+      handler.reject(
+        DioException(
+          requestOptions: error.requestOptions,
+          response: error.response,
+          error: authError,
+          message: authError.message,
+          type: error.type,
+        ),
+      );
+    } catch (_) {
+      handler.next(error);
+    }
+  }
+}

@@ -1,0 +1,175 @@
+# Oh My AstrBot — 产品需求文档（PRD）
+
+| 文档属性 | 内容 |
+| :--- | :--- |
+| **产品名称** | Oh My AstrBot |
+| **版本目标** | v1.0（Android 主力交付，架构预留 iOS） / v1.1（iOS 全面适配） |
+| **技术架构** | Flutter + Riverpod + Dio + GoRouter（Feature-First Clean Architecture） |
+| **对接底座** | AstrBot OpenAPI v1（已对齐用户实例 `AstrBot OpenAPI v1.0.0`，共 `248` 路由，详见 [API_MAPPING.md](./API_MAPPING.md)） |
+| **文档状态** | v1.1（已基于真实 `openapi.json` 完成接口契约校准） |
+| **更新日期** | 2026-12-02 |
+
+---
+
+## 1. 产品背景与核心定位
+
+### 1.1 问题背景
+AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Projects 工作区与 RAG 知识库能力，但目前用户主要通过 **IM 平台（QQ / 微信 / Telegram 等）** 或 **WebUI** 进行交互：
+- **IM 端限制**：受限于聊天软件协议，缺乏原生 AI 客户端的流式输出、代码高亮、思考过程（Thinking）折叠、工具调用透明化、Artifact 预览与独立会话管理。
+- **WebUI 限制**：偏重后台配置与桌面端操作，在手机端缺乏流畅的手势交互、原生附件采集、离线草稿与多实例快捷切换体验。
+
+### 1.2 产品定位与设计原则
+- **定位**：**AstrBot 的 AI 原生移动工作台**——复刻 Claude Mobile 极简、温润、低认知负担的阅读与交互质感，释放 AstrBot 自托管 Agent 的全量能力。
+- **目标用户（v1.0 首期）**：**个人 / 极客管理员用户**（使用 AstrBot Dashboard 管理员账号登录，需要在移动端完成深度对话、模型/人格切换、Artifact 预览以及轻量运维）。
+- **设计原则**：
+  1. **阅读优先**：大篇幅输出保持清晰排版、暖纸感配色与零视觉噪音。
+  2. **透明可控**：Agent 的“思考过程”与“工具/MCP 调用”可实时感知且默认可折叠，不淹没正文。
+  3. **登录态全能力与优雅降级**：客户端使用面板用户名/密码登录，服务端 JWT 默认拥有全部 OpenAPI 能力；当登录过期或返回 `401/403` 时，优先静默续登，失败则引导用户重新输入密码，不阻塞已有会话阅读。
+
+---
+
+## 2. 分阶段交付路线图（Milestones）
+
+为保证全量需求在 Android 端**切实可行、按期可测**，v1.0 采用**三阶段渐进式里程碑**，每个阶段均可独立打包验证：
+
+| 里程碑 | 核心目标 | 交付范围 |
+| :--- | :--- | :--- |
+| **M1（v1.0-alpha）**<br>核心对话闭环 | 跑通自托管连接、SSE 流式对话与会话管理 | • 多服务器 Profile 管理（HTTP / 自签 HTTPS 指纹确认 / 面板账号登录与 7 天 JWT 静默续登）<br>• `POST /api/v1/chat` SSE 流式渲染 + 块级 Markdown/代码高亮<br>• Thinking 思考过程 & Tool Call/MCP 折叠卡片<br>• 侧边栏会话管理（列表/新建/重命名/删除/批量删除）<br>• 相册/拍照/文件上传（`/api/v1/file`）与图片预览 |
+| **M2（v1.0-beta）**<br>Claude 质感补完 | 补齐模型人格切换、中断续传与富内容预览 | • 显式停止生成（`POST .../stop`）、断线续接流（`GET /api/v1/chat/runs/{run_id}/stream`）、消息编辑与重生成（`PATCH` / `POST .../regenerate`）<br>• 会话内快捷切换 Config Profile / Persona / 模型（基于 `config_id`、`SessionRuleRequest` 与重生成 `selected_provider`/`selected_model`）<br>• 轻量 Artifact 预览（HTML/SVG/Mermaid 应用内沙箱 WebView） |
+| **M3（v1.0-rc）**<br>效率与运维增强 | 补齐语音交互与 AstrBot 轻运维 | • 端侧语音转文字（STT）输入与 TTS 朗读（可选增强服务端 `/api/v1/chat/transcriptions`）<br>• 轻运维面板（Bot 状态与启停、MCP/Plugin/Skill 开关、主动向 IM UMO 发消息 `POST /api/v1/im/messages`）<br>• 暖灰纸感浅色 & 深邃暗黑双主题打磨、触觉反馈 |
+| **M4（v1.1）**<br>iOS 与进阶生态 | iOS 跨端扩展 + Claude 进阶特性 | • iOS 工程生成、Keychain 适配、ATS HTTPS 策略与 Cupertino 细节<br>• 可选扩展：Chat Projects 项目工作区（`/api/v1/chat/projects*`）与划词子线程（`/api/v1/chat/threads*`） |
+
+---
+
+## 3. 信息架构（IA）与核心页面流转
+
+```mermaid
+flowchart LR
+    Launch["启动检查本地 ServerProfile"] -->|"无实例配置"| Onboarding["实例配置页 (URL / 用户名 / 面板密码)"]
+    Onboarding -->|"登录与能力体检通过"| Chat["主对话工作台 (ChatScreen)"]
+    Launch -->|"已有默认实例"| Chat
+    Chat <-->|"左滑 / 按钮"| Drawer["会话历史抽屉 (SessionsDrawer)"]
+    Chat <-->|"顶部胶囊"| Selector["Config / Persona / 模型切换弹窗"]
+    Chat -->|"点击 Artifact 卡片"| Artifact["Artifact 沙箱全屏预览"]
+    Drawer -->|"底部入口"| Ops["AstrBot 轻运维面板 (OpsPanel)"]
+    Drawer -->|"底部入口"| Settings["设置与多实例管理 (SettingsScreen)"]
+```
+
+---
+
+## 4. 功能需求详述（Functional Requirements）
+
+### FR-01：多服务器实例配置与安全鉴权（M1）
+- **功能描述**：支持添加、编辑、删除与一键切换多个 AstrBot 服务端配置（例如“家里 NAS”、“云服务器”）。
+- **核心字段**：
+  - 实例名称（如 `Home AstrBot`）
+  - 服务器地址（支持 `http://` 内网地址与 `https://` 域名）
+  - 用户名（AstrBot Dashboard 管理员账号，同时作为 `OpenApiChatRequest` 的会话所有者标识）
+  - 面板密码（持久化于 Android Keystore / iOS Keychain，不落盘到 `SharedPreferences`）
+  - > **登录说明**：客户端调用 `POST /api/v1/auth/login`（`username`、`password`，可选 `code` 用于 TOTP）获取 7 天有效期的 JWT。服务端对 JWT 登录态授予 `scopes=["*"]`，无需再申请或勾选 API Key Scope。
+- **自签证书与内网安全策略**：
+  - 默认遵循系统证书校验。
+  - 当检测到自签 HTTPS 证书或域名不匹配时，弹出包含**服务器域名与证书 SHA-256 指纹**的确认弹窗；仅在用户明确勾选“信任此自签名证书”后放行该实例指纹，禁止全局跳过 SSL 校验。
+- **登录态维护与能力自检**：
+  - 登录成功后同时保存 JWT、过期时间与面板密码；启动时解析 JWT `exp`，未过期直接复用，过期或接口返回 `401` 时使用已保存的密码静默重新登录并重试一次。
+  - 保存前探测 `GET /api/v1/chat/sessions`：`200` 表示登录态有效并展示“管理员全权限”，`401` 提示登录失效，网络/TLS 错误单独区分。
+  - 若实例开启 TOTP，连接页弹出动态验证码输入框；静默续登无法提供验证码时提示用户重新登录。
+  - 退出登录仅清除本地 JWT 与密码，不影响服务端会话。
+
+### FR-02：Claude 风格流式对话引擎与断点续传（M1 + M2）
+- **对话发送与流式渲染**：
+  - 调用 `POST /api/v1/chat`（`OpenApiChatRequest`：传入 `message`、`username`、必填 `session_id`、可选 `config_id` / `config_name`、`enable_streaming: true`，以及 `flags`: `enable_reasoning: true`, `enable_inline_genui: true`），实时解析 SSE 流。
+  - `/chat` 不接受空会话：未持有 `session_id` 时先调用 `GET /api/v1/chat/sessions/new` 取得 `session_id`（返回 `{session_id, platform_id}`），再携带该 ID 发送；直接省略会收到 `Missing key: session_id or conversation_id`。新建会话同步插入侧边栏列表。
+- **高性能 Markdown 渲染**：
+  - 支持 GFM Markdown、表格横向滑动、LaTeX 公式、代码块语言识别、行号/一键复制。
+  - **渲染防抖/分块机制**：流式过程中对已闭合的历史 Markdown 块固化缓存，仅增量重绘末尾活跃块，避免长对话在 Android 中低端机出现掉帧卡顿。
+- **智能滚动、显式停止与切后台续传（M1/M2）**：
+  - 流式输出期间自动跟随底部；用户主动上滑阅读历史时立即停止自动滚屏，右下角弹出“回到底部”按钮。
+  - **输入法自适应**：输入框获得焦点、键盘弹出或 `/` 命令面板展开导致视口收缩时，若用户仍在底部则保持最新一条回复可见；发送成功后自动清空输入并收起键盘。
+  - **显式停止**：点击停止按钮调用 `POST /api/v1/chat/sessions/{session_id}/stop` 中止服务端生成，并同步取消客户端 SSE 监听。
+  - **断点续传兜底**：Android 切后台或网络瞬断导致 SSE 断开时，切回前台优先通过 `GET /api/v1/chat/runs/{run_id}/stream` 续接未完成的流；若 `run_id` 已结束，则拉取 `GET /api/v1/chat/sessions/{session_id}` 补全完整消息。
+- **消息编辑与重新生成（M2）**：
+  - 长按助手消息支持：复制纯文本、复制 Markdown 原文、自由划词复制、**重新生成**（调用 `POST /api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate`，支持临时覆盖 `selected_provider` / `selected_model`）。
+  - 长按用户消息支持编辑重发（`PATCH /api/v1/chat/sessions/{session_id}/messages/{message_id}`）。
+- **`/` 命令面板（对齐 WebUI）**：
+  - 输入框以 `/` 开头且尚未输入参数时，调用 `GET /api/v1/commands` 拉取核心与插件注册的命令，展示 `/命令`、描述、所属插件，并对 `permission=admin` 的命令标注 ADMIN；继续输入按命令名、别名、描述或插件名过滤，点选后插入 `/命令 ` 并保持焦点。
+  - 同一面板附带 `GET /api/v1/skills` 的技能清单，标注“由模型自动调用”，只作参考展示，不插入输入框。
+
+### FR-03：Agent 透明化卡片——Thinking 与 Tool Call（M1）
+- **Thinking（思考过程）块**：
+  - 请求时开启 `flags.enable_reasoning = true`，对结构化消息中的推理内容块（`reasoning` / `think`）单独渲染。
+  - 生成中展示呼吸感状态标签（如“思考中…”）并支持实时展开/收起；输出完毕后默认自动折叠为单行摘要，点击可查看完整推理链。
+- **Tool Call / MCP 调用卡片**：
+  - 展示正在调用的插件/工具/MCP 名称与当前执行状态（执行中 Spinner / 成功 / 失败）。
+  - 点击卡片可展开查看输入参数（Arguments）与返回结果摘要（Result），长 JSON 自动格式化与折叠。
+
+### FR-04：会话全生命周期管理（M1）
+- **侧边栏抽屉（SessionsDrawer）**：
+  - 调用 `GET /api/v1/chat/sessions` 加载历史会话，按“今天 / 7 天内 / 更早”分组展示。
+  - 支持本地列表缓存，冷启动或弱网下秒开最近会话标题列表，后台静默刷新。
+- **会话操作**：
+  - 新建空白对话（可调用 `GET /api/v1/chat/sessions/new` 或清空当前会话状态由首条消息创建）。
+  - 点击会话拉取 `GET /api/v1/chat/sessions/{session_id}`（支持 `page` / `page_size` 分页）恢复历史消息。
+  - 重命名（`PATCH /api/v1/chat/sessions/{session_id}`，字段 `display_name`）、单个删除（`DELETE /api/v1/chat/sessions/{session_id}`）与多选批量删除（`POST /api/v1/chat/sessions/batch-delete`）。
+  - 抽屉顶部提供本地关键词过滤搜索。
+
+### FR-05：多模态附件收发（M1）
+- **输入栏能力**：支持相册多选图片、相机拍照、选择本地文档/代码文件。
+- **上传与下载流程**：
+  - 常规附件通过 `POST /api/v1/file`（或 `POST /api/v1/files`）上传，大文件可扩展使用 `/api/v1/files/upload/{init,chunk,complete,status,abort}` 分片上传通道。
+  - 消息内图片/附件通过 `GET /api/v1/file?attachment_id=...` 或 `GET /api/v1/files/{attachment_id}/content` 拉取展示，支持点击全屏双指缩放与保存到本地相册。
+
+### FR-06：Config Profile / Persona / 模型切换（M2）
+> 依据 `openapi.json` 核实：`OpenApiChatRequest` 支持 `config_id` / `config_name`，而不直接接受 `selected_model`；`selected_provider` / `selected_model` 支持在“重新生成”与“子线程”中指定；会话级人格/规则可通过 `data` scope 接口调整。
+
+- **顶部状态胶囊**：显示当前生效的 Config Profile / Persona / 模型状态，点击弹出 BottomSheet。
+- **多层级切换能力**：
+  - **Config Profile 切换**（`GET /api/v1/config-profiles` / `GET /api/v1/chat/configs`）：发送对话时通过 `config_id` / `config_name` 切换整套配置组合（最原生、零副作用）。
+  - **Persona 与会话规则调整**：拉取 `GET /api/v1/personas`（`scope=persona`），通过 `PATCH /api/v1/conversations/{conversation_id}`（`persona_id`）或 `POST /api/v1/sessions/rules`（`scope=data`）应用到当前会话。
+  - **单次重生成换模型**：在“重新生成”菜单中拉取 `GET /api/v1/providers` 与 `GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`），直接传入 `selected_provider` 与 `selected_model` 对比不同模型回答。
+
+### FR-07：轻量 Artifact 沙箱预览（M2）
+- **识别规则**：自动识别助手消息中的完整 HTML、SVG、Mermaid 流程图或单页前端代码片段（以及按需兼容服务端 `enable_inline_genui` 返回的视图标识），在消息内生成独立的 **Artifact 卡片**（含标题、类型图标与“预览”按钮）。
+- **沙箱预览页**：
+  - 使用 `webview_flutter` 在隔离容器中全屏渲染，支持“预览 / 源码”双 Tab 切换、全屏旋转与一键导出/分享代码文件。
+  - **安全限制**：禁用不必要的敏感原生桥接，拦截未知外部 App Scheme 跳转。
+
+### FR-08：语音交互与 AstrBot 轻运维面板（M3）
+- **语音输入（STT）与朗读（TTS）**：
+  - 输入栏右侧无文字时显示麦克风按钮，**默认集成端侧系统语音识别（STT）与端侧 TTS**，识别文本填入输入框供确认/直接发送。
+  - *注：服务端 `POST /api/v1/chat/transcriptions` 在 OpenAPI 中无 `x-astrbot-scope` 标记（可能受限于 WebUI JWT 鉴权），仅作为可选增强项，不阻塞端侧 STT 闭环。*
+- **AstrBot 轻运维面板（`OpsPanel`）**：
+  - **Bot 状态管理**（`scope=bot`）：`GET /api/v1/bots`、`GET /api/v1/bots/stats`、`PATCH /api/v1/bots/{bot_id}/enabled`、`POST /api/v1/bots/{bot_id}/test`。
+  - **MCP Server 管理**（`scope=mcp`）：`GET /api/v1/mcp/servers`、`PATCH /api/v1/mcp/servers/{server_name}/enabled`、`POST /api/v1/mcp/servers/{server_name}/test`。
+  - **Plugin 插件管理**（`scope=plugin`）：`GET /api/v1/plugins`、`GET /api/v1/plugins/failed`、`PATCH /api/v1/plugins/{plugin_id}/enabled`、`POST /api/v1/plugins/{plugin_id}/reload`。
+  - **Skill 管理**（`scope=skill`）：`GET /api/v1/skills`、`PATCH /api/v1/skills/{skill_name}`。
+  - **主动 IM 消息推送**（`scope=im`）：调用 `GET /api/v1/im/bots` 选择机器人、填写目标 `umo` 与内容，通过 `POST /api/v1/im/messages` 主动发送 IM 消息。
+
+---
+
+## 5. 视觉与交互规范（对标 Claude Mobile）
+
+- **配色系统**：
+  - **浅色模式（默认推荐）**：暖纸米白背景（`#FAF9F5`）、浅米灰卡片底色（`#F3F1EA`）、赤陶橙品牌点缀色（`#D97757`）、高可读深炭黑正文。
+  - **深色模式**：深暖炭黑背景（`#1A1917`）、柔和灰阶表面（`#242320`），避免纯黑刺眼。
+- **输入体验**：底部悬浮圆角输入胶囊，随换行自适应增高（最高 5 行后内部滚动）；发送/停止状态平滑动画切换，关键交互节点搭配轻触觉反馈（HapticFeedback）。
+- **未发送草稿持久化**：每个 `session_id`（含新建草稿）的未发送输入文本自动本地缓存，切换会话或误杀进程不丢失。
+
+---
+
+## 6. 非功能性需求（NFR）
+
+| 维度 | 指标与约束 |
+| :--- | :--- |
+| **性能** | • 冷启动到可交互页面 `< 1.5s`（本地缓存优先渲染）。<br>• 流式输出期间帧率稳定，长对话（100+ 轮）采用 `ListView.builder` 虚拟化与块级 Markdown 缓存。 |
+| **网络容错** | • 支持配置连接超时、SSE 心跳保活、断网离线提示 Banner。<br>• 切后台恢复优先走 `GET /api/v1/chat/runs/{run_id}/stream` 续传，兜底拉取会话详情。 |
+| **安全性** | • 面板密码与 JWT 严禁明文存入 `SharedPreferences`，必须使用 `flutter_secure_storage`（Android Keystore / iOS Keychain）。<br>• 日志脱敏：调试日志不输出密码、JWT 与 `Authorization` 头。 |
+| **跨端架构** | • 所有平台相关能力（文件选择、存储、证书弹窗、WebView、语音）通过抽象接口隔离在 `core/` 与 Service 层，确保后续 `flutter build ios` 无业务层重构成本。 |
+
+---
+
+## 7. M1 编码前最终联调动作
+
+接口路径、Scope 与请求体均已通过 `openapi.json` 核实（详见 [API_MAPPING.md](./API_MAPPING.md)）。客户端鉴权已统一为面板用户名/密码登录 + JWT；M1 编码启动前只需对你的运行实例做 **1 次实机抓包**，补齐两份响应样例 JSON：
+1. `POST /api/v1/chat`（`enable_streaming: true`）真实 SSE 事件流样本（用于编写流式解析器单元测试）。
+2. `GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{session_id}` 真实响应 JSON 样本（用于生成 Dart DTO 与分页逻辑）。

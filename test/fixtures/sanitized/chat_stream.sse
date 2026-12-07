@@ -1,0 +1,10 @@
+data: {"type":"plain","data":"Fixture ","streaming":true}
+
+data: {"type":"reasoning","reasoning":"Fixture reasoning"}
+
+data: {"type":"tool_call","tool_call":{"id":"call-1","name":"search","arguments":"{\"q\":\"fixture\"}"}}
+
+data: {"type":"complete","data":"Fixture answer","message_id":"message-fixture-2","streaming":true}
+
+data: {"type":"end","data":"","streaming":false}
+

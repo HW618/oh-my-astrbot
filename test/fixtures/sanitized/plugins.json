@@ -1,0 +1,129 @@
+{
+  "status": "ok",
+  "message": "<message>",
+  "data": [
+    {
+      "name": "<name>",
+      "marketplace_name": "<marketplace_name>",
+      "repo": "<repo>",
+      "author": "<author>",
+      "contributors": [],
+      "links": {},
+      "desc": "<desc>",
+      "version": "<version>",
+      "reserved": true,
+      "activated": true,
+      "online_version": "<online_version>",
+      "display_name": null,
+      "logo": null,
+      "support_platforms": [],
+      "astrbot_version": null,
+      "installed_at": "2026-12-02T06:51:32.446090+00:00",
+      "i18n": {
+        "en-US": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        },
+        "ja-JP": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        },
+        "zh-CN": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        }
+      },
+      "root_dir_name": "<root_dir_name>",
+      "install_source": null,
+      "updates_enabled": false,
+      "update_disabled_reason": "<update_disabled_reason>",
+      "pages": [],
+      "views": []
+    },
+    {
+      "name": "<name>",
+      "marketplace_name": "<marketplace_name>",
+      "repo": "<repo>",
+      "author": "<author>",
+      "contributors": [],
+      "links": {},
+      "desc": "<desc>",
+      "version": "<version>",
+      "reserved": true,
+      "activated": true,
+      "online_version": "<online_version>",
+      "display_name": null,
+      "logo": null,
+      "support_platforms": [],
+      "astrbot_version": null,
+      "installed_at": "2026-12-02T06:51:32.574321+00:00",
+      "i18n": {
+        "en-US": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        },
+        "ja-JP": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        },
+        "zh-CN": {
+          "metadata": {
+            "display_name": "<display_name>",
+            "desc": "<desc>"
+          }
+        }
+      },
+      "root_dir_name": "<root_dir_name>",
+      "install_source": null,
+      "updates_enabled": false,
+      "update_disabled_reason": "<update_disabled_reason>",
+      "pages": [],
+      "views": []
+    },
+    {
+      "name": "<name>",
+      "marketplace_name": "<marketplace_name>",
+      "repo": "<repo>",
+      "author": "<author>",
+      "contributors": [],
+      "links": {},
+      "desc": "<desc>",
+      "version": "<version>",
+      "reserved": false,
+      "activated": true,
+      "online_version": "<online_version>",
+      "display_name": "<display_name>",
+      "logo": "<logo>",
+      "support_platforms": [],
+      "astrbot_version": null,
+      "installed_at": "2026-09-28T05:53:16.322738+00:00",
+      "i18n": {},
+      "root_dir_name": "<root_dir_name>",
+      "install_source": {
+        "schema_version": 1,
+        "root_dir_name": "<root_dir_name>",
+        "install_method": "market",
+        "registry_url": null,
+        "registry_name": "<registry_name>",
+        "repo": "<repo>",
+        "download_url": "<download_url>",
+        "installed_at": "2026-09-28T05:53:16.617466+00:00",
+        "market_plugin_id": "<market_plugin_id>-41"
+      },
+      "updates_enabled": true,
+      "update_disabled_reason": "<update_disabled_reason>",
+      "pages": [],
+      "views": []
+    }
+  ]
+}

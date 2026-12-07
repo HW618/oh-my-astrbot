@@ -1,0 +1,18 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": [
+    {
+      "persona_id": "<persona_id>-38",
+      "system_prompt": "<system_prompt>",
+      "begin_dialogs": [],
+      "tools": null,
+      "skills": null,
+      "custom_error_message": null,
+      "folder_id": null,
+      "sort_order": 0,
+      "created_at": "2026-10-30T07:44:25.159046",
+      "updated_at": "2026-10-30T07:44:25.159071"
+    }
+  ]
+}
