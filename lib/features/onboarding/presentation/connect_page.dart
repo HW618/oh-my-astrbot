@@ -747,6 +747,22 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       ),
                       const SizedBox(height: 14),
                       _FieldLabel(
+                        label: '用户名',
+                        trailing: Text(
+                          '面板账号',
+                          style: AppTheme.mono(
+                            size: 9.5,
+                            color: colors.subtle,
+                          ),
+                        ),
+                      ),
+                      _InputShell(
+                        icon: Icons.person_outline_rounded,
+                        controller: _usernameController,
+                        hint: 'admin',
+                      ),
+                      const SizedBox(height: 14),
+                      _FieldLabel(
                         label: '面板密码',
                         trailing: Text(
                           _hasStoredPassword ? '已保存' : '7 天免登录',
@@ -788,35 +804,20 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                         ),
                       ],
                       const SizedBox(height: 14),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const _FieldLabel(label: '用户名'),
-                                _InputShell(
-                                  controller: _usernameController,
-                                  hint: 'admin',
-                                ),
-                              ],
-                            ),
+                      _FieldLabel(
+                        label: '实例名称',
+                        trailing: Text(
+                          '仅本机显示',
+                          style: AppTheme.mono(
+                            size: 9.5,
+                            color: colors.subtle,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const _FieldLabel(label: '实例名称'),
-                                _InputShell(
-                                  controller: _nameController,
-                                  hint: 'Home NAS',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
+                      ),
+                      _InputShell(
+                        icon: Icons.dns_outlined,
+                        controller: _nameController,
+                        hint: 'Home NAS',
                       ),
                       const SizedBox(height: 16),
                       _FieldLabel(
