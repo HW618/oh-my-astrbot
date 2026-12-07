@@ -251,6 +251,28 @@ class ChatController extends StateNotifier<ChatState> {
       return;
     }
 
+    // AstrBot's `/chat` route rejects messages without a session, and the
+    // dashboard creates one before the first send. Do the same so a brand new
+    // conversation no longer fails with "missing key: session_id".
+    await clearDraft();
+    final existing = state.session;
+    final ChatSession session;
+    if (existing != null && existing.id.isNotEmpty) {
+      session = existing;
+    } else {
+      final created = await client.createSession();
+      if (!mounted) {
+        return;
+      }
+      if (created == null || created.id.isEmpty) {
+        state = state.copyWith(error: '无法创建新对话，请稍后重试。');
+        return;
+      }
+      session = created.copyWith(title: '新对话', updatedAt: DateTime.now());
+      state = state.copyWith(session: session, clearError: true);
+      _ref.read(sessionsControllerProvider.notifier).upsertSession(session);
+    }
+
     final now = DateTime.now();
     final userId = 'local-user-${now.microsecondsSinceEpoch}';
     final assistantId = 'local-assistant-${now.microsecondsSinceEpoch}';
@@ -265,7 +287,7 @@ class ChatController extends StateNotifier<ChatState> {
       role: ChatRole.user,
       parts: userParts,
       createdAt: now,
-      sessionId: state.session?.id,
+      sessionId: session.id,
       attachments: attachments,
     );
     final assistantMessage = ChatMessage(
@@ -275,7 +297,7 @@ class ChatController extends StateNotifier<ChatState> {
       createdAt: now.add(const Duration(milliseconds: 1)),
       modelName: state.selection.modelName,
       streaming: true,
-      sessionId: state.session?.id,
+      sessionId: session.id,
     );
 
     _activeAssistantId = assistantId;
@@ -290,12 +312,10 @@ class ChatController extends StateNotifier<ChatState> {
       clearRunId: true,
     );
 
-    await clearDraft();
-
     final selection = state.selection;
     final stream = client.streamChat(
       message: text,
-      sessionId: state.session?.id,
+      sessionId: session.id,
       configId: selection.configId ?? currentProfile.configId,
       configName: selection.configName ?? currentProfile.configName,
       attachments: attachments,

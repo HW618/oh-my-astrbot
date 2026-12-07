@@ -628,6 +628,91 @@ class ChatSession {
       );
 }
 
+/// A chat command registered by AstrBot or one of its plugins.
+///
+/// Mirrors the dashboard `/commands` payload so the composer can offer the
+/// same `/` autocomplete as the web chat, including plugin attribution.
+class ChatCommand {
+  const ChatCommand({
+    required this.name,
+    this.description = '',
+    this.plugin = '',
+    this.pluginDisplayName,
+    this.aliases = const [],
+    this.permission = 'everyone',
+    this.enabled = true,
+    this.isGroup = false,
+  });
+
+  /// The command the user actually types after `/`.
+  final String name;
+  final String description;
+
+  /// Plugin identifier, used when the display name is missing.
+  final String plugin;
+  final String? pluginDisplayName;
+  final List<String> aliases;
+
+  /// AstrBot permission tier: `everyone`, `admin`, ...
+  final String permission;
+  final bool enabled;
+  final bool isGroup;
+
+  String get pluginLabel {
+    final display = pluginDisplayName?.trim();
+    if (display != null && display.isNotEmpty) {
+      return display;
+    }
+    if (plugin == 'builtin_commands' || plugin.isEmpty) {
+      return '内置命令';
+    }
+    return plugin;
+  }
+
+  bool get isAdminOnly => permission.contains('admin');
+
+  /// Case-insensitive match against the command name, aliases, description and
+  /// plugin label so both `/help` and `/HELP` and `/视频` find the right entry.
+  bool matches(String query) {
+    final needle = query.trim().toLowerCase();
+    if (needle.isEmpty) {
+      return true;
+    }
+    if (name.toLowerCase().contains(needle)) {
+      return true;
+    }
+    for (final alias in aliases) {
+      if (alias.toLowerCase().contains(needle)) {
+        return true;
+      }
+    }
+    if (description.toLowerCase().contains(needle)) {
+      return true;
+    }
+    return pluginLabel.toLowerCase().contains(needle);
+  }
+
+  factory ChatCommand.fromJson(Map<String, dynamic> json) => ChatCommand(
+        name: (json['effective_command'] ??
+                json['command'] ??
+                json['name'] ??
+                json['current_fragment'] ??
+                '')
+            .toString()
+            .trim(),
+        description: (json['description'] ?? '').toString(),
+        plugin: (json['plugin'] ?? '').toString(),
+        pluginDisplayName: json['plugin_display_name']?.toString(),
+        aliases: [
+          for (final alias in (json['aliases'] as List?) ?? const [])
+            if (alias != null) alias.toString(),
+        ],
+        permission: (json['permission'] ?? 'everyone').toString(),
+        enabled: json['enabled'] != false && json['plugin_activated'] != false,
+        isGroup: json['is_group'] == true,
+      );
+}
+
 class SessionGroup {
   const SessionGroup({required this.label, required this.sessions});
 

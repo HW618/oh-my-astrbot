@@ -43,8 +43,14 @@ class _FixtureAdapter implements HttpClientAdapter {
     if (path == '/chat/sessions') {
       return loader.readJson('sessions_list.json');
     }
+    if (path == '/chat/sessions/new') {
+      return loader.readJson('chat_session_new.json');
+    }
     if (path.startsWith('/chat/sessions/')) {
       return loader.readJson('session_detail.json');
+    }
+    if (path == '/commands') {
+      return loader.readJson('commands.json');
     }
     if (path == '/config-profiles') {
       return loader.readJson('config_profiles.json');
@@ -131,6 +137,33 @@ void main() {
       parsed.messages.last.parts.whereType<ReasoningPart>(),
       hasLength(1),
     );
+  });
+
+  test('creates a webchat session before the first message', () async {
+    final session = await client.createSession();
+
+    expect(session, isNotNull);
+    expect(session!.id, '<session_id>');
+  });
+
+  test('parses the real command catalogue', () async {
+    final commands = await client.fetchChatCommands();
+
+    expect(commands, hasLength(3));
+    expect(
+      commands.map((command) => command.name),
+      containsAll(<String>['B站登录', 'help', 'name']),
+    );
+    final login = commands.firstWhere((command) => command.name == 'B站登录');
+    expect(login.pluginLabel, 'biliVideo 视频总结');
+    expect(login.aliases, contains('bili_login'));
+    expect(login.isAdminOnly, isFalse);
+
+    final name = commands.firstWhere((command) => command.name == 'name');
+    expect(name.pluginLabel, '内置命令');
+    expect(name.isAdminOnly, isTrue);
+    expect(name.matches('改名'), isTrue);
+    expect(name.matches('display name'), isTrue);
   });
 
   test('parses config profiles from data.info_list', () async {

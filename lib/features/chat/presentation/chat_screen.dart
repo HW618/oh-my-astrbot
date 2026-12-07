@@ -12,6 +12,7 @@ import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/composer.dart';
+import 'package:oh_my_astrbot/features/chat/presentation/widgets/command_palette.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/empty_chat_view.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/message_view.dart';
 import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
@@ -37,8 +38,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final List<ComposerAttachment> _attachments = [];
 
   Timer? _draftTimer;
+  Timer? _keyboardSettleTimer;
   String? _lastSessionKey;
   String? _lastShownError;
+  String? _paletteQuery;
+  double _lastBottomInset = 0;
   bool _showScrollToBottom = false;
   bool _bootstrapped = false;
 
@@ -47,6 +51,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
+    _composerFocus.addListener(_onComposerFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -54,10 +59,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _draftTimer?.cancel();
+    _keyboardSettleTimer?.cancel();
+    _composerFocus.removeListener(_onComposerFocusChanged);
     _scrollController.dispose();
     _composerController.dispose();
     _composerFocus.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    final inset = WidgetsBinding.instance.platformDispatcher.views.isEmpty
+        ? 0.0
+        : WidgetsBinding.instance.platformDispatcher.views.first
+            .viewInsets
+            .bottom;
+    final previous = _lastBottomInset;
+    _lastBottomInset = inset;
+    if (inset > previous) {
+      // The keyboard just covered the bottom of the list: keep the latest reply
+      // in view instead of jumping to the input or to the top.
+      _keepLatestVisible();
+    }
   }
 
   @override
@@ -114,6 +137,91 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
+  /// Keeps the newest message visible while the keyboard, the composer or the
+  /// `/` palette changes the viewport height.
+  ///
+  /// Only follows when the reader is already at the bottom; deliberately
+  /// scrolling up to read history is never overridden.
+  void _keepLatestVisible({bool settle = false}) {
+    if (_showScrollToBottom) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) {
+        return;
+      }
+      final max = _scrollController.position.maxScrollExtent;
+      if ((max - _scrollController.position.pixels).abs() < 4) {
+        return;
+      }
+      _scrollController.jumpTo(max);
+    });
+    if (!settle) {
+      return;
+    }
+    // Keyboard focus animation settles over a few frames.
+    _keyboardSettleTimer?.cancel();
+    _keyboardSettleTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!mounted || !_scrollController.hasClients || _showScrollToBottom) {
+        return;
+      }
+      final position = _scrollController.position;
+      if ((position.maxScrollExtent - position.pixels).abs() < 4) {
+        return;
+      }
+      _scrollController.jumpTo(position.maxScrollExtent);
+    });
+  }
+
+  void _onComposerFocusChanged() {
+    if (_composerFocus.hasFocus) {
+      _keepLatestVisible(settle: true);
+    }
+  }
+
+  /// Text after a leading `/`, or null when the composer is not in command mode.
+  ///
+  /// Arguments (anything after whitespace) close the palette, matching the web
+  /// chat where the menu only covers the command token itself.
+  String? _commandQueryFor(String text) {
+    if (!text.startsWith('/')) {
+      return null;
+    }
+    final fragment = text.substring(1);
+    if (fragment.contains(RegExp(r'\s'))) {
+      return null;
+    }
+    return fragment;
+  }
+
+  void _updatePaletteQuery(String text) {
+    final query = _commandQueryFor(text);
+    if (query == _paletteQuery) {
+      return;
+    }
+    // The composer notifies from a controller listener that can fire during
+    // build, so apply the change after the current frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || query == _paletteQuery) {
+        return;
+      }
+      setState(() => _paletteQuery = query);
+      if (query != null) {
+        _keepLatestVisible();
+      }
+    });
+  }
+
+  void _applyCommand(ChatCommand command) {
+    _haptic();
+    final text = '/${command.name} ';
+    _composerController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _composerFocus.requestFocus();
+  }
+
   Future<void> _bootstrap() async {
     if (_bootstrapped || !mounted) {
       return;
@@ -166,6 +274,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _onComposerChanged(String text) {
+    _updatePaletteQuery(text);
+    _keepLatestVisible();
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 450), () {
       ref.read(chatControllerProvider.notifier).saveDraft(text);
@@ -196,8 +306,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           text,
           attachments: refs,
         );
-    _composerController.clear();
-    setState(_attachments.clear);
     _scheduleScroll(force: true);
   }
 
@@ -494,6 +602,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (previous?.session?.id != next.session?.id) {
         _loadDraftIfNeeded();
       }
+      if (next.sending && previous?.sending != true) {
+        // The message was accepted: clear the composer and drop the keyboard so
+        // the reply is readable while it streams in.
+        _composerController.clear();
+        if (mounted) {
+          setState(_attachments.clear);
+        }
+        _composerFocus.unfocus();
+        _scheduleScroll(force: true);
+      }
       if (next.error != null && next.error != previous?.error) {
         if (_lastShownError != next.error) {
           _lastShownError = next.error;
@@ -685,6 +803,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ],
               ),
             ),
+            if (_paletteQuery != null)
+              CommandPalette(
+                query: _paletteQuery!,
+                onSelect: _applyCommand,
+              ),
             Composer(
               controller: _composerController,
               focusNode: _composerFocus,

@@ -78,18 +78,22 @@ flowchart LR
 
 ### FR-02：Claude 风格流式对话引擎与断点续传（M1 + M2）
 - **对话发送与流式渲染**：
-  - 调用 `POST /api/v1/chat`（`OpenApiChatRequest`：传入 `message`、`username`、可选 `session_id` / `config_id` / `config_name`、`enable_streaming: true`，以及 `flags`: `enable_reasoning: true`, `enable_inline_genui: true`），实时解析 SSE 流。
-  - 首次发送未指定 `session_id` 时，由服务端生成会话并绑定当前窗口，同步刷新侧边栏列表。
+  - 调用 `POST /api/v1/chat`（`OpenApiChatRequest`：传入 `message`、`username`、必填 `session_id`、可选 `config_id` / `config_name`、`enable_streaming: true`，以及 `flags`: `enable_reasoning: true`, `enable_inline_genui: true`），实时解析 SSE 流。
+  - `/chat` 不接受空会话：未持有 `session_id` 时先调用 `GET /api/v1/chat/sessions/new` 取得 `session_id`（返回 `{session_id, platform_id}`），再携带该 ID 发送；直接省略会收到 `Missing key: session_id or conversation_id`。新建会话同步插入侧边栏列表。
 - **高性能 Markdown 渲染**：
   - 支持 GFM Markdown、表格横向滑动、LaTeX 公式、代码块语言识别、行号/一键复制。
   - **渲染防抖/分块机制**：流式过程中对已闭合的历史 Markdown 块固化缓存，仅增量重绘末尾活跃块，避免长对话在 Android 中低端机出现掉帧卡顿。
 - **智能滚动、显式停止与切后台续传（M1/M2）**：
   - 流式输出期间自动跟随底部；用户主动上滑阅读历史时立即停止自动滚屏，右下角弹出“回到底部”按钮。
+  - **输入法自适应**：输入框获得焦点、键盘弹出或 `/` 命令面板展开导致视口收缩时，若用户仍在底部则保持最新一条回复可见；发送成功后自动清空输入并收起键盘。
   - **显式停止**：点击停止按钮调用 `POST /api/v1/chat/sessions/{session_id}/stop` 中止服务端生成，并同步取消客户端 SSE 监听。
   - **断点续传兜底**：Android 切后台或网络瞬断导致 SSE 断开时，切回前台优先通过 `GET /api/v1/chat/runs/{run_id}/stream` 续接未完成的流；若 `run_id` 已结束，则拉取 `GET /api/v1/chat/sessions/{session_id}` 补全完整消息。
 - **消息编辑与重新生成（M2）**：
   - 长按助手消息支持：复制纯文本、复制 Markdown 原文、自由划词复制、**重新生成**（调用 `POST /api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate`，支持临时覆盖 `selected_provider` / `selected_model`）。
   - 长按用户消息支持编辑重发（`PATCH /api/v1/chat/sessions/{session_id}/messages/{message_id}`）。
+- **`/` 命令面板（对齐 WebUI）**：
+  - 输入框以 `/` 开头且尚未输入参数时，调用 `GET /api/v1/commands` 拉取核心与插件注册的命令，展示 `/命令`、描述、所属插件，并对 `permission=admin` 的命令标注 ADMIN；继续输入按命令名、别名、描述或插件名过滤，点选后插入 `/命令 ` 并保持焦点。
+  - 同一面板附带 `GET /api/v1/skills` 的技能清单，标注“由模型自动调用”，只作参考展示，不插入输入框。
 
 ### FR-03：Agent 透明化卡片——Thinking 与 Tool Call（M1）
 - **Thinking（思考过程）块**：

@@ -1,0 +1,8 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "session_id": "<session_id>",
+    "platform_id": "webchat"
+  }
+}

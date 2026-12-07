@@ -60,13 +60,14 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 | 编辑单条历史消息 | `PATCH /api/v1/chat/sessions/{session_id}/messages/{message_id}` | `chat` | Body (`ChatMessagePatchRequest`): `content` (object, required) |
 | 重新生成指定消息 | `POST /api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate` | `chat` | Body (`ChatMessageRegenerateRequest?`): `locale?`, `selected_provider?`, `selected_model?`, `enable_streaming?`, `flags?` |
 | 读取聊天可用配置 | `GET /api/v1/chat/configs` | `chat` | 无必填参数 |
+| `/` 命令补全 | `GET /api/v1/commands` | `chat` | 返回 `data.items[]`：`effective_command`、`aliases[]`、`description`、`plugin`、`plugin_display_name`、`permission`、`enabled`、`plugin_activated`；客户端只展示 `enabled && plugin_activated` 的项 |
 
 ### 2.2 会话管理与 Claude 式进阶能力（M1 + M2/P2）
 
 | 客户端能力 | HTTP 方法与路径 | Scope | 关键参数 / Schema 约束 |
 | :--- | :--- | :--- | :--- |
 | 获取会话列表 | `GET /api/v1/chat/sessions` | `chat` | 注：OpenAPI schema 未列出显式 query 参数，联调时需结合 `username` 等实际参数验证 |
-| 预创建新会话 | `GET /api/v1/chat/sessions/new` | `chat` | 返回新建会话元数据 |
+| 预创建新会话 | `GET /api/v1/chat/sessions/new` | `chat` | 返回 `data.session_id` 与 `data.platform_id`（`webchat`）。`POST /api/v1/chat` 不接受空会话，首条消息前必须先取到 `session_id`，否则返回 `Missing key: session_id or conversation_id` |
 | 获取会话详情与消息 | `GET /api/v1/chat/sessions/{session_id}` | `chat` | Path: `session_id`; Query: `page` (default `1`), `page_size` (default `1000`, max `1000`) |
 | 重命名会话 | `PATCH /api/v1/chat/sessions/{session_id}` | `chat` | Body (`ChatSessionPatchRequest`): `display_name` |
 | 删除单个会话 | `DELETE /api/v1/chat/sessions/{session_id}` | `chat` | Path: `session_id` |

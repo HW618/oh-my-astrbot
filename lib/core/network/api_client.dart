@@ -466,6 +466,31 @@ class AstrBotApiClient {
   }
 
   // ---------------------------------------------------------------------------
+  // Chat commands
+  // ---------------------------------------------------------------------------
+
+  /// Lists the `/` commands AstrBot and its plugins register for WebChat.
+  Future<List<ChatCommand>> fetchChatCommands() async {
+    final response = await _guard(() => _dio.get<dynamic>('/commands'));
+    final list = _extractList(response.data, const ['items', 'commands']);
+    final commands = <ChatCommand>[];
+    for (final raw in list) {
+      if (raw is! Map) {
+        continue;
+      }
+      final command = ChatCommand.fromJson(Map<String, dynamic>.from(raw));
+      if (command.name.isEmpty || !command.enabled) {
+        continue;
+      }
+      commands.add(command);
+    }
+    commands.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return commands;
+  }
+
+  // ---------------------------------------------------------------------------
   // Configuration / personas / providers
   // ---------------------------------------------------------------------------
 
