@@ -6,8 +6,20 @@
 | **版本目标** | v1.0（Android 主力交付，架构预留 iOS） / v1.1（iOS 全面适配） |
 | **技术架构** | Flutter + Riverpod + Dio + GoRouter（Feature-First Clean Architecture） |
 | **对接底座** | AstrBot OpenAPI v1（已对齐用户实例 `AstrBot OpenAPI v1.0.0`，共 `248` 路由，详见 [API_MAPPING.md](./API_MAPPING.md)） |
-| **文档状态** | v1.1（已基于真实 `openapi.json` 完成接口契约校准） |
-| **更新日期** | 2026-12-02 |
+| **文档状态** | v1.2（已与 `dev` 实际实现同步；未落地项已标注） |
+| **更新日期** | 2026-12-07 |
+| **实现状态** | 以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准；当前 `flutter test` 65 项通过 |
+
+---
+
+## 0. 实现状态摘要（2026-12-07）
+
+- **已落地并验证**：多实例连接与面板登录、7 天 JWT 静默续登、SSE 流式对话、Thinking / Tool Call、会话 CRUD、草稿与会话列表缓存、附件上传、Config / Persona / Model 切换、Artifact 预览、STT/TTS、轻运维面板、`/` 命令面板、真实接口契约测试与 CI。
+- **部分落地**：断线续接仅在应用进程存活时可用；`inline_genui` 仅历史消息解析；图片仅缩略图；登录态体检为单接口粗检。
+- **尚未落地**：块级 Markdown 缓存、LaTeX、图片缓存、消息离线缓存、杀进程续流、错误分类、应用锁、“仅 JWT”模式、诊断导出、签名 APK、iOS 适配。
+- **本期不做**：Chat Projects、Threads、cron、知识库、多用户/成员模式。
+
+详细的代码位置、fixture 覆盖与限制见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
 
 ---
 
@@ -30,14 +42,23 @@ AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Pr
 
 ## 2. 分阶段交付路线图（Milestones）
 
-为保证全量需求在 Android 端**切实可行、按期可测**，v1.0 采用**三阶段渐进式里程碑**，每个阶段均可独立打包验证：
+为保证全量需求在 Android 端**切实可行、按期可测**，v1.0 采用**分阶段渐进式里程碑**，每个阶段均可独立打包验证：
 
 | 里程碑 | 核心目标 | 交付范围 |
 | :--- | :--- | :--- |
-| **M1（v1.0-alpha）**<br>核心对话闭环 | 跑通自托管连接、SSE 流式对话与会话管理 | • 多服务器 Profile 管理（HTTP / 自签 HTTPS 指纹确认 / 面板账号登录与 7 天 JWT 静默续登）<br>• `POST /api/v1/chat` SSE 流式渲染 + 块级 Markdown/代码高亮<br>• Thinking 思考过程 & Tool Call/MCP 折叠卡片<br>• 侧边栏会话管理（列表/新建/重命名/删除/批量删除）<br>• 相册/拍照/文件上传（`/api/v1/file`）与图片预览 |
-| **M2（v1.0-beta）**<br>Claude 质感补完 | 补齐模型人格切换、中断续传与富内容预览 | • 显式停止生成（`POST .../stop`）、断线续接流（`GET /api/v1/chat/runs/{run_id}/stream`）、消息编辑与重生成（`PATCH` / `POST .../regenerate`）<br>• 会话内快捷切换 Config Profile / Persona / 模型（基于 `config_id`、`SessionRuleRequest` 与重生成 `selected_provider`/`selected_model`）<br>• 轻量 Artifact 预览（HTML/SVG/Mermaid 应用内沙箱 WebView） |
+| **M1（v1.0-alpha）**<br>核心对话闭环 | 跑通自托管连接、SSE 流式对话与会话管理 | • 多服务器 Profile 管理（HTTP / 自签 HTTPS 指纹确认 / 面板账号登录与 7 天 JWT 静默续登）<br>• `POST /api/v1/chat` SSE 流式渲染 + Markdown 渲染（块级缓存与语法高亮为后续工作流）<br>• Thinking 思考过程 & Tool Call/MCP 折叠卡片<br>• 侧边栏会话管理（列表/新建/重命名/删除/批量删除）<br>• 相册/拍照/文件上传（`/api/v1/file`）与图片预览 |
+| **M2（v1.0-beta）**<br>Claude 质感补完 | 补齐模型人格切换、中断续传与富内容预览 | • 显式停止生成（`POST .../stop`）、断线续接流（`GET /api/v1/chat/runs/{run_id}/stream`，限于应用进程存活时）、消息编辑与重生成（`PATCH` / `POST .../regenerate`）<br>• 会话内快捷切换 Config Profile / Persona / 模型（基于 `config_id`、`SessionRuleRequest` 与重生成 `selected_provider`/`selected_model`）<br>• 轻量 Artifact 预览（HTML/SVG/Mermaid 应用内沙箱 WebView） |
 | **M3（v1.0-rc）**<br>效率与运维增强 | 补齐语音交互与 AstrBot 轻运维 | • 端侧语音转文字（STT）输入与 TTS 朗读（可选增强服务端 `/api/v1/chat/transcriptions`）<br>• 轻运维面板（Bot 状态与启停、MCP/Plugin/Skill 开关、主动向 IM UMO 发消息 `POST /api/v1/im/messages`）<br>• 暖灰纸感浅色 & 深邃暗黑双主题打磨、触觉反馈 |
 | **M4（v1.1）**<br>iOS 与进阶生态 | iOS 跨端扩展 + Claude 进阶特性 | • iOS 工程生成、Keychain 适配、ATS HTTPS 策略与 Cupertino 细节<br>• 可选扩展：Chat Projects 项目工作区（`/api/v1/chat/projects*`）与划词子线程（`/api/v1/chat/threads*`） |
+
+**当前实现状态**
+
+| 里程碑 | 状态 | 说明 |
+| :--- | :--- | :--- |
+| M1 | ✅ 已实现 | 连接、SSE、会话、附件主链路可用 |
+| M2 | ✅ 已实现 | 停止、编辑/重生成、配置切换、Artifact 可用；断线续接限当前进程 |
+| M3 | ✅ 已实现 | STT/TTS、轻运维、主题与触感可用 |
+| M4 | ⏳ 未开始 | iOS 未适配；Projects / Threads 未接入 |
 
 ---
 
@@ -80,14 +101,15 @@ flowchart LR
 - **对话发送与流式渲染**：
   - 调用 `POST /api/v1/chat`（`OpenApiChatRequest`：传入 `message`、`username`、必填 `session_id`、可选 `config_id` / `config_name`、`enable_streaming: true`，以及 `flags`: `enable_reasoning: true`, `enable_inline_genui: true`），实时解析 SSE 流。
   - `/chat` 不接受空会话：未持有 `session_id` 时先调用 `GET /api/v1/chat/sessions/new` 取得 `session_id`（返回 `{session_id, platform_id}`），再携带该 ID 发送；直接省略会收到 `Missing key: session_id or conversation_id`。新建会话同步插入侧边栏列表。
-- **高性能 Markdown 渲染**：
-  - 支持 GFM Markdown、表格横向滑动、LaTeX 公式、代码块语言识别、行号/一键复制。
-  - **渲染防抖/分块机制**：流式过程中对已闭合的历史 Markdown 块固化缓存，仅增量重绘末尾活跃块，避免长对话在 Android 中低端机出现掉帧卡顿。
+- **Markdown 渲染（当前实现）**：
+  - 支持 GFM Markdown、表格、代码块语言标识、横向滚动与一键复制。
+  - **未实现**：LaTeX 公式、代码语法高亮、表格独立横向滑动容器。
+  - **块级渲染缓存（计划中，v1.0 工作流 B）**：将消息拆分为“已闭合块”和“活跃尾部”，只重建末尾活跃块；当前流式增量仍会重建整条消息。
 - **智能滚动、显式停止与切后台续传（M1/M2）**：
   - 流式输出期间自动跟随底部；用户主动上滑阅读历史时立即停止自动滚屏，右下角弹出“回到底部”按钮。
   - **输入法自适应**：输入框获得焦点、键盘弹出或 `/` 命令面板展开导致视口收缩时，若用户仍在底部则保持最新一条回复可见；发送成功后自动清空输入并收起键盘。
   - **显式停止**：点击停止按钮调用 `POST /api/v1/chat/sessions/{session_id}/stop` 中止服务端生成，并同步取消客户端 SSE 监听。
-  - **断点续传兜底**：Android 切后台或网络瞬断导致 SSE 断开时，切回前台优先通过 `GET /api/v1/chat/runs/{run_id}/stream` 续接未完成的流；若 `run_id` 已结束，则拉取 `GET /api/v1/chat/sessions/{session_id}` 补全完整消息。
+  - **断点续传（当前边界）**：SSE 断开且应用进程仍存活时，可通过 `GET /api/v1/chat/runs/{run_id}/stream` 续接；若 `run_id` 已结束，则拉取会话详情补全。**杀进程后 `run_id` 丢失，暂不支持恢复**（计划中，v1.0 工作流 C）。
 - **消息编辑与重新生成（M2）**：
   - 长按助手消息支持：复制纯文本、复制 Markdown 原文、自由划词复制、**重新生成**（调用 `POST /api/v1/chat/sessions/{session_id}/messages/{message_id}/regenerate`，支持临时覆盖 `selected_provider` / `selected_model`）。
   - 长按用户消息支持编辑重发（`PATCH /api/v1/chat/sessions/{session_id}/messages/{message_id}`）。
@@ -116,8 +138,8 @@ flowchart LR
 ### FR-05：多模态附件收发（M1）
 - **输入栏能力**：支持相册多选图片、相机拍照、选择本地文档/代码文件。
 - **上传与下载流程**：
-  - 常规附件通过 `POST /api/v1/file`（或 `POST /api/v1/files`）上传，大文件可扩展使用 `/api/v1/files/upload/{init,chunk,complete,status,abort}` 分片上传通道。
-  - 消息内图片/附件通过 `GET /api/v1/file?attachment_id=...` 或 `GET /api/v1/files/{attachment_id}/content` 拉取展示，支持点击全屏双指缩放与保存到本地相册。
+  - 当前实现：常规附件通过 `POST /api/v1/file` 上传，失败时回退 `POST /api/v1/files`；消息内图片以缩略图展示。
+  - **未实现**：`/api/v1/files/upload/{init,chunk,complete,status,abort}` 分片上传、上传进度/取消、图片全屏双指缩放、保存到本地相册。
 
 ### FR-06：Config Profile / Persona / 模型切换（M2）
 > 依据 `openapi.json` 核实：`OpenApiChatRequest` 支持 `config_id` / `config_name`，而不直接接受 `selected_model`；`selected_provider` / `selected_model` 支持在“重新生成”与“子线程”中指定；会话级人格/规则可通过 `data` scope 接口调整。
@@ -129,7 +151,7 @@ flowchart LR
   - **单次重生成换模型**：在“重新生成”菜单中拉取 `GET /api/v1/providers` 与 `GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`），直接传入 `selected_provider` 与 `selected_model` 对比不同模型回答。
 
 ### FR-07：轻量 Artifact 沙箱预览（M2）
-- **识别规则**：自动识别助手消息中的完整 HTML、SVG、Mermaid 流程图或单页前端代码片段（以及按需兼容服务端 `enable_inline_genui` 返回的视图标识），在消息内生成独立的 **Artifact 卡片**（含标题、类型图标与“预览”按钮）。
+- **识别规则**：自动识别助手消息中的完整 HTML、SVG、Mermaid 流程图或单页前端代码片段，在消息内生成独立的 **Artifact 卡片**（含标题、类型图标与“预览”按钮）。历史消息中的 `inline_genui` 片段也会转为 Artifact；**流式事件中的内联视图尚未专门映射**。
 - **沙箱预览页**：
   - 使用 `webview_flutter` 在隔离容器中全屏渲染，支持“预览 / 源码”双 Tab 切换、全屏旋转与一键导出/分享代码文件。
   - **安全限制**：禁用不必要的敏感原生桥接，拦截未知外部 App Scheme 跳转。
@@ -161,15 +183,26 @@ flowchart LR
 
 | 维度 | 指标与约束 |
 | :--- | :--- |
-| **性能** | • 冷启动到可交互页面 `< 1.5s`（本地缓存优先渲染）。<br>• 流式输出期间帧率稳定，长对话（100+ 轮）采用 `ListView.builder` 虚拟化与块级 Markdown 缓存。 |
-| **网络容错** | • 支持配置连接超时、SSE 心跳保活、断网离线提示 Banner。<br>• 切后台恢复优先走 `GET /api/v1/chat/runs/{run_id}/stream` 续传，兜底拉取会话详情。 |
+| **性能** | • 目标：冷启动到可交互页面 `< 1.5s`（会话列表缓存优先渲染）。<br>• 目标：流式输出期间帧率稳定；长对话（100+ 轮）使用 `ListView.builder` 虚拟化，块级 Markdown 缓存仍在计划中，尚未完成真机基线验证。 |
+| **网络容错** | • 支持配置连接超时、SSE 心跳保活、断网离线提示 Banner（计划中）。<br>• 当前：进程存活时可走 `GET /api/v1/chat/runs/{run_id}/stream` 续传，兜底拉取会话详情；杀进程恢复与消息离线缓存待实现。 |
 | **安全性** | • 面板密码与 JWT 严禁明文存入 `SharedPreferences`，必须使用 `flutter_secure_storage`（Android Keystore / iOS Keychain）。<br>• 日志脱敏：调试日志不输出密码、JWT 与 `Authorization` 头。 |
 | **跨端架构** | • 所有平台相关能力（文件选择、存储、证书弹窗、WebView、语音）通过抽象接口隔离在 `core/` 与 Service 层，确保后续 `flutter build ios` 无业务层重构成本。 |
 
 ---
 
-## 7. M1 编码前最终联调动作
+## 7. 联调与验证现状
 
-接口路径、Scope 与请求体均已通过 `openapi.json` 核实（详见 [API_MAPPING.md](./API_MAPPING.md)）。客户端鉴权已统一为面板用户名/密码登录 + JWT；M1 编码启动前只需对你的运行实例做 **1 次实机抓包**，补齐两份响应样例 JSON：
-1. `POST /api/v1/chat`（`enable_streaming: true`）真实 SSE 事件流样本（用于编写流式解析器单元测试）。
-2. `GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{session_id}` 真实响应 JSON 样本（用于生成 Dart DTO 与分页逻辑）。
+接口路径、Scope 与请求体已通过 `openapi.json` 核实，详见 [API_MAPPING.md](./API_MAPPING.md)。
+
+**已完成**
+
+1. 使用真实 AstrBot 实例抓取并脱敏 14 类只读接口，落盘到 `test/fixtures/sanitized/`。
+2. 新增 `test/fixtures/real_contract_test.dart`，覆盖会话列表/详情、新建会话、命令、配置、人格、模型、Bot、MCP、插件、Skill、IM；登录样本已抓取，认证逻辑由 `test/core/auth_service_test.dart` 覆盖。
+3. 根据真实响应修正 `info_list`、`enable`/`active`/`activated`、`bot_ids`、`content.type`/`content.message`、`bots/stats.summary` 等解析差异。
+4. CI 在 push / PR 执行 `flutter analyze` 与 `flutter test`。
+
+**仍待验证**
+
+1. `POST /api/v1/chat` 的真实 SSE 帧（当前 `chat_stream.sse` 为合成样本，需显式允许向实例发送测试消息）。
+2. 停止、消息编辑、重新生成、附件上传/下载、Provider Models、会话规则与运维写操作的真实请求/错误结构。
+3. 自签名 HTTPS、TOTP、401 静默续登在真机网络环境下的端到端验收。

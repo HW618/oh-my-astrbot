@@ -5,12 +5,16 @@
 
 ## 命名约定
 
-- 会话列表：`sessions_list.json`
-- 会话详情：`session_detail.json`
-- SSE 流：`chat_stream.sse`
+- 会话：`sessions_list.json`、`session_detail.json`、`chat_session_new.json`
+- 命令：`commands.json`
+- SSE 流：`chat_stream.sse`（当前为合成样本，真实抓包待补）
 - 登录：`auth_login.json`
 - 配置：`config_profiles.json`、`personas.json`、`providers.json`
-- 运维：`bots.json`、`mcp_servers.json`、`plugins.json`、`skills.json`、`im_bots.json`
+- 运维：`bots.json`、`bots_stats.json`、`mcp_servers.json`、`plugins.json`、`skills.json`、`im_bots.json`
+
+## 当前覆盖
+
+`real_contract_test.dart` 回放以下真实脱敏样本：会话列表/详情、新建会话、命令、Config Profile、Persona、Provider、Bot、Bot 统计、MCP、Plugin、Skill、IM Bot。登录样本为 `auth_login.json`，认证逻辑由 `test/core/auth_service_test.dart` 覆盖。真实响应字段差异（如 `info_list`、`enable`、`active`、`activated`、`bot_ids`、`content.message`、`summary`）已由测试锁定。
 
 ## 脱敏要求
 
