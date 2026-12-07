@@ -7,6 +7,7 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/features/persona_model/application/model_search.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 
 class RegenerateChoice {
@@ -48,8 +49,12 @@ Future<RegenerateChoice?> showRegenerateSheet(
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final colors = AppColors.of(sheetContext);
-      return Container(
-        height: MediaQuery.sizeOf(sheetContext).height * 0.74,
+      final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        height: MediaQuery.sizeOf(sheetContext).height *
+            (keyboard > 0 ? 0.92 : 0.74),
         decoration: BoxDecoration(
           color: colors.bg,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -187,13 +192,20 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final colors = AppColors.of(sheetContext);
-        return Container(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+        final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          height: MediaQuery.sizeOf(sheetContext).height *
+              (keyboard > 0 ? 0.92 : 0.7),
           decoration: BoxDecoration(
             color: colors.bg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
           ),
-          child: _ModelPickerSheet(models: _models, selected: _model),
+          child: ModelPickerSheet(
+            models: _models,
+            selected: _model,
+          ),
         );
       },
     );
@@ -717,136 +729,246 @@ class _Notice extends StatelessWidget {
   }
 }
 
-class _ModelPickerSheet extends StatelessWidget {
-  const _ModelPickerSheet({required this.models, this.selected});
+class ModelPickerSheet extends StatefulWidget {
+  const ModelPickerSheet({
+    super.key,
+    required this.models,
+    this.selected,
+  });
 
   final List<ModelInfo> models;
   final ModelInfo? selected;
 
   @override
+  State<ModelPickerSheet> createState() => _ModelPickerSheetState();
+}
+
+class _ModelPickerSheetState extends State<ModelPickerSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Column(
-      children: [
-        const SizedBox(height: 10),
-        Container(
-          width: 38,
-          height: 4,
-          decoration: BoxDecoration(
-            color: colors.lineStrong,
-            borderRadius: BorderRadius.circular(2),
+    final models = filterModels(widget.models, _query);
+    return Padding(
+      // Keep the search field and the list above the on-screen keyboard.
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 38,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colors.lineStrong,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '选择模型',
-                  style: AppTheme.serif(size: 22, color: colors.ink),
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: Icon(Icons.close_rounded, size: 20, color: colors.muted),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: models.isEmpty
-              ? Center(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 14, 14, 8),
+            child: Row(
+              children: [
+                Expanded(
                   child: Text(
-                    '当前登录态无法读取模型列表。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.muted, fontSize: 12),
+                    '选择模型',
+                    style: AppTheme.serif(size: 22, color: colors.ink),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  itemCount: models.length,
-                  itemBuilder: (context, index) {
-                    final model = models[index];
-                    final isSelected = selected?.id == model.id;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 7),
-                      child: Material(
-                        color: isSelected ? colors.accentFaint : colors.surface,
-                        borderRadius: BorderRadius.circular(13),
-                        child: InkWell(
-                          onTap: () => Navigator.pop(context, model),
-                          borderRadius: BorderRadius.circular(13),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon:
+                      Icon(Icons.close_rounded, size: 20, color: colors.muted),
+                ),
+              ],
+            ),
+          ),
+          if (widget.models.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: _ModelSearchField(
+                controller: _searchController,
+                hasQuery: _query.isNotEmpty,
+                onChanged: (value) => setState(() => _query = value),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _query = '');
+                },
+              ),
+            ),
+          Expanded(
+            child: widget.models.isEmpty
+                ? Center(
+                    child: Text(
+                      '当前登录态无法读取模型列表。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.muted, fontSize: 12),
+                    ),
+                  )
+                : models.isEmpty
+                    ? Center(
+                        child: Text(
+                          '没有匹配的模型',
+                          style: TextStyle(color: colors.muted, fontSize: 12.5),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: models.length,
+                        itemBuilder: (context, index) {
+                          final model = models[index];
+                          final isSelected = widget.selected?.id == model.id;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 7),
+                            child: Material(
+                              color: isSelected
+                                  ? colors.accentFaint
+                                  : colors.surface,
                               borderRadius: BorderRadius.circular(13),
-                              border: Border.all(
-                                color: isSelected ? colors.accent : colors.line,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 16,
-                                  height: 16,
+                              child: InkWell(
+                                onTap: () => Navigator.pop(context, model),
+                                borderRadius: BorderRadius.circular(13),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
+                                    borderRadius: BorderRadius.circular(13),
                                     border: Border.all(
                                       color: isSelected
                                           ? colors.accent
-                                          : colors.lineStrong,
-                                      width: 1.4,
+                                          : colors.line,
                                     ),
                                   ),
-                                  child: isSelected
-                                      ? Center(
-                                          child: Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: BoxDecoration(
-                                              color: colors.accent,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        )
-                                      : null,
-                                ),
-                                const SizedBox(width: 11),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                  child: Row(
                                     children: [
-                                      Text(
-                                        model.name,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: colors.ink,
+                                      Container(
+                                        width: 16,
+                                        height: 16,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: isSelected
+                                                ? colors.accent
+                                                : colors.lineStrong,
+                                            width: 1.4,
+                                          ),
+                                        ),
+                                        child: isSelected
+                                            ? Center(
+                                                child: Container(
+                                                  width: 7,
+                                                  height: 7,
+                                                  decoration: BoxDecoration(
+                                                    color: colors.accent,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              model.name,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: colors.ink,
+                                              ),
+                                            ),
+                                            if (model.subtitle.isNotEmpty)
+                                              Text(
+                                                model.subtitle,
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: colors.muted,
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                      if (model.subtitle.isNotEmpty)
-                                        Text(
-                                          model.subtitle,
-                                          style: TextStyle(
-                                            fontSize: 10.5,
-                                            color: colors.muted,
-                                          ),
-                                        ),
                                     ],
                                   ),
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelSearchField extends StatelessWidget {
+  const _ModelSearchField({
+    required this.controller,
+    required this.hasQuery,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final bool hasQuery;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      style: TextStyle(fontSize: 13.5, color: colors.ink),
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: '搜索模型或 Provider',
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          size: 18,
+          color: colors.subtle,
         ),
-      ],
+        prefixIconConstraints:
+            const BoxConstraints(minWidth: 42, minHeight: 20),
+        suffixIcon: hasQuery
+            ? IconButton(
+                onPressed: onClear,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 17,
+                  color: colors.subtle,
+                ),
+                splashRadius: 18,
+                tooltip: '清除搜索',
+              )
+            : null,
+        suffixIconConstraints:
+            const BoxConstraints(minWidth: 38, minHeight: 20),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        fillColor: colors.surface,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: colors.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: colors.lineStrong),
+        ),
+      ),
     );
   }
 }
@@ -865,11 +987,19 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   List<ModelInfo> _models = const [];
   ModelInfo? _selected;
   String? _error;
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -911,6 +1041,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final selection = ref.watch(chatControllerProvider).selection;
+    final models = filterModels(_models, _query);
     return Column(
       children: [
         const SizedBox(height: 10),
@@ -946,11 +1077,26 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
             style: TextStyle(fontSize: 11.5, color: colors.muted),
           ),
         ),
+        if (_models.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+            child: _ModelSearchField(
+              controller: _searchController,
+              hasQuery: _query.isNotEmpty,
+              onChanged: (value) => setState(() => _query = value),
+              onClear: () {
+                _searchController.clear();
+                setState(() => _query = '');
+              },
+            ),
+          ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : ListView(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   children: [
                     _ModelChoice(
                       title: selection.modelLabel,
@@ -969,7 +1115,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                           ),
                         ),
                       ),
-                    for (final model in _models)
+                    for (final model in models)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: _ModelChoice(
@@ -979,11 +1125,13 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                           onTap: () => setState(() => _selected = model),
                         ),
                       ),
-                    if (_models.isEmpty && _loading == false)
+                    if (!_loading && models.isEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Text(
-                          '当前登录态无法读取 Provider，仍可使用当前配置重新生成。',
+                          _models.isEmpty
+                              ? '当前登录态无法读取 Provider，仍可使用当前配置重新生成。'
+                              : '没有匹配的模型',
                           style: TextStyle(
                             fontSize: 11,
                             color: colors.subtle,

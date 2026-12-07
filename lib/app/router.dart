@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:oh_my_astrbot/app/navigation.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
@@ -9,11 +11,19 @@ import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart
 import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
 import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
 
+/// The conversation surface owns the IME. A page slide would compete with the
+/// keyboard animation, so both chat paths reuse one instantly-replaced page.
+NoTransitionPage<void> _chatPage() => const NoTransitionPage<void>(
+      key: ValueKey<String>('chat-page'),
+      child: ChatScreen(),
+    );
+
 /// Central route configuration for the application.
 final appRouterProvider = Provider<GoRouter>((ref) {
   final hasProfile = ref.read(profilesControllerProvider).hasActiveProfile;
   return GoRouter(
     initialLocation: hasProfile ? '/chat' : '/connect',
+    observers: [routeObserver],
     redirect: (context, state) {
       final connected = ref.read(profilesControllerProvider).hasActiveProfile;
       if (!connected && state.matchedLocation != '/connect') {
@@ -35,12 +45,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/chat',
         name: 'chat',
-        builder: (context, state) => const ChatScreen(),
+        pageBuilder: (context, state) => _chatPage(),
       ),
       GoRoute(
         path: '/chat/:sessionId',
         name: 'chat-session',
-        builder: (context, state) => const ChatScreen(),
+        pageBuilder: (context, state) => _chatPage(),
       ),
       GoRoute(
         path: '/ops',

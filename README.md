@@ -2,7 +2,7 @@
 
 一个面向 **AstrBot** 自托管实例的 AI 原生移动客户端，使用 Flutter 构建，Android 优先，交互与阅读体验对标 Claude Mobile。客户端直接连接 AstrBot OpenAPI v1（`/api/v1`），使用 Dashboard 管理员账号登录，不要求单独生成 API Key。
 
-> **当前状态（2026-12-07）**：`dev` 分支，应用版本 `0.1.0+1`，处于 v1.0 稳定化阶段。`flutter analyze` 无告警，`flutter test` 65 项全部通过。
+> **当前状态（2026-12-07）**：`dev` 分支，应用版本 `0.1.0+1`，处于 v1.0 稳定化阶段。`flutter analyze` 无告警，`flutter test` 86 项全部通过。
 >
 > 已实现与未实现边界以 [实现状态](docs/IMPLEMENTATION_STATUS.md) 为准；产品意图见 [PRD](docs/PRD.md)，接口契约见 [API 映射](docs/API_MAPPING.md)。
 
@@ -11,10 +11,10 @@
 | 模块 | 已实现 | 部分实现 / 边界 | 计划中 |
 | :--- | :--- | :--- | :--- |
 | 连接与鉴权 | 多实例 Profile、HTTP/HTTPS、自签名证书指纹确认、Dashboard 用户名/密码登录、TOTP、7 天 JWT 静默续登、安全存储 | 登录态体检只探测 `/chat/sessions`，JWT 默认拥有全部 Scope | 应用锁、“仅 JWT”模式 |
-| 对话 | SSE 流式输出、Markdown/GFM 表格、代码块语言标识与复制、Thinking 折叠卡、Tool Call 卡、停止生成、消息编辑、重新生成、`/` 命令面板 | 断线续接依赖内存中的 `run_id`；杀进程后不可恢复 | 块级 Markdown 缓存、LaTeX、代码语法高亮、图片缓存 |
+| 对话 | SSE 流式输出、Markdown/GFM 表格、代码块语言标识与复制、Thinking 折叠卡、Tool Call 卡、停止生成、消息编辑、重新生成、`/` 命令面板、进入对话自动聚焦输入框 | 断线续接依赖内存中的 `run_id`；杀进程后不可恢复 | 块级 Markdown 缓存、LaTeX、代码语法高亮、图片缓存 |
 | 会话 | 列表、搜索、按时间分组、新建、重命名、删除、批量删除、草稿保存、会话列表冷启动缓存 | 断网只能读会话列表，不能读消息详情 | 消息离线缓存、会话置顶/归档 |
 | 附件 | 图片/文件上传、消息内图片缩略图 | 无分片上传、无全屏缩放与保存相册 | 上传进度/取消、分片上传 |
-| 配置 | Config Profile、Persona、Provider·Model 切换，重生成时临时覆盖模型 | — | — |
+| 配置 | Config Profile、Persona、Provider·Model 切换与搜索，重生成时临时覆盖模型 | — | — |
 | Artifact | HTML/SVG/Mermaid 沙箱预览、预览/源码切换、分享导出 | `inline_genui` 仅在历史消息解析中识别，流式事件未专门接入 | 更多 Artifact 类型 |
 | 语音 | 端侧 STT 输入、端侧 TTS 朗读 | — | 服务端转写（可选） |
 | 轻运维 | Bot / MCP / 插件 / Skill 状态与启停、Bot/MCP 测试、插件重载、IM 主动消息 | — | 更完整的运行指标 |

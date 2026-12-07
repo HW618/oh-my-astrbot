@@ -7,7 +7,7 @@
 | **代码基线** | `dev` 分支 `0dc4c35`（2026-12-07） |
 | **应用版本** | `0.1.0+1`（`pubspec.yaml`） |
 | **目标版本** | v1.0 稳定化（Android，面向本人与朋友） |
-| **验证结果** | `flutter analyze` 无告警；`flutter test` 65 项通过 |
+| **验证结果** | `flutter analyze` 无告警；`flutter test` 86 项通过 |
 | **更新日期** | 2026-12-07 |
 
 图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
@@ -45,6 +45,7 @@
 | 消息编辑重发 | ✅ | `ChatController.editMessage` | `PATCH /chat/sessions/{id}/messages/{mid}` |
 | 重新生成 | ✅ | `lib/features/persona_model/` | 支持临时覆盖 provider / model |
 | `/` 命令面板 | ✅ | `lib/features/chat/presentation/widgets/command_palette.dart` | `GET /api/v1/commands`；按名称/别名/描述/插件过滤 |
+| 进入对话自动聚焦输入框 | ✅ | `ChatScreen._focusComposer` | 冷启动、切换/新建会话、从设置/运维/Artifact 返回时自动弹出 IME；对话路由无转场，切换会话先聚焦再加载；生成回复期间不抢焦点 |
 | 块级 Markdown 缓存 | ⏳ | — | v1.0 工作流 B；当前流式增量会重建整条消息 |
 | 图片内存/磁盘缓存 | ⏳ | — | 当前依赖 Flutter 默认图片缓存 |
 
@@ -71,7 +72,7 @@
 | :--- | :--- | :--- | :--- |
 | Config Profile 切换 | ✅ | `ChatConfigSheet` | 读取 `data.info_list`，发送时带 `config_id` |
 | Persona 切换 | ✅ | `ChatConfigSheet` | 兼容 `persona_id` + `system_prompt` |
-| Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`，重生成可覆盖 |
+| Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
 | 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
@@ -159,6 +160,6 @@ flutter analyze
 flutter test --reporter compact
 ```
 
-当前结果：`No issues found!`；`All tests passed!`（65 项）。
+当前结果：`No issues found!`；`All tests passed!`（86 项）。
 
 真实实例抓包与脱敏流程见 [test/fixtures/README.md](../test/fixtures/README.md)。
