@@ -34,3 +34,14 @@ ASTRBOT_CAPTURE_CHAT=1 ASTRBOT_CAPTURE_MESSAGE="fixture capture ping" ...
 ```
 
 自签名 HTTPS 加 `ASTRBOT_INSECURE=1`（仅抓包时使用）。输出写入 `raw/`，脱敏后再复制到 `sanitized/`。
+
+## 脱敏
+
+```bash
+dart run tool/sanitize_fixtures.dart
+```
+
+该工具读取 `raw/`，把 ID、密钥、URL、正文等替换为 `<field>` / `<field>-N` 占位符，
+写入 `sanitized/`，并保留字段名、类型、分页包装和时间格式。提交前请检查
+`sanitized/` 的 diff，确认没有真实账号、主机名、JWT、会话标题或消息正文；
+`raw/` 永远不要提交。
