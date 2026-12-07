@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:oh_my_astrbot/app/navigation.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
@@ -29,7 +30,7 @@ class ChatScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RouteAware {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _composerController = TextEditingController();
@@ -39,12 +40,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Timer? _draftTimer;
   Timer? _keyboardSettleTimer;
+  Timer? _focusRetryTimer;
+  PageRoute<dynamic>? _observedRoute;
   String? _lastSessionKey;
   String? _lastShownError;
   String? _paletteQuery;
   double _lastBottomInset = 0;
   bool _showScrollToBottom = false;
   bool _bootstrapped = false;
+  int _imeRetryCount = 0;
+
+  /// Android silently drops IME show requests until the window owns focus,
+  /// which on a cold start happens well after the first frame. Retry quickly at
+  /// first so the keyboard opens as soon as the window is ready, then back off
+  /// for devices that are still starting the IME. The train stops as soon as
+  /// the keyboard appears or the user moves on, so a dismissed keyboard is not
+  /// fought over.
+  static const Duration _imeFastRetryDelay = Duration(milliseconds: 50);
+  static const Duration _imeSlowRetryDelay = Duration(milliseconds: 400);
+  static const int _imeFastRetryAttempts = 10;
+  static const int _imeRetryAttempts = 25;
 
   @override
   void initState() {
@@ -53,13 +68,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _scrollController.addListener(_onScroll);
     _composerFocus.addListener(_onComposerFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+    // Ask for focus during the first frame so the IME opens on entry instead
+    // of waiting for another rebuild.
+    _focusComposer();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && route != _observedRoute) {
+      if (_observedRoute != null) {
+        routeObserver.unsubscribe(this);
+      }
+      _observedRoute = route;
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    // Returning from Settings / Ops / Artifact: the user is back in the
+    // conversation, so let them type immediately. Flutter restores focus when
+    // the composer had it; this also covers the case where the keyboard was
+    // dismissed before leaving.
+    _focusComposer();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_observedRoute != null) {
+      routeObserver.unsubscribe(this);
+      _observedRoute = null;
+    }
     _draftTimer?.cancel();
     _keyboardSettleTimer?.cancel();
+    _focusRetryTimer?.cancel();
     _composerFocus.removeListener(_onComposerFocusChanged);
     _scrollController.dispose();
     _composerController.dispose();
@@ -71,15 +116,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void didChangeMetrics() {
     final inset = WidgetsBinding.instance.platformDispatcher.views.isEmpty
         ? 0.0
-        : WidgetsBinding.instance.platformDispatcher.views.first
-            .viewInsets
-            .bottom;
+        : WidgetsBinding
+            .instance.platformDispatcher.views.first.viewInsets.bottom;
     final previous = _lastBottomInset;
     _lastBottomInset = inset;
+    if (inset == 0 && previous > 0) {
+      // The keyboard closed after being open: the user dismissed it on purpose,
+      // so the retry train must not reopen it.
+      _focusRetryTimer?.cancel();
+      _focusRetryTimer = null;
+    }
     if (inset > previous) {
       // The keyboard just covered the bottom of the list: keep the latest reply
-      // in view instead of jumping to the input or to the top.
-      _keepLatestVisible();
+      // in view. Wait for the inset animation to settle instead of jumping the
+      // list on every intermediate frame.
+      _keepLatestVisible(settle: true, immediate: false);
     }
   }
 
@@ -113,7 +164,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return position.maxScrollExtent - position.pixels < 140;
   }
 
-  void _scheduleScroll({bool force = false}) {
+  void _scheduleScroll({bool force = false, bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) {
         return;
@@ -125,7 +176,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if ((max - _scrollController.position.pixels).abs() < 4) {
         return;
       }
-      if (force) {
+      if (force && animate) {
         _scrollController.animateTo(
           max,
           duration: const Duration(milliseconds: 220),
@@ -142,24 +193,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   ///
   /// Only follows when the reader is already at the bottom; deliberately
   /// scrolling up to read history is never overridden.
-  void _keepLatestVisible({bool settle = false}) {
+  void _keepLatestVisible({bool settle = false, bool immediate = true}) {
     if (_showScrollToBottom) {
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-      final max = _scrollController.position.maxScrollExtent;
-      if ((max - _scrollController.position.pixels).abs() < 4) {
-        return;
-      }
-      _scrollController.jumpTo(max);
-    });
+    if (immediate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) {
+          return;
+        }
+        final max = _scrollController.position.maxScrollExtent;
+        if ((max - _scrollController.position.pixels).abs() < 4) {
+          return;
+        }
+        _scrollController.jumpTo(max);
+      });
+    }
     if (!settle) {
       return;
     }
-    // Keyboard focus animation settles over a few frames.
+    // Keyboard and drawer animations settle over a few frames. Restarting the
+    // timer collapses all intermediate metrics events into one final jump.
     _keyboardSettleTimer?.cancel();
     _keyboardSettleTimer = Timer(const Duration(milliseconds: 260), () {
       if (!mounted || !_scrollController.hasClients || _showScrollToBottom) {
@@ -175,8 +229,116 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _onComposerFocusChanged() {
     if (_composerFocus.hasFocus) {
-      _keepLatestVisible(settle: true);
+      _keepLatestVisible(settle: true, immediate: false);
     }
+  }
+
+  /// Focuses the composer so the IME opens without requiring an extra tap.
+  ///
+  /// [retry] gives Android a few more chances: until the window is served by
+  /// the IME, Android silently ignores `showSoftInput` requests issued right
+  /// after a cold start.
+  void _focusComposer({bool retry = true}) {
+    if (!mounted) {
+      return;
+    }
+    if (ref.read(profilesControllerProvider).active == null) {
+      return;
+    }
+    final client = ref.read(apiClientProvider);
+    if (client.hasValue && client.value == null) {
+      // The login-required screen has no composer.
+      return;
+    }
+
+    _focusRetryTimer?.cancel();
+    _imeRetryCount = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      // When returning from another page Flutter has already restored focus,
+      // so an immediate show request is needed; otherwise requestFocus() makes
+      // the framework issue it.
+      _requestComposerFocus(forceShow: true);
+      if (!retry) {
+        return;
+      }
+      _retryComposerFocus(_imeRetryAttempts);
+    });
+  }
+
+  /// Requests focus or, when the field already has it, asks for the IME again.
+  ///
+  /// Retries pass [requestFocus] as false: once the user moved the caret
+  /// elsewhere, the retry train must not steal focus back.
+  void _requestComposerFocus({
+    bool forceShow = false,
+    bool requestFocus = true,
+  }) {
+    if (!mounted || !_chatRouteIsCurrent) {
+      return;
+    }
+    if (ref.read(chatControllerProvider).sending) {
+      return;
+    }
+    if (!_composerFocus.hasFocus) {
+      if (!requestFocus) {
+        return;
+      }
+      _composerFocus.requestFocus();
+    } else if (forceShow) {
+      // The field kept focus but the IME is closed, so re-issue the show
+      // request instead of waiting for another focus change.
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    }
+  }
+
+  /// Re-issues the IME show until it is visible or [remaining] runs out.
+  void _retryComposerFocus(int remaining) {
+    if (!mounted || remaining <= 0) {
+      _focusRetryTimer = null;
+      return;
+    }
+    final delay = _imeRetryCount < _imeFastRetryAttempts
+        ? _imeFastRetryDelay
+        : _imeSlowRetryDelay;
+    _focusRetryTimer = Timer(delay, () {
+      if (!mounted || !_chatRouteIsCurrent || _imeVisible) {
+        _focusRetryTimer = null;
+        return;
+      }
+      if (!_composerFocus.hasFocus) {
+        // The user moved on; asking again would steal the caret back.
+        _focusRetryTimer = null;
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+        _focusRetryTimer = null;
+        return;
+      }
+      _imeRetryCount++;
+      _requestComposerFocus(forceShow: true, requestFocus: false);
+      _retryComposerFocus(remaining - 1);
+    });
+  }
+
+  bool get _imeVisible {
+    if (!mounted) {
+      return false;
+    }
+    return MediaQuery.viewInsetsOf(context).bottom > 0;
+  }
+
+  /// Whether the chat is the topmost route, so another page (Settings, Ops,
+  /// Artifact…) is not covering it.
+  bool get _chatRouteIsCurrent {
+    if (!mounted) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    return route == null || route.isCurrent;
   }
 
   /// Text after a leading `/`, or null when the composer is not in command mode.
@@ -254,7 +416,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await ref.read(chatControllerProvider.notifier).openSession(session);
     }
     _loadDraftIfNeeded();
-    _scheduleScroll(force: true);
+    _scheduleScroll(force: true, animate: false);
   }
 
   void _loadDraftIfNeeded({bool force = false}) {
@@ -569,6 +731,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _newChat() async {
+    // Keep the IME connection alive while the drawer closes and the new chat
+    // state is installed.
+    _composerFocus.requestFocus();
     ref.read(chatControllerProvider.notifier).newChat();
     if (mounted) {
       context.go('/chat');
@@ -577,17 +742,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(_attachments.clear);
     _lastSessionKey = null;
     _loadDraftIfNeeded(force: true);
-    _composerFocus.requestFocus();
   }
 
   Future<void> _openSession(ChatSession session) async {
     _haptic();
+    // The drawer is closing and the session request may take a while. Transfer
+    // focus before the network round-trip so the IME opens immediately instead
+    // of waiting for the request and then animating in.
+    _composerFocus.requestFocus();
     await ref.read(chatControllerProvider.notifier).openSession(session);
     if (mounted) {
       context.go('/chat/${session.id}');
     }
     _loadDraftIfNeeded(force: true);
-    _scheduleScroll(force: true);
+    _scheduleScroll(force: true, animate: false);
+    // The drawer closes over the chat: wait for the current frame so the
+    // drawer does not steal the focus back.
+    _focusComposer();
   }
 
   @override

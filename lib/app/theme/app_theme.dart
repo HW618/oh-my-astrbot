@@ -365,11 +365,40 @@ abstract final class AppTheme {
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          // Android runs next to a system IME that animates the whole window
+          // when it opens. A page slide on top of that reads as lag, so pages
+          // swap instantly. iOS keeps its native slide + edge-swipe gesture.
+          TargetPlatform.android: _NoPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
           TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
         },
       ),
     );
+  }
+}
+
+/// Swaps pages with no animation at all.
+class _NoPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoPageTransitionsBuilder();
+
+  // A no-op transition still keeps the outgoing page on screen for the route's
+  // default 300ms while it reverses, so "back" looks frozen before the previous
+  // page appears. Zeroing the duration makes push and pop land on the same
+  // frame as the tap.
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return child;
   }
 }
