@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "token": "<token>",
+    "username": "<username>",
+    "change_pwd_hint": false,
+    "md5_pwd_hint": false,
+    "password_upgrade_required": false
+  }
+}

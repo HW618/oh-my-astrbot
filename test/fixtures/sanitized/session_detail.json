@@ -1,39 +1,93 @@
 {
   "status": "ok",
+  "message": null,
   "data": {
     "session": {
-      "id": "session-fixture-1",
-      "display_name": "Fixture session",
-      "created_at": "2026-01-01T09:30:00Z",
-      "updated_at": "2026-01-01T10:00:00Z"
+      "session_id": "<session_id>-5",
+      "platform_id": "<platform_id>-6",
+      "creator": "<creator>",
+      "display_name": null,
+      "is_group": 0,
+      "created_at": "2026-12-03T14:42:09.921315+00:00",
+      "updated_at": "2026-12-03T14:42:09.921338+00:00"
     },
-    "messages": [
+    "history": [
       {
-        "id": "message-fixture-1",
-        "role": "user",
-        "content": [
-          {
-            "type": "plain",
-            "text": "Hello fixture"
-          }
-        ],
-        "created_at": "2026-01-01T09:31:00Z"
+        "platform_id": "<platform_id>-6",
+        "created_at": "2026-12-03T14:42:09.927981+00:00",
+        "sender_id": "<sender_id>-31",
+        "content": {
+          "type": "user",
+          "message": [
+            {
+              "type": "plain",
+              "text": "<text>"
+            }
+          ]
+        },
+        "turn_id": "<turn_id>-32",
+        "is_active": true,
+        "updated_at": "2026-12-03T14:42:10.630280+00:00",
+        "id": 71,
+        "user_id": "<user_id>-33",
+        "sender_name": "<sender_name>",
+        "context_event_id": "<context_event_id>-34",
+        "can_fork": false,
+        "fork_unavailable_reason": "<fork_unavailable_reason>",
+        "can_edit": true,
+        "edit_unavailable_reason": null,
+        "can_retry": false,
+        "retry_unavailable_reason": "<retry_unavailable_reason>"
       },
       {
-        "id": "message-fixture-2",
-        "role": "assistant",
-        "content": [
-          {
-            "type": "reasoning",
-            "text": "Fixture reasoning"
-          },
-          {
-            "type": "plain",
-            "text": "Fixture answer"
+        "platform_id": "<platform_id>-6",
+        "created_at": "2026-12-03T14:42:17.699345+00:00",
+        "sender_id": "<sender_id>-35",
+        "content": {
+          "type": "bot",
+          "message": [
+            {
+              "type": "think",
+              "think": "<think>"
+            },
+            {
+              "type": "plain",
+              "text": "<text>"
+            }
+          ],
+          "reasoning": "<reasoning>",
+          "agent_stats": {
+            "token_usage": {
+              "input_other": 12591,
+              "input_cached": 0,
+              "output": 64
+            },
+            "current_context_tokens": 12591,
+            "duration": 7.0684874057769775,
+            "time_to_first_token": 6.185995578765869
           }
-        ],
-        "created_at": "2026-01-01T09:32:00Z"
+        },
+        "turn_id": "<turn_id>-32",
+        "is_active": true,
+        "updated_at": "2026-12-03T14:42:17.705114+00:00",
+        "id": 72,
+        "user_id": "<user_id>-33",
+        "sender_name": "<sender_name>",
+        "context_event_id": "<context_event_id>-36",
+        "can_fork": true,
+        "fork_unavailable_reason": null,
+        "can_edit": false,
+        "edit_unavailable_reason": "<edit_unavailable_reason>",
+        "can_retry": true,
+        "retry_unavailable_reason": null
       }
-    ]
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 50,
+    "has_more": false,
+    "threads": [],
+    "is_running": false,
+    "active_runs": []
   }
 }

@@ -1,0 +1,240 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "providers": [
+      {
+        "provider": "openai",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-16",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-17",
+        "model": "agnes-3.0-flash",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 524288
+      },
+      {
+        "provider": "nvidia",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-18",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-19",
+        "model": "z-ai/glm-5.3-flash",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 1000000
+      },
+      {
+        "provider": "nvidia",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-20",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-19",
+        "model": "deepseek-ai/deepseek-v4.1-flash",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 1048576
+      },
+      {
+        "provider": "openai",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-21",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-22",
+        "model": "ucloud-personal/deepseek-v4.1-flash-1017",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 0
+      },
+      {
+        "provider": "openai",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-23",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-22",
+        "model": "opencode-go/deepseek-v4.1-flash",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 0
+      },
+      {
+        "provider": "openai",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-24",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-22",
+        "model": "token-harbor/deepseek-v4.1-flash:free",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 0
+      },
+      {
+        "provider": "openai",
+        "type": "openai_chat_completion",
+        "provider_type": "chat_completion",
+        "key": [
+          "<key>"
+        ],
+        "api_base": "https://example.invalid/resource",
+        "timeout": 120,
+        "proxy": "<proxy>",
+        "custom_headers": {},
+        "id": "<id>-25",
+        "enable": true,
+        "provider_source_id": "<provider_source_id>-17",
+        "model": "agnes-3.0-pro",
+        "modalities": [
+          "<modalities>",
+          "<modalities>",
+          "<modalities>",
+          "<modalities>"
+        ],
+        "custom_extra_body": {},
+        "max_context_tokens": 0
+      }
+    ],
+    "model_metadata": {
+      "agnes-3.0-flash": {
+        "id": "<id>-26",
+        "reasoning": true,
+        "tool_call": true,
+        "knowledge": "none",
+        "release_date": "2026-09",
+        "modalities": {
+          "input": [
+            "<input>",
+            "<input>"
+          ],
+          "output": [
+            "<output>"
+          ]
+        },
+        "open_weights": false,
+        "limit": {
+          "context": 512000,
+          "output": 65536
+        }
+      },
+      "z-ai/glm-5.3-flash": {
+        "id": "<id>-27",
+        "reasoning": true,
+        "tool_call": true,
+        "knowledge": "none",
+        "release_date": "2026-08-26",
+        "modalities": {
+          "input": [
+            "<input>",
+            "<input>",
+            "<input>",
+            "<input>"
+          ],
+          "output": [
+            "<output>"
+          ]
+        },
+        "open_weights": true,
+        "limit": {
+          "context": 1000000,
+          "output": 128000
+        }
+      },
+      "deepseek-ai/deepseek-v4.1-flash": {
+        "id": "<id>-28",
+        "reasoning": true,
+        "tool_call": true,
+        "knowledge": "2025-05",
+        "release_date": "2026-09-10",
+        "modalities": {
+          "input": [
+            "<input>",
+            "<input>"
+          ],
+          "output": [
+            "<output>"
+          ]
+        },
+        "open_weights": true,
+        "limit": {
+          "context": 1048576,
+          "output": 384000
+        }
+      }
+    }
+  }
+}

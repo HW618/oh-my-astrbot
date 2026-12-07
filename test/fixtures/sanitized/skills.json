@@ -1,0 +1,103 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "skills": [
+      {
+        "name": "<name>",
+        "description": "<description>",
+        "path": "<path>",
+        "active": true,
+        "source_type": "plugin",
+        "source_label": "astrbot",
+        "local_exists": true,
+        "sandbox_exists": false,
+        "plugin_name": "<plugin_name>",
+        "readonly": true,
+        "preset": true,
+        "plugin_id": "<plugin_id>-39",
+        "resource": {
+          "source": "<source>",
+          "source_id": "<source_id>-40",
+          "name": "<name>",
+          "key": "<key>"
+        },
+        "plugin_active": true,
+        "plugin_display_name": "<plugin_display_name>"
+      },
+      {
+        "name": "<name>",
+        "description": "<description>",
+        "path": "<path>",
+        "active": true,
+        "source_type": "plugin",
+        "source_label": "astrbot",
+        "local_exists": true,
+        "sandbox_exists": false,
+        "plugin_name": "<plugin_name>",
+        "readonly": true,
+        "preset": true,
+        "plugin_id": "<plugin_id>-39",
+        "resource": {
+          "source": "<source>",
+          "source_id": "<source_id>-40",
+          "name": "<name>",
+          "key": "<key>"
+        },
+        "plugin_active": true,
+        "plugin_display_name": "<plugin_display_name>"
+      },
+      {
+        "name": "<name>",
+        "description": "<description>",
+        "path": "<path>",
+        "active": true,
+        "source_type": "plugin",
+        "source_label": "astrbot",
+        "local_exists": true,
+        "sandbox_exists": false,
+        "plugin_name": "<plugin_name>",
+        "readonly": true,
+        "preset": true,
+        "plugin_id": "<plugin_id>-39",
+        "resource": {
+          "source": "<source>",
+          "source_id": "<source_id>-40",
+          "name": "<name>",
+          "key": "<key>"
+        },
+        "plugin_active": true,
+        "plugin_display_name": "<plugin_display_name>"
+      },
+      {
+        "name": "<name>",
+        "description": "<description>",
+        "path": "<path>",
+        "active": true,
+        "source_type": "plugin",
+        "source_label": "astrbot",
+        "local_exists": true,
+        "sandbox_exists": false,
+        "plugin_name": "<plugin_name>",
+        "readonly": true,
+        "preset": true,
+        "plugin_id": "<plugin_id>-39",
+        "resource": {
+          "source": "<source>",
+          "source_id": "<source_id>-40",
+          "name": "<name>",
+          "key": "<key>"
+        },
+        "plugin_active": true,
+        "plugin_display_name": "<plugin_display_name>"
+      }
+    ],
+    "runtime": "local",
+    "sandbox_cache": {
+      "exists": false,
+      "ready": false,
+      "count": 0,
+      "updated_at": null
+    }
+  }
+}

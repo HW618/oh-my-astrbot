@@ -1,0 +1,80 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "platforms": [
+      {
+        "id": "<id>-1",
+        "type": "webchat",
+        "display_name": "<display_name>",
+        "status": "running",
+        "started_at": "2026-12-02T14:51:43.249039",
+        "error_count": 0,
+        "last_error": null,
+        "unified_webhook": false,
+        "meta": {
+          "id": "<id>-1",
+          "name": "<name>",
+          "display_name": "<display_name>",
+          "description": "<description>",
+          "support_streaming_message": true,
+          "support_proactive_message": true
+        }
+      },
+      {
+        "id": "<id>-2",
+        "type": "weixin_oc",
+        "display_name": "<display_name>",
+        "status": "running",
+        "started_at": "2026-12-03T09:11:25.003221",
+        "error_count": 0,
+        "last_error": null,
+        "unified_webhook": false,
+        "meta": {
+          "id": "<id>-2",
+          "name": "<name>",
+          "display_name": "<display_name>",
+          "description": "<description>",
+          "support_streaming_message": false,
+          "support_proactive_message": true
+        },
+        "weixin_oc": {
+          "configured": true,
+          "account_id": "<account_id>-3",
+          "base_url": "<base_url>",
+          "qr_session_key": null,
+          "qr_status": null,
+          "qrcode": null,
+          "qrcode_img_content": null,
+          "qr_error": null,
+          "sync_buf_len": 104,
+          "last_error": "<last_error>"
+        }
+      },
+      {
+        "id": "<id>-4",
+        "type": "lark",
+        "display_name": "<display_name>",
+        "status": "running",
+        "started_at": "2026-12-03T09:11:30.006853",
+        "error_count": 0,
+        "last_error": null,
+        "unified_webhook": false,
+        "meta": {
+          "id": "<id>-4",
+          "name": "<name>",
+          "display_name": "<display_name>",
+          "description": "<description>",
+          "support_streaming_message": true,
+          "support_proactive_message": true
+        }
+      }
+    ],
+    "summary": {
+      "total": 3,
+      "running": 3,
+      "error": 0,
+      "total_errors": 0
+    }
+  }
+}

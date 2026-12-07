@@ -1,0 +1,33 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": [
+    {
+      "name": "<name>",
+      "active": true,
+      "transport": "streamable_http",
+      "url": "<url>",
+      "headers": {
+        "x-consumer-api-key": "<x-consumer-api-key>"
+      },
+      "timeout": 5,
+      "sse_read_timeout": 300,
+      "connected": true,
+      "tools": [
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>",
+        "<tools>"
+      ],
+      "errlogs": []
+    }
+  ]
+}

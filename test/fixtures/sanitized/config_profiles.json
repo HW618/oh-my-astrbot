@@ -1,0 +1,13 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "info_list": [
+      {
+        "id": "<id>-37",
+        "name": "<name>",
+        "path": "<path>"
+      }
+    ]
+  }
+}

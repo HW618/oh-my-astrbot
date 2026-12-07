@@ -1,0 +1,36 @@
+{
+  "status": "ok",
+  "message": null,
+  "data": {
+    "bots": [
+      {
+        "id": "<id>-4",
+        "type": "lark",
+        "enable": true,
+        "app_id": "<app_id>-29",
+        "app_secret": "<app_secret>",
+        "domain": "<domain>",
+        "lark_connection_mode": "<lark_connection_mode>",
+        "webhook_uuid": "<webhook_uuid>",
+        "lark_encrypt_key": "<lark_encrypt_key>",
+        "lark_verification_token": "<lark_verification_token>"
+      },
+      {
+        "id": "<id>-2",
+        "type": "weixin_oc",
+        "enable": true,
+        "weixin_oc_base_url": "<weixin_oc_base_url>",
+        "weixin_oc_bot_type": "<weixin_oc_bot_type>",
+        "weixin_oc_qr_poll_interval": 1,
+        "weixin_oc_long_poll_timeout_ms": 35000,
+        "weixin_oc_api_timeout_ms": 120000,
+        "weixin_oc_token": "<weixin_oc_token>",
+        "weixin_oc_account_id": "<weixin_oc_account_id>-30",
+        "weixin_oc_sync_buf": "<weixin_oc_sync_buf>",
+        "weixin_oc_context_tokens": {
+          "umo-1": "<umo-1>"
+        }
+      }
+    ]
+  }
+}
