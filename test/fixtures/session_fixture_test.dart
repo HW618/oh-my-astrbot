@@ -12,12 +12,12 @@ void main() {
       fallbackSessionId: 'fallback',
     );
 
-    expect(parsed.session.id, 'session-fixture-1');
-    expect(parsed.session.title, 'Fixture session');
+    expect(parsed.session.id, '<session_id>-5');
+    expect(parsed.session.title, isEmpty);
     expect(parsed.messages, hasLength(2));
-    expect(parsed.messages.first.text, 'Hello fixture');
-    expect(parsed.messages.last.text, 'Fixture answer');
-    expect(parsed.messages.last.reasoningText, 'Fixture reasoning');
+    expect(parsed.messages.first.text, '<text>');
+    expect(parsed.messages.last.text, '<text>');
+    expect(parsed.messages.last.reasoningText, '<reasoning>');
     expect(parsed.messages.last.role, ChatRole.assistant);
   });
 }

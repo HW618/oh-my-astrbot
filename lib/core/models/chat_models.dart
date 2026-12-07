@@ -711,12 +711,28 @@ class PersonaInfo {
   final String? description;
   final String? emoji;
 
-  factory PersonaInfo.fromJson(Map<String, dynamic> json) => PersonaInfo(
-        id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
-        name: (json['name'] ?? json['persona_name'] ?? '人格').toString(),
-        description: (json['description'] ?? json['desc'])?.toString(),
-        emoji: json['emoji']?.toString(),
-      );
+  factory PersonaInfo.fromJson(Map<String, dynamic> json) {
+    final description = (json['description'] ??
+            json['desc'] ??
+            json['system_prompt'])
+        ?.toString()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return PersonaInfo(
+      id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
+      name: (json['name'] ??
+              json['persona_name'] ??
+              json['persona_id'] ??
+              '人格')
+          .toString(),
+      description: description == null || description.isEmpty
+          ? null
+          : (description.length > 80
+              ? '${description.substring(0, 80)}…'
+              : description),
+      emoji: json['emoji']?.toString(),
+    );
+  }
 }
 
 class ModelInfo {
@@ -786,23 +802,28 @@ class ProviderInfo {
   final String sourceId;
   final List<ModelInfo> models;
 
-  factory ProviderInfo.fromJson(Map<String, dynamic> json) => ProviderInfo(
-        id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '')
-            .toString(),
-        name: (json['name'] ??
-                json['provider_name'] ??
-                json['provider'] ??
-                json['model'] ??
-                'Provider')
-            .toString(),
-        sourceId: (json['provider_source_id'] ?? json['provider_id'] ?? '')
-            .toString(),
-        models: (json['models'] as List? ?? const [])
-            .whereType<Map>()
-            .map(
-                (model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
-            .toList(),
-      );
+  factory ProviderInfo.fromJson(Map<String, dynamic> json) {
+    final explicitName = (json['name'] ?? json['provider_name'])?.toString();
+    final provider = json['provider']?.toString();
+    final model = json['model']?.toString();
+    final derivedName = [provider, model]
+        .where((value) => value != null && value.trim().isNotEmpty)
+        .join(' · ');
+    final name = explicitName != null && explicitName.trim().isNotEmpty
+        ? explicitName
+        : derivedName;
+    return ProviderInfo(
+      id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '').toString(),
+      name: name.isEmpty ? 'Provider' : name,
+      sourceId: (json['provider_source_id'] ?? json['provider_id'] ?? '')
+          .toString(),
+      models: (json['models'] as List? ?? const [])
+          .whereType<Map>()
+          .map(
+              (model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
+          .toList(),
+    );
+  }
 }
 
 /// A lightweight snapshot used by the top status capsule.

@@ -83,8 +83,11 @@ class OpsController extends StateNotifier<OpsState> {
     if (!mounted) {
       return;
     }
+    final summary = stats?['summary'] is Map
+        ? Map<String, dynamic>.from(stats!['summary'] as Map)
+        : (stats ?? const <String, dynamic>{});
     final snapshot = OpsSnapshot(
-      bots: bots ?? const [],
+      bots: applyPlatformStatus(bots ?? const [], stats ?? const {}),
       mcpServers: mcp ?? const [],
       plugins: plugins ?? const [],
       skills: skills ?? const [],
@@ -93,12 +96,16 @@ class OpsController extends StateNotifier<OpsState> {
       lastRestartText: _string(
           stats, const ['last_restart', 'last_restart_at', 'started_at']),
       todayMessages: _int(
-        stats,
+        summary,
         const ['today_messages', 'messages_today', 'total_messages'],
       ),
-      activeSessions: _int(stats, const ['active_sessions', 'sessions']),
-      toolCalls: _int(stats, const ['tool_calls', 'total_tool_calls']),
-      errors: _int(stats, const ['errors', 'error_count', 'failed_plugins']),
+      activeSessions:
+          _int(summary, const ['running', 'active_sessions', 'sessions']),
+      toolCalls: _int(summary, const ['tool_calls', 'total_tool_calls']),
+      errors: _int(
+        summary,
+        const ['total_errors', 'errors', 'error_count', 'failed_plugins'],
+      ),
       warnings: warnings,
     );
     state = OpsState(

@@ -166,6 +166,41 @@ class ImBotInfo {
   }
 }
 
+/// Joins `/bots/stats` platform rows onto the bot list from `/bots`.
+///
+/// `/bots` stores adapter configuration without a live status, while
+/// `/bots/stats` reports a `status` per platform id. Bots without a matching
+/// platform row keep their previous online value.
+List<BotInfo> applyPlatformStatus(
+  List<BotInfo> bots,
+  Map<String, dynamic> stats,
+) {
+  final platforms = stats['platforms'];
+  if (platforms is! List) {
+    return bots;
+  }
+  final running = <String>{};
+  for (final platform in platforms) {
+    if (platform is! Map) {
+      continue;
+    }
+    final status = platform['status']?.toString().toLowerCase();
+    if (status != 'running' && status != 'online') {
+      continue;
+    }
+    final id = (platform['id'] ?? platform['platform_id'] ?? '').toString();
+    if (id.isNotEmpty) {
+      running.add(id);
+    }
+  }
+  if (running.isEmpty) {
+    return bots;
+  }
+  return [
+    for (final bot in bots) bot.copyWith(online: running.contains(bot.id)),
+  ];
+}
+
 class OpsSnapshot {
   const OpsSnapshot({
     this.bots = const [],

@@ -130,7 +130,7 @@ void main() {}
 
       expect(provider.id, 'agnes/agnes-3.0-flash');
       expect(provider.sourceId, 'agnes');
-      expect(provider.name, 'openai');
+      expect(provider.name, 'openai · agnes-3.0-flash');
     });
   });
 }

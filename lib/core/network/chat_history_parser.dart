@@ -32,7 +32,7 @@ class ChatHistoryParser {
             sessionMap['title'] ??
             sessionMap['name'] ??
             sessionMap['summary'] ??
-            '未命名对话')
+            '')
         .toString();
 
     final updatedAt = _date(sessionMap['updated_at'] ??
@@ -87,7 +87,14 @@ class ChatHistoryParser {
     required String fallbackId,
     String? fallbackSessionId,
   }) {
-    final roleText = (raw['role'] ?? raw['sender'] ?? raw['author'] ?? '')
+    final content = raw['content'] ?? raw['message'];
+    final contentType =
+        content is Map ? content['type']?.toString().toLowerCase() : null;
+    final roleText = (raw['role'] ??
+            raw['sender'] ??
+            raw['author'] ??
+            contentType ??
+            '')
         .toString()
         .toLowerCase();
     final role = switch (roleText) {
@@ -109,8 +116,20 @@ class ChatHistoryParser {
       }
     }
 
-    final content = raw['content'] ?? raw['message'];
-    if (parts.isEmpty && content != null) {
+    if (content is Map && content['message'] is List) {
+      for (final part in content['message'] as List) {
+        final parsed = _parseContentPart(part);
+        if (parsed != null) {
+          parts.add(parsed);
+        }
+      }
+      final contentReasoning = content['reasoning'];
+      if (contentReasoning is String &&
+          contentReasoning.trim().isNotEmpty) {
+        parts.removeWhere((part) => part is ReasoningPart);
+        parts.insert(0, ReasoningPart(text: contentReasoning));
+      }
+    } else if (parts.isEmpty && content != null) {
       if (content is List) {
         for (final part in content) {
           final parsed = _parseContentPart(part);
@@ -129,9 +148,12 @@ class ChatHistoryParser {
     }
 
     final reasoning = raw['reasoning_content'] ?? raw['reasoning'];
-    if (reasoning is String && reasoning.trim().isNotEmpty) {
+    final hasReasoning = parts.any((part) => part is ReasoningPart);
+    if (!hasReasoning &&
+        reasoning is String &&
+        reasoning.trim().isNotEmpty) {
       parts.insert(0, ReasoningPart(text: reasoning));
-    } else if (reasoning is Map) {
+    } else if (!hasReasoning && reasoning is Map) {
       final text = reasoning['text'] ?? reasoning['content'];
       if (text is String && text.trim().isNotEmpty) {
         parts.insert(0, ReasoningPart(text: text));
@@ -226,7 +248,10 @@ class ChatHistoryParser {
       case 'reasoning':
       case 'thinking':
       case 'think':
-        final text = map['text'] ?? map['content'] ?? map['reasoning'];
+        final text = map['text'] ??
+            map['content'] ??
+            map['reasoning'] ??
+            map['think'];
         final duration = map['duration_ms'] ?? map['elapsed_ms'];
         return ReasoningPart(
           text: text?.toString() ?? '',

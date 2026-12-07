@@ -477,7 +477,13 @@ class AstrBotApiClient {
         final response = await _guard(() => _dio.get<dynamic>(path));
         final list = _extractList(
           response.data,
-          const ['configs', 'config_profiles', 'profiles', 'items'],
+          const [
+            'info_list',
+            'configs',
+            'config_profiles',
+            'profiles',
+            'items',
+          ],
         );
         final profiles = <ChatConfigProfile>[];
         for (final item in list) {
@@ -685,12 +691,17 @@ class AstrBotApiClient {
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
       final status = (map['status'] ?? '').toString().toLowerCase();
+      final name = map['name'] ??
+          map['bot_name'] ??
+          map['display_name'] ??
+          map['type'] ??
+          map['id'];
       return BotInfo(
         id: (map['id'] ?? map['bot_id'] ?? map['name'] ?? '').toString(),
-        name: (map['name'] ?? map['bot_name'] ?? 'Bot').toString(),
+        name: (name ?? 'Bot').toString(),
         platform:
             (map['platform'] ?? map['type'] ?? map['adapter'])?.toString(),
-        enabled: map['enabled'] != false,
+        enabled: (map['enabled'] ?? map['enable']) != false,
         online: map['online'] == true ||
             map['running'] == true ||
             status == 'online' ||
@@ -710,13 +721,13 @@ class AstrBotApiClient {
       final tools = map['tools'] ?? map['tool_count'];
       return McpServerInfo(
         name: (map['name'] ?? map['server_name'] ?? 'MCP').toString(),
-        enabled: map['enabled'] != false,
+        enabled: (map['enabled'] ?? map['active']) != false,
         online: map['online'] == true ||
             map['connected'] == true ||
             status == 'online' ||
             status == 'connected',
         toolCount: tools is List ? tools.length : _intValue(tools),
-        statusText: map['status']?.toString(),
+        statusText: (map['status'] ?? map['transport'])?.toString(),
         averageResponse: map['average_response']?.toString(),
         lastError: map['last_error']?.toString(),
       );
@@ -728,11 +739,14 @@ class AstrBotApiClient {
     final list = _extractList(response.data, const ['plugins', 'items']);
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
+      final displayName = map['display_name']?.toString().trim();
       return PluginInfo(
         id: (map['id'] ?? map['plugin_id'] ?? map['name'] ?? '').toString(),
-        name: (map['name'] ?? map['plugin_name'] ?? 'Plugin').toString(),
+        name: displayName != null && displayName.isNotEmpty
+            ? displayName
+            : (map['name'] ?? map['plugin_name'] ?? 'Plugin').toString(),
         version: map['version']?.toString(),
-        enabled: map['enabled'] != false,
+        enabled: (map['enabled'] ?? map['activated']) != false,
         failed: map['failed'] == true ||
             map['error'] != null ||
             (map['status'] ?? '').toString().toLowerCase() == 'failed',
@@ -748,7 +762,7 @@ class AstrBotApiClient {
       final map = Map<String, dynamic>.from(raw);
       return SkillInfo(
         name: (map['name'] ?? map['skill_name'] ?? 'Skill').toString(),
-        enabled: map['enabled'] != false,
+        enabled: (map['enabled'] ?? map['active']) != false,
         description: (map['description'] ?? map['desc'])?.toString(),
       );
     }).toList();
@@ -756,16 +770,29 @@ class AstrBotApiClient {
 
   Future<List<ImBotInfo>> fetchImBots() async {
     final response = await _guard(() => _dio.get<dynamic>('/im/bots'));
-    final list = _extractList(response.data, const ['bots', 'items']);
-    return list.whereType<Map>().map((raw) {
-      final map = Map<String, dynamic>.from(raw);
-      return ImBotInfo(
-        id: (map['id'] ?? map['bot_id'] ?? map['umo'] ?? '').toString(),
-        name: (map['name'] ?? map['bot_name'] ?? 'IM Bot').toString(),
-        platform: (map['platform'] ?? map['type'])?.toString(),
-        enabled: map['enabled'] != false,
-      );
-    }).toList();
+    final list = _extractList(response.data, const ['bots', 'items', 'bot_ids']);
+    final bots = <ImBotInfo>[];
+    for (final raw in list) {
+      if (raw is String) {
+        if (raw.isNotEmpty) {
+          bots.add(ImBotInfo(id: raw, name: raw));
+        }
+        continue;
+      }
+      if (raw is Map) {
+        final map = Map<String, dynamic>.from(raw);
+        bots.add(
+          ImBotInfo(
+            id: (map['id'] ?? map['bot_id'] ?? map['umo'] ?? '').toString(),
+            name: (map['name'] ?? map['bot_name'] ?? map['id'] ?? 'IM Bot')
+                .toString(),
+            platform: (map['platform'] ?? map['type'])?.toString(),
+            enabled: (map['enabled'] ?? map['enable']) != false,
+          ),
+        );
+      }
+    }
+    return bots;
   }
 
   Future<Map<String, dynamic>> fetchBotStats() async {
