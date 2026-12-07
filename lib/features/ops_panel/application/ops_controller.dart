@@ -100,7 +100,7 @@ class OpsController extends StateNotifier<OpsState> {
         const ['today_messages', 'messages_today', 'total_messages'],
       ),
       activeSessions:
-          _int(summary, const ['running', 'active_sessions', 'sessions']),
+          _int(summary, const ['active_sessions', 'sessions']),
       toolCalls: _int(summary, const ['tool_calls', 'total_tool_calls']),
       errors: _int(
         summary,
