@@ -6,8 +6,21 @@
 
 ## 1. 鉴权与权限 Scope 模型
 
-### 1.1 API Key 作用域分布（`x-astrbot-scope`）
-从 OpenAPI 规范中提取到的 API Key 作用域（建议个人管理员自用生成 Key 时勾选全部对应 Scope）：
+### 1.0 客户端实际鉴权方式：Dashboard 登录 + JWT
+Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不再要求用户创建 API Key：
+
+| 步骤 | 接口 / 行为 | 说明 |
+| :--- | :--- | :--- |
+| 登录 | `POST /api/v1/auth/login` | 请求体 `{"username": "...", "password": "..."}`；若开启 TOTP 再传入 `code` |
+| 取 token | 响应 `data.token` | 7 天有效期的 HS256 JWT；响应同时可能包含 `change_pwd_hint`、`password_upgrade_required` |
+| 调用接口 | `Authorization: Bearer <jwt>` | 与 API Key 使用同一个请求头，服务端以 JWT 分支校验 |
+| 续登 | 解析 JWT `exp` | 过期或收到 `401` 时，用安全存储中的密码重新登录并重试一次；无 refresh token |
+| 登出 | 清除本地凭据即可 | 服务端 `/auth/logout` 只清 HttpOnly Cookie，对 Bearer JWT 无实际作用 |
+
+> **JWT 权限**：`require_scope` 对 JWT 登录态返回 `scopes=["*"]`，因此无需在客户端做 API Key Scope 勾选或降级。计划任务等标记为 `system`、官方明确不支持 API Key 的接口，现在可以随登录态访问。
+
+### 1.1（服务端参考）API Key 作用域分布（`x-astrbot-scope`）
+以下表格保留用于理解服务端权限模型，客户端运行时不再使用 API Key：
 
 | Scope | 覆盖核心模块 | 典型接口示例 |
 | :--- | :--- | :--- |
@@ -31,7 +44,7 @@
 > - `GET /api/v1/tools`、`PATCH /api/v1/tools/{tool_id}/enabled`（扩展工具开关）
 > - `GET /api/v1/stats*`、`GET /api/v1/logs/*`、`GET /api/v1/knowledge-bases*`、`GET /api/v1/api-keys*`
 >
-> **工程策略**：这些接口通常归属于 WebUI Dashboard 登录态（`/api/v1/auth/login`）。若仅使用 API Key（`abk_xxx`）访问可能返回未授权错误；因此客户端默认采用**端侧 STT**，并仅在实测 API Key 可访问或后续引入可选 WebUI 登录态时才开放对应能力。
+> **工程策略**：这些接口在 API Key 模式下可能不可用，但 JWT 登录态拥有 `scopes=["*"]`，客户端可直接调用。语音转写仍优先采用端侧 STT，避免上传音频。
 
 ---
 

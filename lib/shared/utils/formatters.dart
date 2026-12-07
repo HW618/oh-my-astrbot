@@ -82,12 +82,3 @@ String truncateText(String value, int maxLength) {
   }
   return '${trimmed.substring(0, maxLength)}…';
 }
-
-String maskApiKey(String value) {
-  final trimmed = value.trim();
-  if (trimmed.length <= 8) {
-    return 'abk_***';
-  }
-  final prefix = trimmed.startsWith('abk_') ? 'abk_' : trimmed.substring(0, 4);
-  return '$prefix••••${trimmed.substring(trimmed.length - 4)}';
-}

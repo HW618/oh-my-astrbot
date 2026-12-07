@@ -3,14 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
+import 'package:oh_my_astrbot/core/auth/auth_models.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/ops_models.dart';
 import 'package:oh_my_astrbot/core/models/scope.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/core/network/astrbot_http.dart';
 import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
 import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
 import 'package:oh_my_astrbot/core/network/sse_parser.dart';
@@ -35,63 +35,26 @@ class TlsProbeResult {
 class AstrBotApiClient {
   AstrBotApiClient({
     required this.profile,
-    required this.apiKey,
+    required this.tokenProvider,
     Duration connectTimeout = const Duration(seconds: 15),
     Duration receiveTimeout = const Duration(seconds: 90),
+    Dio? dio,
   }) {
-    _dio = Dio(
-      BaseOptions(
-        baseUrl: _normalizeBaseUrl(profile.baseUrl),
-        connectTimeout: connectTimeout,
-        receiveTimeout: receiveTimeout,
-        headers: {
-          'Authorization': 'Bearer $apiKey',
-          'Accept': 'application/json',
-          'X-Client': 'oh-my-astrbot',
-        },
-      ),
-    );
-    if (profile.isHttps) {
-      _dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient()..connectionTimeout = connectTimeout;
-          client.badCertificateCallback = (cert, host, port) {
-            final pinned = profile.certFingerprint;
-            if (pinned == null || pinned.isEmpty) {
-              return false;
-            }
-            return fingerprintOf(cert.der) == pinned;
-          };
-          return client;
-        },
-      );
-    }
+    _dio = dio ??
+        createAstrBotDio(
+          profile,
+          connectTimeout: connectTimeout,
+          receiveTimeout: receiveTimeout,
+        );
+    _dio.interceptors.add(_AuthInterceptor(this, tokenProvider));
   }
 
   final ServerProfile profile;
-  final String apiKey;
+  final AccessTokenProvider tokenProvider;
   late final Dio _dio;
 
-  static String _normalizeBaseUrl(String value) {
-    var base = value.trim();
-    if (base.isEmpty) {
-      return base;
-    }
-    if (!base.startsWith('http://') && !base.startsWith('https://')) {
-      base = 'https://$base';
-    }
-    while (base.endsWith('/')) {
-      base = base.substring(0, base.length - 1);
-    }
-    if (base.endsWith('/api/v1')) {
-      return base;
-    }
-    return '$base/api/v1';
-  }
-
-  Map<String, String> get authHeaders => {
-        'Authorization': 'Bearer $apiKey',
-      };
+  static String _normalizeBaseUrl(String value) =>
+      normalizeAstrBotApiBaseUrl(value);
 
   String attachmentUrl(String attachmentId) =>
       '${_normalizeBaseUrl(profile.baseUrl)}/file?attachment_id=$attachmentId';
@@ -102,13 +65,6 @@ class AstrBotApiClient {
   // ---------------------------------------------------------------------------
   // TLS / certificate pinning
   // ---------------------------------------------------------------------------
-
-  static String fingerprintOf(List<int> der) {
-    final digest = sha256.convert(der).bytes;
-    return digest
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0').toUpperCase())
-        .join(':');
-  }
 
   /// Performs a TLS handshake against the instance.
   ///
@@ -202,9 +158,13 @@ class AstrBotApiClient {
   // Connection / scope diagnostics
   // ---------------------------------------------------------------------------
 
-  static Future<ScopeCheckResult> checkScopes(
+  /// Verifies the instance is reachable and the JWT is accepted.
+  ///
+  /// A dashboard session always carries every OpenAPI capability, so a single
+  /// authenticated probe is enough; the UI still shows every scope as granted.
+  static Future<ScopeCheckResult> checkAccess(
     ServerProfile profile,
-    String apiKey,
+    AccessTokenProvider tokenProvider,
   ) async {
     final tls = await probeTls(
       profile.baseUrl,
@@ -232,116 +192,62 @@ class AstrBotApiClient {
       );
     }
 
-    final client = AstrBotApiClient(profile: profile, apiKey: apiKey);
+    final client = AstrBotApiClient(
+      profile: profile,
+      tokenProvider: tokenProvider,
+    );
     final statuses = <ScopeStatus>[];
-    final headerScopes = <String>{};
     String? failureMessage;
     var reachable = true;
 
-    for (final definition in kAstrBotScopes) {
-      if (definition.id == 'chat:admin') {
-        statuses.add(
-          ScopeStatus(
-            definition: definition,
-            state: ScopeState.unknown,
-            detail: '以管理员 username 对话时，请确认 API Key 已勾选 chat:admin',
-          ),
-        );
-        continue;
-      }
-
-      try {
-        final response = await client._dio.get<dynamic>(
-          definition.probePath,
-          queryParameters: definition.id == 'file'
-              ? {'attachment_id': '__scope_probe__'}
-              : null,
-          options: Options(validateStatus: (_) => true),
-        );
-        final status = response.statusCode ?? 0;
-        _collectScopesFromHeaders(response.headers.map, headerScopes);
-        if (status == 401) {
-          reachable = false;
-          failureMessage = 'API Key 无效或已过期（HTTP 401）。';
-          statuses.add(
-            ScopeStatus(
-              definition: definition,
-              state: ScopeState.unknown,
-              detail: '鉴权失败',
-            ),
-          );
-          break;
-        }
-        if (status == 403) {
-          statuses.add(
-            ScopeStatus(
-              definition: definition,
-              state: ScopeState.denied,
-              detail: _extractScopeDetail(response.data),
-            ),
-          );
-        } else {
+    try {
+      final response = await client._dio.get<dynamic>(
+        '/chat/sessions',
+        // Let 401 surface as a DioException so the auth interceptor can
+        // silently re-login and retry once.
+        options: Options(validateStatus: (status) => status != 401),
+      );
+      final status = response.statusCode ?? 0;
+      if (status == 403) {
+        reachable = false;
+        failureMessage = '当前登录态权限不足，无法访问 AstrBot 管理接口。';
+      } else {
+        for (final definition in kAstrBotScopes) {
           statuses.add(
             ScopeStatus(
               definition: definition,
               state: ScopeState.granted,
               detail: status >= 200 && status < 300
                   ? null
-                  : '接口返回 HTTP $status（权限可用）',
+                  : '接口返回 HTTP $status（登录态可用）',
             ),
           );
         }
-      } on DioException catch (error) {
-        if (error.type == DioExceptionType.badCertificate ||
-            error.error is HandshakeException) {
-          return ScopeCheckResult(
-            statuses: statuses,
-            reachable: false,
-            fingerprint: tls.fingerprint,
-            host: tls.host,
-            message: '证书校验失败，请重新确认指纹。',
-          );
-        }
-        if (error.type == DioExceptionType.connectionError ||
-            error.type == DioExceptionType.connectionTimeout ||
-            error.type == DioExceptionType.receiveTimeout) {
-          reachable = false;
-          failureMessage = '无法连接到 AstrBot 实例，请检查地址与网络。';
-          statuses.add(
-            ScopeStatus(
-              definition: definition,
-              state: ScopeState.unknown,
-              detail: '网络不可达',
-            ),
-          );
-          break;
-        }
-        statuses.add(
-          ScopeStatus(
-            definition: definition,
-            state: ScopeState.unknown,
-            detail: error.message,
-          ),
-        );
       }
-    }
-
-    // If the server exposes the granted scopes through a header, it is the
-    // most reliable source and overrides individual probe guesses.
-    if (headerScopes.isNotEmpty) {
-      for (var index = 0; index < statuses.length; index++) {
-        final status = statuses[index];
-        final id = status.definition.id;
-        if (id == 'chat:admin') {
-          continue;
-        }
-        final granted = headerScopes.contains(id) ||
-            (id == 'chat' && headerScopes.contains('chat:admin'));
-        statuses[index] = ScopeStatus(
-          definition: status.definition,
-          state: granted ? ScopeState.granted : ScopeState.denied,
-          detail: granted ? null : '服务端 Scope 列表未包含该权限',
+    } on DioException catch (error) {
+      final authError = error.error;
+      if (authError is AuthException) {
+        reachable = false;
+        failureMessage = authError.message;
+      } else if (error.response?.statusCode == 401) {
+        reachable = false;
+        failureMessage = '登录已失效，请重新输入面板密码。';
+      } else if (error.type == DioExceptionType.badCertificate ||
+          error.error is HandshakeException) {
+        return ScopeCheckResult(
+          statuses: statuses,
+          reachable: false,
+          fingerprint: tls.fingerprint,
+          host: tls.host,
+          message: '证书校验失败，请重新确认指纹。',
         );
+      } else if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        reachable = false;
+        failureMessage = '无法连接到 AstrBot 实例，请检查地址与网络。';
+      } else {
+        failureMessage = error.message ?? '登录态校验失败。';
       }
     }
 
@@ -352,36 +258,6 @@ class AstrBotApiClient {
       host: tls.host,
       message: failureMessage,
     );
-  }
-
-  static void _collectScopesFromHeaders(
-    Map<String, List<String>> headers,
-    Set<String> output,
-  ) {
-    for (final entry in headers.entries) {
-      final key = entry.key.toLowerCase();
-      if (!key.contains('scope')) {
-        continue;
-      }
-      for (final value in entry.value) {
-        for (final scope in value.split(RegExp(r'[,\s]+'))) {
-          final trimmed = scope.trim();
-          if (trimmed.isNotEmpty) {
-            output.add(trimmed);
-          }
-        }
-      }
-    }
-  }
-
-  static String? _extractScopeDetail(dynamic body) {
-    if (body is Map) {
-      final scope = body['scope'] ?? body['required_scope'];
-      if (scope != null) {
-        return '缺少 $scope 权限';
-      }
-    }
-    return '缺少所需 Scope';
   }
 
   // ---------------------------------------------------------------------------
@@ -687,9 +563,8 @@ class AstrBotApiClient {
     if (provider.models.isNotEmpty) {
       return provider.models;
     }
-    final sourceId = provider.sourceId.trim().isEmpty
-        ? provider.id
-        : provider.sourceId;
+    final sourceId =
+        provider.sourceId.trim().isEmpty ? provider.id : provider.sourceId;
     final response = await _guard(
       () => _dio.get<dynamic>('/provider-sources/$sourceId/models'),
     );
@@ -1066,6 +941,16 @@ class AstrBotApiClient {
     if (error.type == DioExceptionType.cancel) {
       return ApiException(message: '已停止生成。');
     }
+    final authError = error.error;
+    if (authError is AuthException) {
+      return ApiException(
+        message: authError.message,
+        statusCode:
+            authError.statusCode ?? (authError.requiresLogin ? 401 : null),
+        isNetworkError: authError.isNetworkError,
+        isTlsError: authError.isTlsError,
+      );
+    }
     if (error.type == DioExceptionType.badCertificate ||
         error.error is HandshakeException) {
       return ApiException(
@@ -1245,5 +1130,98 @@ class AstrBotApiClient {
       return int.tryParse(value);
     }
     return null;
+  }
+}
+
+/// Injects the dashboard JWT and transparently re-logs in once when the
+/// server rejects it.
+class _AuthInterceptor extends Interceptor {
+  _AuthInterceptor(this._client, this._provider);
+
+  static const _retryKey = 'astrbot_auth_retried';
+
+  final AstrBotApiClient _client;
+  final AccessTokenProvider _provider;
+
+  @override
+  void onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) {
+    _authorize(options, handler);
+  }
+
+  Future<void> _authorize(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    // The retry path already installed a freshly refreshed token.
+    if (options.extra[_retryKey] == true) {
+      handler.next(options);
+      return;
+    }
+    try {
+      final token = await _provider.accessToken();
+      options.headers['Authorization'] = 'Bearer $token';
+      handler.next(options);
+    } on AuthException catch (error) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: error,
+          message: error.message,
+          type: DioExceptionType.unknown,
+        ),
+        true,
+      );
+    } catch (error) {
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: error,
+          message: error.toString(),
+          type: DioExceptionType.unknown,
+        ),
+        true,
+      );
+    }
+  }
+
+  @override
+  void onError(DioException error, ErrorInterceptorHandler handler) {
+    _retryAfterUnauthorized(error, handler);
+  }
+
+  Future<void> _retryAfterUnauthorized(
+    DioException error,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final isUnauthorized = error.response?.statusCode == 401;
+    final alreadyRetried = error.requestOptions.extra[_retryKey] == true;
+    if (!isUnauthorized || alreadyRetried) {
+      handler.next(error);
+      return;
+    }
+
+    try {
+      final token = await _provider.accessToken(forceRefresh: true);
+      final options = error.requestOptions;
+      options.headers['Authorization'] = 'Bearer $token';
+      options.extra[_retryKey] = true;
+      final response = await _client._dio.fetch<dynamic>(options);
+      handler.resolve(response);
+    } on AuthException catch (authError) {
+      handler.reject(
+        DioException(
+          requestOptions: error.requestOptions,
+          response: error.response,
+          error: authError,
+          message: authError.message,
+          type: error.type,
+        ),
+      );
+    } catch (_) {
+      handler.next(error);
+    }
   }
 }

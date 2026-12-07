@@ -96,7 +96,7 @@ class SessionsController extends StateNotifier<SessionsState> {
     if (client == null) {
       state = state.copyWith(
         loading: false,
-        error: '尚未配置可用的实例或 API Key。',
+        error: '尚未登录，请先在设置中输入面板密码。',
       );
       return;
     }

@@ -29,14 +29,14 @@ class ApiException implements Exception {
     final message = extractMessage(body);
     if (status == 401) {
       return ApiException(
-        message: message ?? 'API Key 无效或已过期，请重新生成后填写。',
+        message: message ?? '登录已失效，请重新输入面板密码。',
         statusCode: status,
       );
     }
     if (status == 403) {
       final scope = _extractScope(body);
       return ApiException(
-        message: message ?? '当前 API Key 缺少所需权限（Scope）。',
+        message: message ?? '当前登录态权限不足。',
         statusCode: status,
         scope: scope,
       );

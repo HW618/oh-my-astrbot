@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oh_my_astrbot/core/auth/auth_service.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/services/tts_service.dart';
@@ -47,7 +48,7 @@ class ProfilesController extends StateNotifier<ProfilesState> {
     return ProfilesState(profiles: profiles, activeId: activeId);
   }
 
-  Future<void> upsert(ServerProfile profile, {String? apiKey}) async {
+  Future<void> upsert(ServerProfile profile) async {
     final profiles = [...state.profiles];
     final index = profiles.indexWhere((item) => item.id == profile.id);
     if (index == -1) {
@@ -61,20 +62,16 @@ class ProfilesController extends StateNotifier<ProfilesState> {
       activeId = profile.id;
       await _bootstrap.profiles.saveActiveId(activeId);
     }
-    if (apiKey != null && apiKey.isNotEmpty) {
-      await _bootstrap.profiles.saveApiKey(profile.id, apiKey);
-    }
     await _bootstrap.profiles.saveProfiles(profiles);
     state = ProfilesState(profiles: profiles, activeId: activeId);
   }
 
-  Future<void> updateProfile(ServerProfile profile) =>
-      upsert(profile, apiKey: null);
+  Future<void> updateProfile(ServerProfile profile) => upsert(profile);
 
   Future<void> delete(String profileId) async {
     final profiles =
         state.profiles.where((profile) => profile.id != profileId).toList();
-    await _bootstrap.profiles.deleteApiKey(profileId);
+    await _bootstrap.profiles.deleteCredentials(profileId);
     var activeId = state.activeId;
     if (activeId == profileId) {
       activeId = profiles.isNotEmpty ? profiles.first.id : null;
@@ -90,17 +87,6 @@ class ProfilesController extends StateNotifier<ProfilesState> {
     }
     await _bootstrap.profiles.saveActiveId(profileId);
     state = ProfilesState(profiles: state.profiles, activeId: profileId);
-  }
-
-  Future<String?> apiKeyFor(String profileId) =>
-      _bootstrap.profiles.readApiKey(profileId);
-
-  Future<String?> apiKeyForActive() async {
-    final active = state.active;
-    if (active == null) {
-      return null;
-    }
-    return _bootstrap.profiles.readApiKey(active.id);
   }
 
   Future<void> markConnected(
@@ -139,12 +125,20 @@ final apiClientProvider = FutureProvider<AstrBotApiClient?>((ref) async {
   if (active == null) {
     return null;
   }
-  final apiKey =
-      await ref.watch(bootstrapProvider).profiles.readApiKey(active.id);
-  if (apiKey == null || apiKey.isEmpty) {
+  final repository = ref.watch(bootstrapProvider).profiles;
+  final auth = AstrBotAuthService(profile: active, repository: repository);
+  if (!await auth.hasStoredPassword()) {
     return null;
   }
-  return AstrBotApiClient(profile: active, apiKey: apiKey);
+  return AstrBotApiClient(profile: active, tokenProvider: auth);
+});
+
+/// Whether a dashboard password is stored for [profileId].
+final hasCredentialsProvider =
+    FutureProvider.autoDispose.family<bool, String>((ref, profileId) async {
+  final repository = ref.watch(bootstrapProvider).profiles;
+  final password = await repository.readPassword(profileId);
+  return password != null && password.isNotEmpty;
 });
 
 class AppSettingsState {

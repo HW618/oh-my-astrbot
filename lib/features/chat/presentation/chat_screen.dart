@@ -542,6 +542,50 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
+    final clientState = ref.watch(apiClientProvider);
+    if (clientState.hasValue && clientState.value == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 42,
+                    color: colors.accent,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '实例需要登录',
+                    style: AppTheme.serif(size: 26, color: colors.ink),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '「${profile.name}」尚未保存面板密码，或登录凭据已被清除。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: colors.muted, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: () => context.push('/connect', extra: profile),
+                    child: const Text('输入面板密码'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => context.push('/settings'),
+                    child: const Text('打开设置'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       key: _scaffoldKey,
       drawer: SessionsDrawer(

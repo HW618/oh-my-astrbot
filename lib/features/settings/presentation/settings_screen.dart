@@ -18,6 +18,10 @@ class SettingsScreen extends ConsumerWidget {
     final profilesState = ref.watch(profilesControllerProvider);
     final settings = ref.watch(settingsControllerProvider);
     final active = profilesState.active;
+    final credentials = active == null
+        ? const AsyncData<bool>(false)
+        : ref.watch(hasCredentialsProvider(active.id));
+    final credentialsSaved = credentials.valueOrNull ?? false;
     final trusted = profilesState.profiles
         .where((profile) => profile.certFingerprint != null)
         .toList();
@@ -237,6 +241,69 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: 24),
+          const SectionLabel(label: '登录'),
+          if (active == null)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.line),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.login_rounded, size: 18, color: colors.subtle),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '尚未选择实例。',
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.line),
+              ),
+              child: Column(
+                children: [
+                  _SettingsTile(
+                    icon: Icons.person_outline_rounded,
+                    title: '面板账号',
+                    subtitle:
+                        '${active.username} · ${credentialsSaved ? '7 天静默登录' : '请重新登录'}',
+                    trailing: AppPill(
+                      label: credentialsSaved ? '已保存密码' : '需登录',
+                      color: credentialsSaved ? colors.success : colors.warning,
+                      background: credentialsSaved
+                          ? colors.successSoft
+                          : colors.warningSoft,
+                      compact: true,
+                    ),
+                  ),
+                  _divider(colors),
+                  _SettingsTile(
+                    icon: Icons.logout_rounded,
+                    title: '退出登录',
+                    subtitle: '删除已保存的面板密码与 JWT',
+                    trailing: TextButton(
+                      onPressed: () => _clearCredentials(context, ref, active),
+                      child: Text(
+                        '清除',
+                        style: TextStyle(fontSize: 11.5, color: colors.danger),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 24),
           const SectionLabel(label: '关于'),
           Container(
             padding: const EdgeInsets.all(16),
@@ -294,6 +361,42 @@ class SettingsScreen extends ConsumerWidget {
 
   Widget _divider(AppColors colors) => Divider(color: colors.line, height: 1);
 
+  Future<void> _clearCredentials(
+    BuildContext context,
+    WidgetRef ref,
+    ServerProfile profile,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('退出登录'),
+        content: Text('删除「${profile.name}」本地保存的面板密码与 JWT？下次使用需要重新登录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(dialogContext).danger,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('清除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    await ref.read(bootstrapProvider).profiles.deleteCredentials(profile.id);
+    ref.invalidate(apiClientProvider);
+    ref.invalidate(hasCredentialsProvider(profile.id));
+    if (context.mounted) {
+      showAppSnack(context, '已清除登录凭据');
+    }
+  }
+
   Future<void> _deleteProfile(
     BuildContext context,
     WidgetRef ref,
@@ -303,7 +406,7 @@ class SettingsScreen extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除实例'),
-        content: Text('删除「${profile.name}」及其本地 API Key？此操作不可撤销。'),
+        content: Text('删除「${profile.name}」及其本地登录凭据？此操作不可撤销。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

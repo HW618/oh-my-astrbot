@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/core/auth/auth_models.dart';
+import 'package:oh_my_astrbot/core/auth/auth_service.dart';
 import 'package:oh_my_astrbot/core/models/scope.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
@@ -21,14 +23,21 @@ class ConnectPage extends ConsumerStatefulWidget {
 
 class _ConnectPageState extends ConsumerState<ConnectPage> {
   late final TextEditingController _urlController;
-  late final TextEditingController _apiKeyController;
+  late final TextEditingController _passwordController;
   late final TextEditingController _usernameController;
   late final TextEditingController _nameController;
+  late final String _profileId;
 
   bool _testing = false;
   bool _saving = false;
-  bool _obscureKey = true;
+  bool _obscurePassword = true;
+  bool _hasStoredPassword = false;
+  bool _checkingStoredPassword = false;
   String? _error;
+  String? _testedPassword;
+  String? _testedUrl;
+  String? _testedUsername;
+  AuthSession? _session;
   ScopeCheckResult? _result;
   String? _certFingerprint;
 
@@ -38,21 +47,32 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
   void initState() {
     super.initState();
     final editing = widget.editing;
+    _profileId =
+        editing?.id ?? 'profile-${DateTime.now().microsecondsSinceEpoch}';
     _urlController = TextEditingController(text: editing?.baseUrl ?? '');
-    _apiKeyController = TextEditingController();
+    _passwordController = TextEditingController();
     _usernameController = TextEditingController(
       text: editing?.username ?? 'admin',
     );
     _nameController = TextEditingController(text: editing?.name ?? '');
     _certFingerprint = editing?.certFingerprint;
     if (editing != null) {
+      _checkingStoredPassword = true;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final key = await ref
-            .read(profilesControllerProvider.notifier)
-            .apiKeyFor(editing.id);
-        if (mounted && key != null) {
-          _apiKeyController.text = key;
+        final repository = ref.read(bootstrapProvider).profiles;
+        String? stored;
+        try {
+          stored = await repository.readPassword(editing.id);
+        } catch (_) {
+          stored = null;
         }
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _checkingStoredPassword = false;
+          _hasStoredPassword = stored != null && stored.isNotEmpty;
+        });
       });
     }
   }
@@ -60,7 +80,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
   @override
   void dispose() {
     _urlController.dispose();
-    _apiKeyController.dispose();
+    _passwordController.dispose();
     _usernameController.dispose();
     _nameController.dispose();
     super.dispose();
@@ -91,7 +111,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
   ServerProfile _buildProfile() {
     return (widget.editing ??
             ServerProfile(
-              id: 'profile-${DateTime.now().microsecondsSinceEpoch}',
+              id: _profileId,
               name: '',
               baseUrl: '',
               username: 'admin',
@@ -116,11 +136,13 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
     if (uri == null || uri.host.isEmpty) {
       return '服务器地址格式不正确';
     }
-    if (_apiKeyController.text.trim().isEmpty) {
-      return '请填写 API Key';
-    }
     if (_usernameController.text.trim().isEmpty) {
       return '请填写用户名';
+    }
+    if (_passwordController.text.trim().isEmpty &&
+        !_hasStoredPassword &&
+        !_checkingStoredPassword) {
+      return '请填写面板密码';
     }
     return null;
   }
@@ -138,47 +160,152 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
     setState(() {
       _testing = true;
       _error = null;
+      _result = null;
+      _session = null;
+      _testedPassword = null;
+      _testedUrl = null;
+      _testedUsername = null;
     });
     HapticFeedback.selectionClick();
+
     final profile = _buildProfile();
-    final apiKey = _apiKeyController.text.trim();
-    final result = await AstrBotApiClient.checkScopes(profile, apiKey);
+    final tls = await AstrBotApiClient.probeTls(
+      profile.baseUrl,
+      pinnedFingerprint: _certFingerprint,
+    );
     if (!mounted) {
       return;
     }
-    if (result.requiresTrust && result.fingerprint != null) {
+    if (tls.requiresTrust && tls.fingerprint != null) {
       setState(() => _testing = false);
       final trusted = await _showCertificateDialog(
-        host: result.host ?? profile.host,
-        fingerprint: result.fingerprint!,
-        message: result.message,
+        host: tls.host ?? profile.host,
+        fingerprint: tls.fingerprint!,
+        message: tls.error,
       );
       if (trusted) {
-        setState(() => _certFingerprint = result.fingerprint);
+        setState(() => _certFingerprint = tls.fingerprint);
         await _testConnection();
       } else {
         setState(() => _error = '已取消信任该证书，无法连接。');
       }
       return;
     }
+    if (!tls.trusted) {
+      setState(() {
+        _testing = false;
+        _error = tls.error ?? '无法建立安全连接。';
+      });
+      return;
+    }
+    if (tls.fingerprint != null) {
+      _certFingerprint = tls.fingerprint;
+    }
+
+    final repository = ref.read(bootstrapProvider).profiles;
+    final auth = AstrBotAuthService(profile: profile, repository: repository);
+    AuthSession? session;
+    try {
+      session = await _login(auth);
+    } on AuthException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _testing = false;
+        _error = error.message;
+      });
+      return;
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _testing = false;
+        _error = '登录失败：$error';
+      });
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    if (session == null) {
+      setState(() => _testing = false);
+      return;
+    }
+
+    final result = await AstrBotApiClient.checkAccess(profile, auth);
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _testing = false;
+      _session = session;
+      _testedPassword = _passwordController.text.trim();
+      _testedUrl = profile.baseUrl;
+      _testedUsername = profile.username;
       _result = result;
       if (result.fingerprint != null) {
         _certFingerprint = result.fingerprint;
       }
       if (!result.reachable) {
-        _error = result.message ?? '连接失败，请检查地址与网络。';
+        _error = result.message ?? '已登录，但连接检查失败。';
       } else if (_nameController.text.trim().isEmpty) {
         _nameController.text = _defaultName();
       }
     });
-    if (!silent && result.reachable && mounted) {
+    if (result.reachable && session.changePasswordHint && mounted) {
       showAppSnack(
         context,
-        '连接成功 · ${result.grantedCount} 个 Scope 可用',
+        '登录成功 · AstrBot 建议尽快修改默认面板密码',
       );
+    } else if (!silent && result.reachable && mounted) {
+      showAppSnack(context, '登录成功 · 7 天内自动续登');
     }
+  }
+
+  /// Logs in and, when the account has TOTP enabled, asks for a code and
+  /// retries. Returns null when the user dismisses the TOTP dialog.
+  Future<AuthSession?> _login(AstrBotAuthService auth) async {
+    final editing = widget.editing;
+    final endpointChanged = editing != null &&
+        (editing.baseUrl != auth.profile.baseUrl ||
+            editing.username != auth.profile.username);
+    var totpCode = '';
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        final password = _passwordController.text.trim();
+        if (password.isNotEmpty) {
+          return await auth.loginWithPassword(
+            password,
+            totpCode: totpCode.isEmpty ? null : totpCode,
+          );
+        }
+        return await auth.ensureSession(
+          forceRefresh: endpointChanged,
+          totpCode: totpCode.isEmpty ? null : totpCode,
+        );
+      } on AuthException catch (error) {
+        if (!error.totpRequired || attempt >= 3) {
+          rethrow;
+        }
+        final code = await _showTotpDialog();
+        if (code == null || code.trim().isEmpty) {
+          setState(() => _error = '已取消 TOTP 验证。');
+          return null;
+        }
+        totpCode = code.trim();
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _showTotpDialog() {
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const TotpDialog(),
+    );
   }
 
   Future<bool> _showCertificateDialog({
@@ -411,7 +538,15 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
       return;
     }
     setState(() => _saving = true);
-    if (_result == null || !_result!.reachable) {
+    final currentPassword = _passwordController.text.trim();
+    final current = _buildProfile();
+    final needsTest = _session == null ||
+        _result == null ||
+        !_result!.reachable ||
+        currentPassword != (_testedPassword ?? '') ||
+        current.baseUrl != _testedUrl ||
+        current.username != _testedUsername;
+    if (needsTest) {
       await _testConnection(silent: true);
       if (!mounted) {
         return;
@@ -420,7 +555,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
         final saveAnyway = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('连接测试未通过'),
+            title: const Text('登录未完成'),
             content: Text(
               _error ?? '无法确认服务器可用，仍要保存这个实例吗？',
             ),
@@ -450,17 +585,14 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
           result?.denied.map((status) => status.definition.id).toList(),
       lastConnectedAt: result?.reachable == true ? DateTime.now() : null,
     );
-    final hadProfiles =
-        ref.read(profilesControllerProvider).profiles.isNotEmpty;
-    await ref.read(profilesControllerProvider.notifier).upsert(
-          profile,
-          apiKey: _apiKeyController.text.trim(),
-        );
+    await ref.read(profilesControllerProvider.notifier).upsert(profile);
+    ref.invalidate(hasCredentialsProvider(profile.id));
+    ref.invalidate(apiClientProvider);
     if (!mounted) {
       return;
     }
     showAppSnack(context, result?.reachable == true ? '实例已连接' : '实例已保存');
-    if (hadProfiles && (_isEditing || Navigator.of(context).canPop())) {
+    if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {
       context.go('/chat');
@@ -615,9 +747,9 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       ),
                       const SizedBox(height: 14),
                       _FieldLabel(
-                        label: 'API KEY',
+                        label: '面板密码',
                         trailing: Text(
-                          'abk_…',
+                          _hasStoredPassword ? '已保存' : '7 天免登录',
                           style: AppTheme.mono(
                             size: 9.5,
                             color: colors.subtle,
@@ -625,15 +757,17 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                         ),
                       ),
                       _InputShell(
-                        icon: Icons.key_rounded,
-                        controller: _apiKeyController,
-                        hint: 'abk_xxxxxxxxxxxxxxxx',
-                        obscureText: _obscureKey,
+                        icon: Icons.lock_outline_rounded,
+                        controller: _passwordController,
+                        hint: _hasStoredPassword
+                            ? '留空沿用已保存的密码'
+                            : '输入 AstrBot 面板登录密码',
+                        obscureText: _obscurePassword,
                         suffix: IconButton(
-                          onPressed: () =>
-                              setState(() => _obscureKey = !_obscureKey),
+                          onPressed: () => setState(
+                              () => _obscurePassword = !_obscurePassword),
                           icon: Icon(
-                            _obscureKey
+                            _obscurePassword
                                 ? Icons.visibility_off_outlined
                                 : Icons.visibility_outlined,
                             size: 17,
@@ -642,6 +776,17 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                           splashRadius: 18,
                         ),
                       ),
+                      if (_hasStoredPassword) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '已保存面板密码；留空不会覆盖，登录后 7 天内自动续登。',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            height: 1.5,
+                            color: colors.subtle,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -675,9 +820,9 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       ),
                       const SizedBox(height: 16),
                       _FieldLabel(
-                        label: '权限预检',
+                        label: '登录态能力',
                         trailing: Text(
-                          _result == null ? '待检测' : '$granted 可用 · $denied 受限',
+                          _result == null ? '待登录' : '$granted 可用 · $denied 受限',
                           style: TextStyle(
                             fontSize: 10.5,
                             color: _result == null
@@ -705,10 +850,10 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                           icon: Icons.check_circle_outline_rounded,
                           color: colors.success,
                           background: colors.successSoft,
-                          title: '连接成功 · $granted 个 Scope 可用',
+                          title: '登录成功 · 管理员全权限',
                           detail: denied == 0
-                              ? '对话、文件、配置与人格模块已就绪。'
-                              : '以下权限受限：${_result!.denied.map((s) => s.definition.id).join('、')}。缺少写权限的入口会自动降级。',
+                              ? '面板密码已保存，JWT 过期后会自动重新登录；对话、人格、计划任务等能力全部可用。'
+                              : '以下能力受限：${_result!.denied.map((s) => s.definition.id).join('、')}。',
                         ),
                       ],
                       if (_error != null) ...[
@@ -717,7 +862,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                           icon: Icons.error_outline_rounded,
                           color: colors.danger,
                           background: colors.dangerSoft,
-                          title: '连接未完成',
+                          title: '登录未完成',
                           detail: _error!,
                         ),
                       ],
@@ -741,7 +886,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                                     Icon(Icons.monitor_heart_outlined,
                                         size: 18),
                                     SizedBox(width: 8),
-                                    Text('测试连接'),
+                                    Text('登录并测试'),
                                   ],
                                 ),
                         ),
@@ -776,25 +921,9 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                               size: 14, color: colors.subtle),
                           const SizedBox(width: 7),
                           Expanded(
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  const TextSpan(
-                                    text:
-                                        'API Key 存储于 Android Keystore / iOS Keychain，日志自动掩码为 ',
-                                  ),
-                                  TextSpan(
-                                    text: 'abk_***',
-                                    style: AppTheme.mono(
-                                      size: 10,
-                                      color: colors.muted,
-                                    ),
-                                  ),
-                                  const TextSpan(
-                                    text: '。自签名证书仅按指纹放行。',
-                                  ),
-                                ],
-                              ),
+                            child: Text(
+                              '面板密码与登录 JWT 存储于 Android Keystore / iOS Keychain；'
+                              'JWT 7 天过期后会用已保存的密码自动续登。自签名证书仅按指纹放行。',
                               style: TextStyle(
                                 fontSize: 10.8,
                                 height: 1.55,
@@ -1057,6 +1186,60 @@ class _ResultCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class TotpDialog extends StatefulWidget {
+  const TotpDialog({super.key});
+
+  @override
+  State<TotpDialog> createState() => _TotpDialogState();
+}
+
+class _TotpDialogState extends State<TotpDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final code = _controller.text.trim();
+    if (code.isEmpty) {
+      return;
+    }
+    Navigator.of(context).pop(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('两步验证'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.text,
+        enableSuggestions: false,
+        autocorrect: false,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        decoration: const InputDecoration(
+          hintText: '6 位 TOTP 验证码或恢复码',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('验证'),
+        ),
+      ],
     );
   }
 }

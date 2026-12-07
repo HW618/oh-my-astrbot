@@ -20,11 +20,11 @@ AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Pr
 
 ### 1.2 产品定位与设计原则
 - **定位**：**AstrBot 的 AI 原生移动工作台**——复刻 Claude Mobile 极简、温润、低认知负担的阅读与交互质感，释放 AstrBot 自托管 Agent 的全量能力。
-- **目标用户（v1.0 首期）**：**个人 / 极客管理员用户**（拥有高权限 API Key Scope，需要在移动端完成深度对话、模型/人格切换、Artifact 预览以及轻量运维）。
+- **目标用户（v1.0 首期）**：**个人 / 极客管理员用户**（使用 AstrBot Dashboard 管理员账号登录，需要在移动端完成深度对话、模型/人格切换、Artifact 预览以及轻量运维）。
 - **设计原则**：
   1. **阅读优先**：大篇幅输出保持清晰排版、暖纸感配色与零视觉噪音。
   2. **透明可控**：Agent 的“思考过程”与“工具/MCP 调用”可实时感知且默认可折叠，不淹没正文。
-  3. **权限感知与优雅降级**：若某个 API Key 缺少特定 Scope（接口返回 `403 Insufficient API key scope`），对应入口自动隐藏或提示所需 Scope，不阻塞主对话；无 `x-astrbot-scope` 的接口（仅 WebUI 登录态可用）提供端侧替代或可选登录入口。
+  3. **登录态全能力与优雅降级**：客户端使用面板用户名/密码登录，服务端 JWT 默认拥有全部 OpenAPI 能力；当登录过期或返回 `401/403` 时，优先静默续登，失败则引导用户重新输入密码，不阻塞已有会话阅读。
 
 ---
 
@@ -34,7 +34,7 @@ AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Pr
 
 | 里程碑 | 核心目标 | 交付范围 |
 | :--- | :--- | :--- |
-| **M1（v1.0-alpha）**<br>核心对话闭环 | 跑通自托管连接、SSE 流式对话与会话管理 | • 多服务器 Profile 管理（HTTP / 自签 HTTPS 指纹确认 / Scope 体检，支持 `chat:admin`）<br>• `POST /api/v1/chat` SSE 流式渲染 + 块级 Markdown/代码高亮<br>• Thinking 思考过程 & Tool Call/MCP 折叠卡片<br>• 侧边栏会话管理（列表/新建/重命名/删除/批量删除）<br>• 相册/拍照/文件上传（`/api/v1/file`）与图片预览 |
+| **M1（v1.0-alpha）**<br>核心对话闭环 | 跑通自托管连接、SSE 流式对话与会话管理 | • 多服务器 Profile 管理（HTTP / 自签 HTTPS 指纹确认 / 面板账号登录与 7 天 JWT 静默续登）<br>• `POST /api/v1/chat` SSE 流式渲染 + 块级 Markdown/代码高亮<br>• Thinking 思考过程 & Tool Call/MCP 折叠卡片<br>• 侧边栏会话管理（列表/新建/重命名/删除/批量删除）<br>• 相册/拍照/文件上传（`/api/v1/file`）与图片预览 |
 | **M2（v1.0-beta）**<br>Claude 质感补完 | 补齐模型人格切换、中断续传与富内容预览 | • 显式停止生成（`POST .../stop`）、断线续接流（`GET /api/v1/chat/runs/{run_id}/stream`）、消息编辑与重生成（`PATCH` / `POST .../regenerate`）<br>• 会话内快捷切换 Config Profile / Persona / 模型（基于 `config_id`、`SessionRuleRequest` 与重生成 `selected_provider`/`selected_model`）<br>• 轻量 Artifact 预览（HTML/SVG/Mermaid 应用内沙箱 WebView） |
 | **M3（v1.0-rc）**<br>效率与运维增强 | 补齐语音交互与 AstrBot 轻运维 | • 端侧语音转文字（STT）输入与 TTS 朗读（可选增强服务端 `/api/v1/chat/transcriptions`）<br>• 轻运维面板（Bot 状态与启停、MCP/Plugin/Skill 开关、主动向 IM UMO 发消息 `POST /api/v1/im/messages`）<br>• 暖灰纸感浅色 & 深邃暗黑双主题打磨、触觉反馈 |
 | **M4（v1.1）**<br>iOS 与进阶生态 | iOS 跨端扩展 + Claude 进阶特性 | • iOS 工程生成、Keychain 适配、ATS HTTPS 策略与 Cupertino 细节<br>• 可选扩展：Chat Projects 项目工作区（`/api/v1/chat/projects*`）与划词子线程（`/api/v1/chat/threads*`） |
@@ -45,8 +45,8 @@ AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Pr
 
 ```mermaid
 flowchart LR
-    Launch["启动检查本地 ServerProfile"] -->|"无实例配置"| Onboarding["实例配置页 (URL / API Key / Username)"]
-    Onboarding -->|"连通性与 Scope 体检通过"| Chat["主对话工作台 (ChatScreen)"]
+    Launch["启动检查本地 ServerProfile"] -->|"无实例配置"| Onboarding["实例配置页 (URL / 用户名 / 面板密码)"]
+    Onboarding -->|"登录与能力体检通过"| Chat["主对话工作台 (ChatScreen)"]
     Launch -->|"已有默认实例"| Chat
     Chat <-->|"左滑 / 按钮"| Drawer["会话历史抽屉 (SessionsDrawer)"]
     Chat <-->|"顶部胶囊"| Selector["Config / Persona / 模型切换弹窗"]
@@ -64,14 +64,17 @@ flowchart LR
 - **核心字段**：
   - 实例名称（如 `Home AstrBot`）
   - 服务器地址（支持 `http://` 内网地址与 `https://` 域名）
-  - API Key（格式如 `abk_xxx`，持久化于 Android Keystore / iOS Keychain）
-  - `username`（`OpenApiChatRequest` 的会话所有者标识）
-  - > **管理员 `chat:admin` 提示**：根据 AstrBot OpenAPI 规范，当 `username` 为已配置的 AstrBot 管理员 ID 时，API Key 必须包含敏感子权限 `chat:admin`，配置页需在提示文案中明确标注。
+  - 用户名（AstrBot Dashboard 管理员账号，同时作为 `OpenApiChatRequest` 的会话所有者标识）
+  - 面板密码（持久化于 Android Keystore / iOS Keychain，不落盘到 `SharedPreferences`）
+  - > **登录说明**：客户端调用 `POST /api/v1/auth/login`（`username`、`password`，可选 `code` 用于 TOTP）获取 7 天有效期的 JWT。服务端对 JWT 登录态授予 `scopes=["*"]`，无需再申请或勾选 API Key Scope。
 - **自签证书与内网安全策略**：
   - 默认遵循系统证书校验。
   - 当检测到自签 HTTPS 证书或域名不匹配时，弹出包含**服务器域名与证书 SHA-256 指纹**的确认弹窗；仅在用户明确勾选“信任此自签名证书”后放行该实例指纹，禁止全局跳过 SSL 校验。
-- **连通性与 Scope 自检**：
-  - 保存前探测关键接口（如 `GET /api/v1/chat/configs`、`GET /api/v1/personas`、`GET /api/v1/providers`、`GET /api/v1/bots`、`GET /api/v1/mcp/servers`、`GET /api/v1/plugins`、`GET /api/v1/skills`、`GET /api/v1/im/bots`）以识别当前 Key 权限分布；遇到 `403 Insufficient API key scope` 时给出明确权限补齐指引。
+- **登录态维护与能力自检**：
+  - 登录成功后同时保存 JWT、过期时间与面板密码；启动时解析 JWT `exp`，未过期直接复用，过期或接口返回 `401` 时使用已保存的密码静默重新登录并重试一次。
+  - 保存前探测 `GET /api/v1/chat/sessions`：`200` 表示登录态有效并展示“管理员全权限”，`401` 提示登录失效，网络/TLS 错误单独区分。
+  - 若实例开启 TOTP，连接页弹出动态验证码输入框；静默续登无法提供验证码时提示用户重新登录。
+  - 退出登录仅清除本地 JWT 与密码，不影响服务端会话。
 
 ### FR-02：Claude 风格流式对话引擎与断点续传（M1 + M2）
 - **对话发送与流式渲染**：
@@ -156,13 +159,13 @@ flowchart LR
 | :--- | :--- |
 | **性能** | • 冷启动到可交互页面 `< 1.5s`（本地缓存优先渲染）。<br>• 流式输出期间帧率稳定，长对话（100+ 轮）采用 `ListView.builder` 虚拟化与块级 Markdown 缓存。 |
 | **网络容错** | • 支持配置连接超时、SSE 心跳保活、断网离线提示 Banner。<br>• 切后台恢复优先走 `GET /api/v1/chat/runs/{run_id}/stream` 续传，兜底拉取会话详情。 |
-| **安全性** | • API Key 严禁明文存入 `SharedPreferences`，必须使用 `flutter_secure_storage`（Android Keystore / iOS Keychain）。<br>• 日志脱敏：调试日志自动掩码 `abk_***`。 |
+| **安全性** | • 面板密码与 JWT 严禁明文存入 `SharedPreferences`，必须使用 `flutter_secure_storage`（Android Keystore / iOS Keychain）。<br>• 日志脱敏：调试日志不输出密码、JWT 与 `Authorization` 头。 |
 | **跨端架构** | • 所有平台相关能力（文件选择、存储、证书弹窗、WebView、语音）通过抽象接口隔离在 `core/` 与 Service 层，确保后续 `flutter build ios` 无业务层重构成本。 |
 
 ---
 
 ## 7. M1 编码前最终联调动作
 
-接口路径、Scope 与请求体均已通过 `openapi.json` 核实（详见 [API_MAPPING.md](./API_MAPPING.md)）。M1 编码启动前只需对你的运行实例做 **1 次实机抓包**，补齐两份响应样例 JSON：
+接口路径、Scope 与请求体均已通过 `openapi.json` 核实（详见 [API_MAPPING.md](./API_MAPPING.md)）。客户端鉴权已统一为面板用户名/密码登录 + JWT；M1 编码启动前只需对你的运行实例做 **1 次实机抓包**，补齐两份响应样例 JSON：
 1. `POST /api/v1/chat`（`enable_streaming: true`）真实 SSE 事件流样本（用于编写流式解析器单元测试）。
 2. `GET /api/v1/chat/sessions` 与 `GET /api/v1/chat/sessions/{session_id}` 真实响应 JSON 样本（用于生成 Dart DTO 与分页逻辑）。

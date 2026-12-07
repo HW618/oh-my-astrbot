@@ -5,17 +5,18 @@ import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/storage/secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persists non-sensitive profile metadata in SharedPreferences while API keys
-/// live in Android Keystore / iOS Keychain via [SecureCredentialStorage].
+/// Persists non-sensitive profile metadata in SharedPreferences while the
+/// dashboard password and JWT live in Android Keystore / iOS Keychain via
+/// [CredentialStore].
 class ProfileRepository {
   ProfileRepository({
     required SharedPreferences preferences,
-    SecureCredentialStorage? secureStorage,
+    CredentialStore? secureStorage,
   })  : _preferences = preferences,
         _secureStorage = secureStorage ?? SecureCredentialStorage();
 
   final SharedPreferences _preferences;
-  final SecureCredentialStorage _secureStorage;
+  final CredentialStore _secureStorage;
 
   static const _profilesKey = 'astrbot_profiles_v1';
   static const _activeKey = 'astrbot_active_profile_v1';
@@ -57,14 +58,33 @@ class ProfileRepository {
     }
   }
 
-  Future<void> saveApiKey(String profileId, String apiKey) =>
-      _secureStorage.saveApiKey(profileId, apiKey);
+  Future<void> savePassword(String profileId, String password) =>
+      _secureStorage.savePassword(profileId, password);
 
-  Future<String?> readApiKey(String profileId) =>
-      _secureStorage.readApiKey(profileId);
+  Future<String?> readPassword(String profileId) =>
+      _secureStorage.readPassword(profileId);
 
-  Future<void> deleteApiKey(String profileId) =>
-      _secureStorage.deleteApiKey(profileId);
+  Future<void> deletePassword(String profileId) =>
+      _secureStorage.deletePassword(profileId);
+
+  Future<void> saveSession(
+    String profileId,
+    String token,
+    DateTime expiresAt,
+  ) =>
+      _secureStorage.saveSession(profileId, token, expiresAt);
+
+  Future<String?> readToken(String profileId) =>
+      _secureStorage.readToken(profileId);
+
+  Future<DateTime?> readTokenExpiry(String profileId) =>
+      _secureStorage.readTokenExpiry(profileId);
+
+  Future<void> deleteSession(String profileId) =>
+      _secureStorage.deleteSession(profileId);
+
+  Future<void> deleteCredentials(String profileId) =>
+      _secureStorage.deleteCredentials(profileId);
 }
 
 class SettingsRepository {

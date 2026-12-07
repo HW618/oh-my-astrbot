@@ -32,8 +32,9 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
   Future<void> _refresh() => ref.read(opsControllerProvider.notifier).load();
 
   bool _denied(String scope) {
-    final profile = ref.read(activeProfileProvider);
-    return profile?.deniedScopes.contains(scope) ?? false;
+    // Dashboard JWT sessions carry every scope. Stale API-key scope snapshots
+    // must not lock the panel; a genuine 403 is surfaced by the request itself.
+    return false;
   }
 
   Future<void> _toggleBot(BotInfo bot, bool value) async {
@@ -358,7 +359,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
         trailing: '${snapshot.onlineBotCount}/${snapshot.bots.length} 在线',
       ),
       if (denied.contains('bot'))
-        const _EmptyHint(text: '当前 API Key 缺少 bot Scope，无法启停 Bot。'),
+        const _EmptyHint(text: '当前登录态缺少 Bot 权限，无法启停 Bot。'),
       if (snapshot.bots.isEmpty)
         const _EmptyHint(text: '暂无 Bot 数据。')
       else
@@ -384,7 +385,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
         trailing: '${snapshot.onlineMcpCount} 在线',
       ),
       if (denied.contains('mcp'))
-        const _EmptyHint(text: '当前 API Key 缺少 mcp Scope，无法启停 MCP。'),
+        const _EmptyHint(text: '当前登录态缺少 MCP 权限，无法启停 MCP。'),
       if (snapshot.mcpServers.isEmpty)
         const _EmptyHint(text: '暂无 MCP Server 数据。')
       else
@@ -411,7 +412,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
             '${snapshot.enabledPluginCount} 启用 · ${snapshot.failedPluginCount} 失败',
       ),
       if (denied.contains('plugin'))
-        const _EmptyHint(text: '当前 API Key 缺少 plugin Scope，无法启停插件。'),
+        const _EmptyHint(text: '当前登录态缺少插件权限，无法启停插件。'),
       if (snapshot.plugins.isEmpty)
         const _EmptyHint(text: '暂无插件数据。')
       else
@@ -437,7 +438,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
         trailing: '${snapshot.skills.length} 个',
       ),
       if (denied.contains('skill'))
-        const _EmptyHint(text: '当前 API Key 缺少 skill Scope，无法启停 Skill。'),
+        const _EmptyHint(text: '当前登录态缺少 Skill 权限，无法启停 Skill。'),
       if (snapshot.skills.isEmpty)
         const _EmptyHint(text: '暂无 Skill 数据。')
       else
@@ -753,7 +754,7 @@ class _LockBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '当前 API Key 缺少 ${scopes.join(' / ')} 写权限：可查看状态，但对应启停操作将失败。',
+              '当前登录态缺少 ${scopes.join(' / ')} 写权限：可查看状态，但对应启停操作将失败。',
               style: TextStyle(
                 fontSize: 11,
                 height: 1.5,
@@ -1360,7 +1361,7 @@ class _ImMessageSheetState extends ConsumerState<ImMessageSheet> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '当前 API Key 缺少 im Scope，发送将失败。',
+                    '当前登录态缺少 IM 权限，发送将失败。',
                     style: TextStyle(fontSize: 11, color: colors.danger),
                   ),
                 ),

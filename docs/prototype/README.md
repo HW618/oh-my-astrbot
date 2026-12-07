@@ -2,6 +2,8 @@
 
 本文件是 `index.html` 高保真原型与 Flutter 实现之间的交接说明。原型用于锁定信息架构、视觉语言与关键交互，不包含真实网络请求。
 
+> **鉴权差异**：原型连接页仍展示旧的 API Key 字段。Flutter 实现已改为 Dashboard 用户名 + 面板密码登录，并以 7 天 JWT 静默续登（见根目录 [README](../../README.md) 的“鉴权模型”）。
+
 原型的设计工作区位于 Open Design 项目 `Oh My AstrBot`（`/Users/user/Documents/openlist-client/design/opendesign/oh-my-astrbot`）。本目录中的 `index.html` 是从该工作区导出的实现基线；若继续调整视觉，请在 Open Design 中修改后重新导出。
 
 ## 1. 参考来源

@@ -758,7 +758,7 @@ class _ModelPickerSheet extends StatelessWidget {
           child: models.isEmpty
               ? Center(
                   child: Text(
-                    '当前 API Key 无法读取模型列表（需要 provider Scope）。',
+                    '当前登录态无法读取模型列表。',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: colors.muted, fontSize: 12),
                   ),
@@ -983,7 +983,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Text(
-                          '当前 API Key 无 provider Scope，仍可使用当前配置重新生成。',
+                          '当前登录态无法读取 Provider，仍可使用当前配置重新生成。',
                           style: TextStyle(
                             fontSize: 11,
                             color: colors.subtle,

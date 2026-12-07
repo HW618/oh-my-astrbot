@@ -1,7 +1,7 @@
-/// The API scopes exposed by AstrBot OpenAPI v1.
+/// The capabilities exposed by AstrBot OpenAPI v1.
 ///
-/// Each scope maps to a representative probe endpoint. A 403 response means the
-/// API key is missing the scope; a successful response means it is granted.
+/// Dashboard JWT sessions always carry every capability; the list is kept for
+/// the connection summary and for legacy profile snapshots.
 class ScopeDefinition {
   const ScopeDefinition({
     required this.id,
@@ -29,7 +29,7 @@ const List<ScopeDefinition> kAstrBotScopes = [
     id: 'chat:admin',
     label: '管理员对话',
     probePath: '/chat/sessions',
-    description: '以管理员 username 发起对话时必须勾选',
+    description: '管理员身份下的会话与敏感管理能力',
   ),
   ScopeDefinition(
     id: 'file',
