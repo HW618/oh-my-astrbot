@@ -16,3 +16,21 @@
 
 提交前必须移除：账号、密码、JWT、会话标题、消息正文、附件 URL、UMO、内部主机名。
 保留：字段名、类型、分页包装、时间格式、错误结构。
+
+## 抓取真实样本
+
+```bash
+ASTRBOT_BASE_URL=http://192.168.1.10:6185 \
+ASTRBOT_USERNAME=admin \
+ASTRBOT_PASSWORD=面板密码 \
+ASTRBOT_SESSION_ID=一个已有会话ID \
+dart run tool/capture_fixtures.dart
+```
+
+抓取 SSE 会向实例发送一条消息，需显式开启：
+
+```bash
+ASTRBOT_CAPTURE_CHAT=1 ASTRBOT_CAPTURE_MESSAGE="fixture capture ping" ...
+```
+
+自签名 HTTPS 加 `ASTRBOT_INSECURE=1`（仅抓包时使用）。输出写入 `raw/`，脱敏后再复制到 `sanitized/`。
