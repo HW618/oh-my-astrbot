@@ -2,7 +2,7 @@
 
 一个面向 **AstrBot** 自托管实例的 AI 原生移动客户端，使用 Flutter 构建，Android 优先，交互与阅读体验对标 Claude Mobile。客户端直接连接 AstrBot OpenAPI v1（`/api/v1`），使用 Dashboard 管理员账号登录，不要求单独生成 API Key。
 
-> **当前状态（2026-12-07）**：`dev` 分支，应用版本 `0.1.0+1`，处于 v1.0 稳定化阶段。`flutter analyze` 无告警，`flutter test` 86 项全部通过。
+> **当前状态（2026-12-09）**：`dev` 分支，应用版本 `0.1.1+2`，处于 v1.0 稳定化阶段。`flutter analyze` 无告警，`flutter test` 148 项全部通过。
 >
 > 已实现与未实现边界以 [实现状态](docs/IMPLEMENTATION_STATUS.md) 为准；产品意图见 [PRD](docs/PRD.md)，接口契约见 [API 映射](docs/API_MAPPING.md)。
 
