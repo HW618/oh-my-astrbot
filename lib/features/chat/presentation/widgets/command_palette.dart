@@ -27,17 +27,43 @@ class CommandPalette extends ConsumerWidget {
     final colors = AppColors.of(context);
     final catalog = ref.watch(commandCatalogProvider);
     final loaded = catalog.valueOrNull;
+    final needle = query.trim().toLowerCase();
     final commands = loaded == null
         ? const <ChatCommand>[]
-        : loaded.commands.where((command) => command.matches(query)).toList();
+        : (needle.isEmpty
+            ? loaded.commands
+            : loaded.commands
+                .where((command) => command.matches(needle))
+                .toList());
     final skills = loaded == null
         ? const <SkillInfo>[]
-        : loaded.skills
-            .where((skill) => _matchesSkill(skill, query))
-            .toList();
+        : (needle.isEmpty
+            ? loaded.skills
+            : loaded.skills
+                .where((skill) => _matchesSkill(skill, needle))
+                .toList());
 
     final loading = catalog.isLoading && loaded == null;
     final empty = !loading && commands.isEmpty && skills.isEmpty;
+
+    final visibleCommands = commands.take(40).toList();
+    final visibleSkills = skills.take(12).toList();
+    final rows = <Object>[
+      if (visibleCommands.isNotEmpty) ...[
+        _HeaderItem(
+          label: '命令',
+          trailing: '${commands.length} 个 · 全局可用',
+        ),
+        ...visibleCommands,
+      ],
+      if (visibleSkills.isNotEmpty) ...[
+        _HeaderItem(
+          label: '技能',
+          trailing: '${skills.length} 个 · 由模型自动调用',
+        ),
+        ...visibleSkills,
+      ],
+    ];
 
     // Keep the panel short enough that the message list still has room while
     // the keyboard is open.
@@ -79,38 +105,32 @@ class CommandPalette extends ConsumerWidget {
                         ? '无法读取命令列表，请检查实例连接'
                         : '没有匹配的命令',
                   )
-                : ListView(
+                : ListView.builder(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     shrinkWrap: true,
-                    children: [
-                      if (commands.isNotEmpty) ...[
-                        _SectionHeader(
-                          label: '命令',
-                          trailing: '${commands.length} 个 · 全局可用',
-                        ),
-                        for (final command in commands.take(40))
-                          _CommandTile(
-                            command: command,
-                            onTap: () => onSelect(command),
-                          ),
-                      ],
-                      if (skills.isNotEmpty) ...[
-                        _SectionHeader(
-                          label: '技能',
-                          trailing: '${skills.length} 个 · 由模型自动调用',
-                        ),
-                        for (final skill in skills.take(12))
-                          _SkillTile(skill: skill),
-                        const SizedBox(height: 4),
-                      ],
-                    ],
+                    itemCount: rows.length,
+                    itemBuilder: (context, index) {
+                      final item = rows[index];
+                      if (item is _HeaderItem) {
+                        return _SectionHeader(
+                          label: item.label,
+                          trailing: item.trailing,
+                        );
+                      }
+                      if (item is ChatCommand) {
+                        return _CommandTile(
+                          command: item,
+                          onTap: () => onSelect(item),
+                        );
+                      }
+                      return _SkillTile(skill: item as SkillInfo);
+                    },
                   ),
       ),
     );
   }
 
-  bool _matchesSkill(SkillInfo skill, String query) {
-    final needle = query.trim().toLowerCase();
+  bool _matchesSkill(SkillInfo skill, String needle) {
     if (needle.isEmpty) {
       return true;
     }
@@ -119,6 +139,13 @@ class CommandPalette extends ConsumerWidget {
     }
     return (skill.description ?? '').toLowerCase().contains(needle);
   }
+}
+
+class _HeaderItem {
+  const _HeaderItem({required this.label, required this.trailing});
+
+  final String label;
+  final String trailing;
 }
 
 class _SectionHeader extends StatelessWidget {

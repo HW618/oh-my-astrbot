@@ -99,11 +99,13 @@ class Composer extends StatefulWidget {
 class _ComposerState extends State<Composer> {
   bool _canSend = false;
   bool _uploading = false;
+  late String _lastText;
 
   @override
   void initState() {
     super.initState();
-    _sync();
+    _lastText = widget.controller.text;
+    _sync(notifyChanged: false);
     widget.controller.addListener(_sync);
   }
 
@@ -112,6 +114,7 @@ class _ComposerState extends State<Composer> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_sync);
+      _lastText = widget.controller.text;
       widget.controller.addListener(_sync);
     }
     _uploading = widget.attachments.any((item) => item.uploading);
@@ -119,8 +122,9 @@ class _ComposerState extends State<Composer> {
         widget.attachments.any((item) => item.ref != null);
   }
 
-  void _sync() {
-    final hasText = widget.controller.text.trim().isNotEmpty;
+  void _sync({bool notifyChanged = true}) {
+    final currentText = widget.controller.text;
+    final hasText = currentText.trim().isNotEmpty;
     final hasAttachment = widget.attachments.any((item) => item.ref != null);
     final uploading = widget.attachments.any((item) => item.uploading);
     final next = (hasText || hasAttachment) && !uploading;
@@ -130,7 +134,10 @@ class _ComposerState extends State<Composer> {
         _uploading = uploading;
       });
     }
-    widget.onChanged(widget.controller.text);
+    if (notifyChanged && currentText != _lastText) {
+      _lastText = currentText;
+      widget.onChanged(currentText);
+    }
   }
 
   @override
@@ -417,6 +424,33 @@ class _AttachmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final path = attachment.localPath;
+    final cachePx =
+        (58 * MediaQuery.devicePixelRatioOf(context)).round().clamp(58, 256);
+    final fallback = Center(
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.insert_drive_file_outlined,
+              size: 18,
+              color: colors.muted,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              truncateText(attachment.name, 8),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 8.5,
+                color: colors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -431,33 +465,15 @@ class _AttachmentTile extends StatelessWidget {
               color: attachment.error != null ? colors.danger : colors.line,
             ),
           ),
-          child: attachment.isImage && path != null && File(path).existsSync()
-              ? Image.file(File(path), fit: BoxFit.cover)
-              : Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 18,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          truncateText(attachment.name, 8),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          child: attachment.isImage && path != null && path.isNotEmpty
+              ? Image.file(
+                  File(path),
+                  fit: BoxFit.cover,
+                  cacheWidth: cachePx,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => fallback,
+                )
+              : fallback,
         ),
         if (attachment.uploading)
           Positioned.fill(

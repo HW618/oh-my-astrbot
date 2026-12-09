@@ -234,7 +234,11 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
       return;
     }
 
-    final result = await AstrBotApiClient.checkAccess(profile, auth);
+    final result = await AstrBotApiClient.checkAccess(
+      profile,
+      auth,
+      verifiedTls: tls,
+    );
     if (!mounted) {
       return;
     }

@@ -300,31 +300,51 @@ class _LoadingDotsState extends State<LoadingDots>
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final color = widget.color ?? colors.accent;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(3, (index) {
-            final phase = (_controller.value - index * 0.18) % 1;
-            final opacity =
-                0.25 + 0.75 * (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
-            return Padding(
-              padding: EdgeInsets.symmetric(horizontal: widget.size * 0.28),
-              child: Container(
-                width: widget.size,
-                height: widget.size,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: opacity),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            );
-          }),
-        );
-      },
+    final step = widget.size * 0.56;
+    final width = widget.size * 3 + step * 3;
+    return RepaintBoundary(
+      child: CustomPaint(
+        size: Size(width, widget.size),
+        painter: _LoadingDotsPainter(
+          animation: _controller,
+          size: widget.size,
+          color: color,
+        ),
+      ),
     );
   }
+}
+
+class _LoadingDotsPainter extends CustomPainter {
+  _LoadingDotsPainter({
+    required this.animation,
+    required this.size,
+    required this.color,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final double size;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size canvasSize) {
+    final radius = size / 2;
+    final hPad = size * 0.28;
+    final paint = Paint();
+    final value = animation.value;
+    for (var index = 0; index < 3; index++) {
+      final phase = (value - index * 0.18) % 1;
+      final opacity =
+          0.25 + 0.75 * (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
+      paint.color = color.withValues(alpha: opacity);
+      final cx = hPad + radius + index * (size + hPad * 2);
+      canvas.drawCircle(Offset(cx, radius), radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LoadingDotsPainter oldDelegate) =>
+      oldDelegate.size != size || oldDelegate.color != color;
 }
 
 void showAppSnack(BuildContext context, String message, {bool error = false}) {

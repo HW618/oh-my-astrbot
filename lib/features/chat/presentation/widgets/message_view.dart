@@ -14,7 +14,7 @@ import 'package:oh_my_astrbot/shared/utils/formatters.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:oh_my_astrbot/shared/widgets/markdown_message.dart';
 
-class MessageListView extends StatelessWidget {
+class MessageListView extends StatefulWidget {
   const MessageListView({
     super.key,
     required this.messages,
@@ -39,7 +39,18 @@ class MessageListView extends StatelessWidget {
   final ValueChanged<ChatMessage>? onEditUser;
 
   @override
-  Widget build(BuildContext context) {
+  State<MessageListView> createState() => _MessageListViewState();
+}
+
+class _MessageListViewState extends State<MessageListView> {
+  List<ChatMessage>? _lastMessages;
+  List<Object> _items = const [];
+
+  List<Object> _buildItems(List<ChatMessage> messages) {
+    if (identical(messages, _lastMessages)) {
+      return _items;
+    }
+    _lastMessages = messages;
     final items = <Object>[];
     DateTime? previousDay;
     for (final message in messages) {
@@ -54,16 +65,22 @@ class MessageListView extends StatelessWidget {
       }
       items.add(message);
     }
+    return _items = items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _buildItems(widget.messages);
 
     // A recovery started before any assistant bubble exists (cold start with
     // only the user message restored) still needs to show its status, so it
     // gets a trailing row of its own instead of being attached to a message.
-    final standaloneRecovery = recoveryPhase != ChatRecoveryPhase.none &&
+    final standaloneRecovery = widget.recoveryPhase != ChatRecoveryPhase.none &&
         (items.isEmpty ||
             (items.last is ChatMessage && (items.last as ChatMessage).isUser));
 
     return ListView.builder(
-      controller: scrollController,
+      controller: widget.scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
@@ -75,35 +92,120 @@ class MessageListView extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: ChatRecoveryStatus(
-              phase: recoveryPhase,
-              serverRunning: serverRunning,
+              phase: widget.recoveryPhase,
+              serverRunning: widget.serverRunning,
             ),
           );
         }
         final item = items[index];
         if (item is DateTime) {
-          return _DayDivider(date: item);
+          return _DayDivider(
+            key: ValueKey<int>(item.millisecondsSinceEpoch),
+            date: item,
+          );
         }
         final message = item as ChatMessage;
         final isLast = index == items.length - 1;
-        return MessageView(
-          message: message,
-          activityDisplay: activityDisplay,
-          recoveryPhase: recoveryPhase,
-          serverRunning: serverRunning,
-          imageHeaders: imageHeaders,
-          isLast: isLast,
-          onRegenerate: onRegenerate,
-          onResume: onResume,
-          onEditUser: onEditUser,
+        return RepaintBoundary(
+          key: ValueKey<String>(message.id),
+          child: _MemoizedMessageRow(
+            message: message,
+            activityDisplay: widget.activityDisplay,
+            recoveryPhase: widget.recoveryPhase,
+            serverRunning: widget.serverRunning,
+            imageHeaders: widget.imageHeaders,
+            isLast: isLast,
+            onRegenerate: widget.onRegenerate,
+            onResume: widget.onResume,
+            onEditUser: widget.onEditUser,
+          ),
         );
       },
     );
   }
 }
 
+class _MemoizedMessageRow extends StatefulWidget {
+  const _MemoizedMessageRow({
+    required this.message,
+    required this.activityDisplay,
+    required this.recoveryPhase,
+    required this.serverRunning,
+    required this.imageHeaders,
+    required this.isLast,
+    required this.onRegenerate,
+    required this.onResume,
+    required this.onEditUser,
+  });
+
+  final ChatMessage message;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
+  final Map<String, String>? imageHeaders;
+  final bool isLast;
+  final ValueChanged<ChatMessage>? onRegenerate;
+  final ValueChanged<ChatMessage>? onResume;
+  final ValueChanged<ChatMessage>? onEditUser;
+
+  @override
+  State<_MemoizedMessageRow> createState() => _MemoizedMessageRowState();
+}
+
+class _MemoizedMessageRowState extends State<_MemoizedMessageRow> {
+  Widget? _cached;
+  AppColors? _lastColors;
+  double? _lastWidth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final colors = AppColors.of(context);
+    final width = widget.message.isUser ? MediaQuery.sizeOf(context).width : 0.0;
+    if (!identical(colors, _lastColors) ||
+        (widget.message.isUser && width != _lastWidth)) {
+      _lastColors = colors;
+      _lastWidth = width;
+      _cached = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MemoizedMessageRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final recoveryChanged = widget.isLast &&
+        (widget.recoveryPhase != oldWidget.recoveryPhase ||
+            widget.serverRunning != oldWidget.serverRunning);
+    if (!identical(widget.message, oldWidget.message) ||
+        widget.activityDisplay != oldWidget.activityDisplay ||
+        widget.isLast != oldWidget.isLast ||
+        recoveryChanged ||
+        !identical(widget.imageHeaders, oldWidget.imageHeaders) ||
+        widget.onRegenerate != oldWidget.onRegenerate ||
+        widget.onResume != oldWidget.onResume ||
+        widget.onEditUser != oldWidget.onEditUser) {
+      _cached = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cached ??= MessageView(
+      message: widget.message,
+      activityDisplay: widget.activityDisplay,
+      recoveryPhase: widget.recoveryPhase,
+      serverRunning: widget.serverRunning,
+      imageHeaders: widget.imageHeaders,
+      isLast: widget.isLast,
+      onRegenerate: widget.onRegenerate,
+      onResume: widget.onResume,
+      onEditUser: widget.onEditUser,
+    );
+  }
+}
+
 class _DayDivider extends StatelessWidget {
-  const _DayDivider({required this.date});
+  const _DayDivider({super.key, required this.date});
 
   final DateTime date;
 
@@ -582,17 +684,37 @@ class _AttachmentImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final size = large ? 180.0 : 112.0;
-    Widget? image;
+    final cachePx =
+        (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(112, 720);
     final path = attachment.localPath;
-    if (path != null && File(path).existsSync()) {
-      image = Image.file(File(path), fit: BoxFit.cover);
-    } else if (attachment.remoteUrl != null) {
-      image = Image.network(
-        attachment.remoteUrl!,
+    final remoteUrl = attachment.remoteUrl;
+
+    Widget? buildNetwork() {
+      if (remoteUrl == null) {
+        return null;
+      }
+      return Image.network(
+        remoteUrl,
         headers: headers,
         fit: BoxFit.cover,
+        cacheWidth: cachePx,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
       );
+    }
+
+    Widget? image;
+    if (path != null && path.isNotEmpty) {
+      image = Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: cachePx,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stackTrace) =>
+            buildNetwork() ?? const SizedBox.shrink(),
+      );
+    } else {
+      image = buildNetwork();
     }
     if (image == null) {
       return const SizedBox.shrink();

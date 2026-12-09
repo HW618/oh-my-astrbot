@@ -98,12 +98,14 @@ class ToolCallInfo {
         error: error ?? this.error,
       );
 
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+
   String get argumentsSummary {
     final text = argumentsText;
     if (text == null || text.trim().isEmpty) {
       return '无参数';
     }
-    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final compact = text.replaceAll(_whitespacePattern, ' ').trim();
     return compact.length > 48 ? '${compact.substring(0, 48)}…' : compact;
   }
 
@@ -349,7 +351,7 @@ class ErrorPart extends MessagePart {
 }
 
 class ChatMessage {
-  const ChatMessage({
+  ChatMessage({
     required this.id,
     required this.role,
     required this.parts,
@@ -377,36 +379,94 @@ class ChatMessage {
   final List<AttachmentRef> attachments;
   final Map<String, dynamic> metadata;
 
+  String? _cachedText;
+  String? _cachedReasoningText;
+  List<ReasoningPart>? _cachedReasoningParts;
+  List<ToolCallPart>? _cachedToolParts;
+  List<ImagePart>? _cachedImageParts;
+  List<ArtifactDocument>? _cachedArtifacts;
+  bool? _cachedIsEmpty;
+
   bool get isUser => role == ChatRole.user;
   bool get isAssistant => role == ChatRole.assistant;
 
-  String get text => parts.whereType<TextPart>().map((p) => p.text).join();
+  String get text => _cachedText ??= _computeText();
 
-  String get reasoningText =>
-      parts.whereType<ReasoningPart>().map((p) => p.text).join('\n\n');
+  String _computeText() {
+    String? single;
+    StringBuffer? buffer;
+    for (final part in parts) {
+      if (part is TextPart) {
+        if (single == null) {
+          single = part.text;
+        } else {
+          buffer ??= StringBuffer(single);
+          buffer.write(part.text);
+        }
+      }
+    }
+    if (buffer != null) {
+      return buffer.toString();
+    }
+    return single ?? '';
+  }
+
+  String get reasoningText => _cachedReasoningText ??= _computeReasoningText();
+
+  String _computeReasoningText() {
+    String? single;
+    StringBuffer? buffer;
+    for (final part in parts) {
+      if (part is ReasoningPart) {
+        if (single == null) {
+          single = part.text;
+        } else {
+          buffer ??= StringBuffer(single);
+          buffer.write('\n\n');
+          buffer.write(part.text);
+        }
+      }
+    }
+    if (buffer != null) {
+      return buffer.toString();
+    }
+    return single ?? '';
+  }
 
   List<ReasoningPart> get reasoningParts =>
-      parts.whereType<ReasoningPart>().toList();
+      _cachedReasoningParts ??= parts.whereType<ReasoningPart>().toList();
 
-  List<ToolCallPart> get toolParts => parts.whereType<ToolCallPart>().toList();
+  List<ToolCallPart> get toolParts =>
+      _cachedToolParts ??= parts.whereType<ToolCallPart>().toList();
 
-  List<ImagePart> get imageParts => parts.whereType<ImagePart>().toList();
+  List<ImagePart> get imageParts =>
+      _cachedImageParts ??= parts.whereType<ImagePart>().toList();
 
-  List<ArtifactDocument> get artifacts {
-    final embedded =
-        parts.whereType<ArtifactPart>().map((p) => p.artifact).toList();
+  List<ArtifactDocument> get artifacts => _cachedArtifacts ??= _computeArtifacts();
+
+  List<ArtifactDocument> _computeArtifacts() {
+    final embedded = <ArtifactDocument>[];
+    for (final part in parts) {
+      if (part is ArtifactPart) {
+        embedded.add(part.artifact);
+      }
+    }
     if (embedded.isNotEmpty) {
       return embedded;
     }
-    return ArtifactDocument.extractFromMarkdown(text, messageId: id);
+    final content = text;
+    // Fast pre-check avoids RegExp scanning when there are no code fences.
+    if (!content.contains('```')) {
+      return const [];
+    }
+    return ArtifactDocument.extractFromMarkdown(content, messageId: id);
   }
 
-  bool get isEmpty =>
-      text.trim().isEmpty &&
+  bool get isEmpty => _cachedIsEmpty ??= text.trim().isEmpty &&
       reasoningText.trim().isEmpty &&
       toolParts.isEmpty &&
       imageParts.isEmpty &&
-      parts.whereType<ArtifactPart>().isEmpty;
+      !parts.any((part) => part is ArtifactPart);
 
   ChatMessage copyWith({
     String? id,
@@ -796,12 +856,14 @@ class PersonaInfo {
   final String? description;
   final String? emoji;
 
+  static final RegExp _personaWhitespace = RegExp(r'\s+');
+
   factory PersonaInfo.fromJson(Map<String, dynamic> json) {
     final description = (json['description'] ??
             json['desc'] ??
             json['system_prompt'])
         ?.toString()
-        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(_personaWhitespace, ' ')
         .trim();
     return PersonaInfo(
       id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
@@ -989,10 +1051,44 @@ class ChatSelection {
       );
 }
 
+const JsonEncoder _prettyJsonEncoder = JsonEncoder.withIndent('  ');
+
+String encodePrettyJson(dynamic value) {
+  try {
+    return _prettyJsonEncoder.convert(value);
+  } catch (_) {
+    return value.toString();
+  }
+}
+
+final Map<String, String> _prettyJsonCache = {};
+
 String prettyJson(String raw) {
+  final trimmed = raw.trimLeft();
+  if (trimmed.isEmpty) {
+    return raw;
+  }
+  final first = trimmed.codeUnitAt(0);
+  // Skip jsonDecode + exception handling when payload is not a JSON object/array.
+  if (first != 0x7B /* { */ && first != 0x5B /* [ */) {
+    return raw;
+  }
+  final cached = _prettyJsonCache[raw];
+  if (cached != null) {
+    return cached;
+  }
+  // Avoid redundant decode+encode if already pretty-printed by encodePrettyJson.
+  if (trimmed.contains('\n  ')) {
+    return raw;
+  }
   try {
     final decoded = jsonDecode(raw);
-    return const JsonEncoder.withIndent('  ').convert(decoded);
+    final formatted = _prettyJsonEncoder.convert(decoded);
+    if (_prettyJsonCache.length >= 64) {
+      _prettyJsonCache.clear();
+    }
+    _prettyJsonCache[raw] = formatted;
+    return formatted;
   } catch (_) {
     return raw;
   }

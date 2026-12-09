@@ -44,11 +44,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   PageRoute<dynamic>? _observedRoute;
   String? _lastSessionKey;
   String? _lastShownError;
-  String? _paletteQuery;
+  final ValueNotifier<String?> _paletteQuery = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> _showScrollToBottom = ValueNotifier<bool>(false);
   double _lastBottomInset = 0;
-  bool _showScrollToBottom = false;
   bool _bootstrapped = false;
+  bool _scrollScheduled = false;
+  bool _pendingScrollForce = false;
+  bool _pendingScrollAnimate = true;
   int _imeRetryCount = 0;
+
+  static final RegExp _whitespacePattern = RegExp(r'\s');
 
   /// Android silently drops IME show requests until the window owns focus,
   /// which on a cold start happens well after the first frame. Retry quickly at
@@ -109,6 +114,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _scrollController.dispose();
     _composerController.dispose();
     _composerFocus.dispose();
+    _paletteQuery.dispose();
+    _showScrollToBottom.dispose();
     super.dispose();
   }
 
@@ -165,8 +172,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final position = _scrollController.position;
     final shouldShow = position.maxScrollExtent - position.pixels > 180;
-    if (shouldShow != _showScrollToBottom) {
-      setState(() => _showScrollToBottom = shouldShow);
+    if (shouldShow != _showScrollToBottom.value) {
+      _showScrollToBottom.value = shouldShow;
     }
   }
 
@@ -179,18 +186,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _scheduleScroll({bool force = false, bool animate = true}) {
+    if (force) {
+      _pendingScrollForce = true;
+    }
+    if (!animate) {
+      _pendingScrollAnimate = false;
+    }
+    if (_scrollScheduled) {
+      return;
+    }
+    _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
+      final useForce = _pendingScrollForce;
+      final useAnimate = _pendingScrollAnimate;
+      _pendingScrollForce = false;
+      _pendingScrollAnimate = true;
       if (!mounted || !_scrollController.hasClients) {
         return;
       }
-      if (!force && (_showScrollToBottom || !_nearBottom)) {
+      if (!useForce && (_showScrollToBottom.value || !_nearBottom)) {
         return;
       }
       final max = _scrollController.position.maxScrollExtent;
       if ((max - _scrollController.position.pixels).abs() < 4) {
         return;
       }
-      if (force && animate) {
+      if (useForce && useAnimate) {
         _scrollController.animateTo(
           max,
           duration: const Duration(milliseconds: 220),
@@ -208,20 +230,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// Only follows when the reader is already at the bottom; deliberately
   /// scrolling up to read history is never overridden.
   void _keepLatestVisible({bool settle = false, bool immediate = true}) {
-    if (_showScrollToBottom) {
+    if (_showScrollToBottom.value) {
       return;
     }
     if (immediate) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) {
-          return;
-        }
-        final max = _scrollController.position.maxScrollExtent;
-        if ((max - _scrollController.position.pixels).abs() < 4) {
-          return;
-        }
-        _scrollController.jumpTo(max);
-      });
+      _scheduleScroll(force: false, animate: false);
     }
     if (!settle) {
       return;
@@ -230,7 +243,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     // timer collapses all intermediate metrics events into one final jump.
     _keyboardSettleTimer?.cancel();
     _keyboardSettleTimer = Timer(const Duration(milliseconds: 260), () {
-      if (!mounted || !_scrollController.hasClients || _showScrollToBottom) {
+      if (!mounted || !_scrollController.hasClients || _showScrollToBottom.value) {
         return;
       }
       final position = _scrollController.position;
@@ -364,7 +377,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return null;
     }
     final fragment = text.substring(1);
-    if (fragment.contains(RegExp(r'\s'))) {
+    if (fragment.contains(_whitespacePattern)) {
       return null;
     }
     return fragment;
@@ -372,16 +385,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _updatePaletteQuery(String text) {
     final query = _commandQueryFor(text);
-    if (query == _paletteQuery) {
+    if (query == _paletteQuery.value) {
       return;
     }
     // The composer notifies from a controller listener that can fire during
-    // build, so apply the change after the current frame.
+    // build, so apply the change after the current frame without rebuilding
+    // the entire ChatScreen or MessageListView.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || query == _paletteQuery) {
+      if (!mounted || query == _paletteQuery.value) {
         return;
       }
-      setState(() => _paletteQuery = query);
+      _paletteQuery.value = query;
       if (query != null) {
         _keepLatestVisible();
       }
@@ -791,10 +805,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final profileState = ref.watch(profilesControllerProvider);
-    final profile = profileState.active;
-    final chat = ref.watch(chatControllerProvider);
-    final settings = ref.watch(settingsControllerProvider);
+    final profile = ref.watch(activeProfileProvider);
 
     ref.listen(chatControllerProvider, (previous, next) {
       if (previous?.session?.id != next.session?.id) {
@@ -804,7 +815,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         // The message was accepted: clear the composer and drop the keyboard so
         // the reply is readable while it streams in.
         _composerController.clear();
-        if (mounted) {
+        if (mounted && _attachments.isNotEmpty) {
           setState(_attachments.clear);
         }
         _composerFocus.unfocus();
@@ -858,8 +869,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
-    final clientState = ref.watch(apiClientProvider);
-    if (clientState.hasValue && clientState.value == null) {
+    final needsLogin = ref.watch(
+      apiClientProvider.select((state) => state.hasValue && state.value == null),
+    );
+    if (needsLogin) {
       return Scaffold(
         body: SafeArea(
           child: Center(
@@ -912,90 +925,152 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         bottom: false,
         child: Column(
           children: [
-            _ChatTopBar(
-              title: chat.title,
-              subtitle: '${profile.name} · ${chat.selection.modelLabel}',
-              onMenu: () => _scaffoldKey.currentState?.openDrawer(),
-              onSubtitleTap: _openConfigSheet,
-              onMore: (value) async {
-                switch (value) {
-                  case 'new':
-                    await _newChat();
-                  case 'sessions':
-                    _scaffoldKey.currentState?.openDrawer();
-                  case 'ops':
-                    if (mounted) {
-                      context.push('/ops');
+            Consumer(
+              builder: (context, ref, _) {
+                final title = ref.watch(
+                  chatControllerProvider.select((state) => state.title),
+                );
+                final modelLabel = ref.watch(
+                  chatControllerProvider
+                      .select((state) => state.selection.modelLabel),
+                );
+                return _ChatTopBar(
+                  title: title,
+                  subtitle: '${profile.name} · $modelLabel',
+                  onMenu: () => _scaffoldKey.currentState?.openDrawer(),
+                  onSubtitleTap: _openConfigSheet,
+                  onMore: (value) async {
+                    switch (value) {
+                      case 'new':
+                        await _newChat();
+                      case 'sessions':
+                        _scaffoldKey.currentState?.openDrawer();
+                      case 'ops':
+                        if (mounted) {
+                          context.push('/ops');
+                        }
+                      case 'settings':
+                        if (mounted) {
+                          context.push('/settings');
+                        }
                     }
-                  case 'settings':
-                    if (mounted) {
-                      context.push('/settings');
-                    }
-                }
+                  },
+                );
               },
             ),
-            if (chat.error != null)
-              _ChatStatusBanner(
-                message: chat.error!,
-                actionLabel: chat.resumable ? '继续生成' : '重试',
-                onAction: () {
-                  final notifier = ref.read(chatControllerProvider.notifier);
-                  if (chat.resumable) {
-                    notifier.resumeRun();
-                  } else if (chat.interrupted) {
-                    notifier.retryRecovery();
-                  } else if (chat.session != null) {
-                    notifier.reloadCurrentSession();
-                  }
-                },
-                onDismiss: () {
-                  ref.read(chatControllerProvider.notifier).clearError();
-                  ref
-                      .read(chatControllerProvider.notifier)
-                      .dismissInterrupted();
-                  _lastShownError = null;
-                },
-              ),
+            Consumer(
+              builder: (context, ref, _) {
+                final error = ref.watch(
+                  chatControllerProvider.select((state) => state.error),
+                );
+                if (error == null) {
+                  return const SizedBox.shrink();
+                }
+                final resumable = ref.watch(
+                  chatControllerProvider.select((state) => state.resumable),
+                );
+                final interrupted = ref.watch(
+                  chatControllerProvider.select((state) => state.interrupted),
+                );
+                final hasSession = ref.watch(
+                  chatControllerProvider
+                      .select((state) => state.session != null),
+                );
+                return _ChatStatusBanner(
+                  message: error,
+                  actionLabel: resumable ? '继续生成' : '重试',
+                  onAction: () {
+                    final notifier = ref.read(chatControllerProvider.notifier);
+                    if (resumable) {
+                      notifier.resumeRun();
+                    } else if (interrupted) {
+                      notifier.retryRecovery();
+                    } else if (hasSession) {
+                      notifier.reloadCurrentSession();
+                    }
+                  },
+                  onDismiss: () {
+                    ref.read(chatControllerProvider.notifier).clearError();
+                    ref
+                        .read(chatControllerProvider.notifier)
+                        .dismissInterrupted();
+                    _lastShownError = null;
+                  },
+                );
+              },
+            ),
             Expanded(
               child: Stack(
                 children: [
-                  if (chat.loading && chat.messages.isEmpty)
-                    const Center(child: CircularProgressIndicator())
-                  else if (chat.messages.isEmpty)
-                    EmptyChatView(
-                      profileName: profile.name,
-                      modelLabel: chat.selection.modelLabel,
-                      onSuggestion: (text) {
-                        _composerController.value = TextEditingValue(
-                          text: text,
-                          selection: TextSelection.collapsed(
-                            offset: text.length,
-                          ),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final messages = ref.watch(
+                        chatControllerProvider
+                            .select((state) => state.messages),
+                      );
+                      final loading = ref.watch(
+                        chatControllerProvider.select((state) => state.loading),
+                      );
+                      if (loading && messages.isEmpty) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (messages.isEmpty) {
+                        final modelLabel = ref.watch(
+                          chatControllerProvider
+                              .select((state) => state.selection.modelLabel),
                         );
-                        _composerFocus.requestFocus();
-                      },
-                    )
-                  else
-                    MessageListView(
-                      messages: chat.messages,
-                      scrollController: _scrollController,
-                      activityDisplay: settings.activityDisplay,
-                      recoveryPhase: chat.recoveryPhase,
-                      serverRunning: chat.serverRunning,
-                      imageHeaders: null,
-                      onRegenerate: _regenerate,
-                      onResume: _resume,
-                      onEditUser: _editUserMessage,
-                    ),
+                        return EmptyChatView(
+                          profileName: profile.name,
+                          modelLabel: modelLabel,
+                          onSuggestion: (text) {
+                            _composerController.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            );
+                            _composerFocus.requestFocus();
+                          },
+                        );
+                      }
+                      final activityDisplay = ref.watch(
+                        settingsControllerProvider
+                            .select((state) => state.activityDisplay),
+                      );
+                      final recoveryPhase = ref.watch(
+                        chatControllerProvider
+                            .select((state) => state.recoveryPhase),
+                      );
+                      final serverRunning = ref.watch(
+                        chatControllerProvider
+                            .select((state) => state.serverRunning),
+                      );
+                      return MessageListView(
+                        messages: messages,
+                        scrollController: _scrollController,
+                        activityDisplay: activityDisplay,
+                        recoveryPhase: recoveryPhase,
+                        serverRunning: serverRunning,
+                        imageHeaders: null,
+                        onRegenerate: _regenerate,
+                        onResume: _resume,
+                        onEditUser: _editUserMessage,
+                      );
+                    },
+                  ),
                   Positioned(
                     right: 14,
                     bottom: 10,
-                    child: AnimatedScale(
-                      scale: _showScrollToBottom ? 1 : 0,
-                      duration: const Duration(milliseconds: 150),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _showScrollToBottom,
+                      builder: (context, visible, child) => AnimatedScale(
+                        scale: visible ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: child,
+                      ),
                       child: _ScrollToBottomButton(
                         onTap: () {
-                          setState(() => _showScrollToBottom = false);
+                          _showScrollToBottom.value = false;
                           _scheduleScroll(force: true);
                         },
                       ),
@@ -1004,29 +1079,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ],
               ),
             ),
-            if (_paletteQuery != null)
-              CommandPalette(
-                query: _paletteQuery!,
-                onSelect: _applyCommand,
-              ),
-            Composer(
-              controller: _composerController,
-              focusNode: _composerFocus,
-              sending: chat.sending,
-              attachments: _attachments,
-              onChanged: _onComposerChanged,
-              onSend: (_, __) => _sendMessage(),
-              onStop: _stop,
-              onPickImage: _pickImages,
-              onPickCamera: _pickCamera,
-              onPickFile: _pickFiles,
-              onRemoveAttachment: (index) {
-                setState(() => _attachments.removeAt(index));
+            ValueListenableBuilder<String?>(
+              valueListenable: _paletteQuery,
+              builder: (context, query, _) {
+                if (query == null) {
+                  return const SizedBox.shrink();
+                }
+                return CommandPalette(
+                  query: query,
+                  onSelect: _applyCommand,
+                );
               },
-              onMic: _openVoiceInput,
-              hintText: ref.read(settingsControllerProvider).streamingEnabled
-                  ? '继续追问…'
-                  : '输入消息…',
+            ),
+            Consumer(
+              builder: (context, ref, _) {
+                final sending = ref.watch(
+                  chatControllerProvider.select((state) => state.sending),
+                );
+                final streamingEnabled = ref.watch(
+                  settingsControllerProvider
+                      .select((state) => state.streamingEnabled),
+                );
+                return Composer(
+                  controller: _composerController,
+                  focusNode: _composerFocus,
+                  sending: sending,
+                  attachments: _attachments,
+                  onChanged: _onComposerChanged,
+                  onSend: (_, __) => _sendMessage(),
+                  onStop: _stop,
+                  onPickImage: _pickImages,
+                  onPickCamera: _pickCamera,
+                  onPickFile: _pickFiles,
+                  onRemoveAttachment: (index) {
+                    setState(() => _attachments.removeAt(index));
+                  },
+                  onMic: _openVoiceInput,
+                  hintText: streamingEnabled ? '继续追问…' : '输入消息…',
+                );
+              },
             ),
           ],
         ),

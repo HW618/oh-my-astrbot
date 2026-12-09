@@ -20,6 +20,10 @@ class ProfileRepository {
   final SharedPreferences _preferences;
   final CredentialStore _secureStorage;
 
+  final Map<String, String?> _passwordCache = {};
+  final Map<String, String?> _tokenCache = {};
+  final Map<String, DateTime?> _expiryCache = {};
+
   static const _profilesKey = 'astrbot_profiles_v1';
   static const _activeKey = 'astrbot_active_profile_v1';
 
@@ -60,33 +64,65 @@ class ProfileRepository {
     }
   }
 
-  Future<void> savePassword(String profileId, String password) =>
-      _secureStorage.savePassword(profileId, password);
+  Future<void> savePassword(String profileId, String password) async {
+    _passwordCache[profileId] = password;
+    await _secureStorage.savePassword(profileId, password);
+  }
 
-  Future<String?> readPassword(String profileId) =>
-      _secureStorage.readPassword(profileId);
+  Future<String?> readPassword(String profileId) async {
+    if (_passwordCache.containsKey(profileId)) {
+      return _passwordCache[profileId];
+    }
+    final value = await _secureStorage.readPassword(profileId);
+    _passwordCache[profileId] = value;
+    return value;
+  }
 
-  Future<void> deletePassword(String profileId) =>
-      _secureStorage.deletePassword(profileId);
+  Future<void> deletePassword(String profileId) async {
+    _passwordCache[profileId] = null;
+    await _secureStorage.deletePassword(profileId);
+  }
 
   Future<void> saveSession(
     String profileId,
     String token,
     DateTime expiresAt,
-  ) =>
-      _secureStorage.saveSession(profileId, token, expiresAt);
+  ) async {
+    _tokenCache[profileId] = token;
+    _expiryCache[profileId] = expiresAt;
+    await _secureStorage.saveSession(profileId, token, expiresAt);
+  }
 
-  Future<String?> readToken(String profileId) =>
-      _secureStorage.readToken(profileId);
+  Future<String?> readToken(String profileId) async {
+    if (_tokenCache.containsKey(profileId)) {
+      return _tokenCache[profileId];
+    }
+    final token = await _secureStorage.readToken(profileId);
+    _tokenCache[profileId] = token;
+    return token;
+  }
 
-  Future<DateTime?> readTokenExpiry(String profileId) =>
-      _secureStorage.readTokenExpiry(profileId);
+  Future<DateTime?> readTokenExpiry(String profileId) async {
+    if (_expiryCache.containsKey(profileId)) {
+      return _expiryCache[profileId];
+    }
+    final expiry = await _secureStorage.readTokenExpiry(profileId);
+    _expiryCache[profileId] = expiry;
+    return expiry;
+  }
 
-  Future<void> deleteSession(String profileId) =>
-      _secureStorage.deleteSession(profileId);
+  Future<void> deleteSession(String profileId) async {
+    _tokenCache[profileId] = null;
+    _expiryCache[profileId] = null;
+    await _secureStorage.deleteSession(profileId);
+  }
 
-  Future<void> deleteCredentials(String profileId) =>
-      _secureStorage.deleteCredentials(profileId);
+  Future<void> deleteCredentials(String profileId) async {
+    _passwordCache[profileId] = null;
+    _tokenCache[profileId] = null;
+    _expiryCache[profileId] = null;
+    await _secureStorage.deleteCredentials(profileId);
+  }
 }
 
 class SettingsRepository {
@@ -166,43 +202,59 @@ class DraftRepository {
       : _preferences = preferences;
 
   final SharedPreferences _preferences;
+  Map<String, String>? _cache;
 
   static const _draftsKey = 'chat_drafts_v1';
 
-  Map<String, String> _loadAll() {
+  Map<String, String> _all() {
+    final cached = _cache;
+    if (cached != null) {
+      return cached;
+    }
     final raw = _preferences.getString(_draftsKey);
     if (raw == null || raw.isEmpty) {
-      return {};
+      return _cache = {};
     }
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        return decoded.map(
+        return _cache = decoded.map(
           (key, value) => MapEntry(key.toString(), value.toString()),
         );
       }
     } catch (_) {
       // Ignore corrupted drafts.
     }
-    return {};
+    return _cache = {};
   }
 
   String read(String profileId, String sessionKey) =>
-      _loadAll()['$profileId::$sessionKey'] ?? '';
+      _all()['$profileId::$sessionKey'] ?? '';
 
   Future<void> write(String profileId, String sessionKey, String value) async {
-    final all = _loadAll();
+    final all = _all();
     final key = '$profileId::$sessionKey';
     if (value.trim().isEmpty) {
+      if (!all.containsKey(key)) {
+        return;
+      }
       all.remove(key);
     } else {
+      if (all[key] == value) {
+        return;
+      }
       all[key] = value;
     }
     await _preferences.setString(_draftsKey, jsonEncode(all));
   }
 
   Future<void> clear(String profileId, String sessionKey) async {
-    final all = _loadAll()..remove('$profileId::$sessionKey');
+    final all = _all();
+    final key = '$profileId::$sessionKey';
+    if (!all.containsKey(key)) {
+      return;
+    }
+    all.remove(key);
     await _preferences.setString(_draftsKey, jsonEncode(all));
   }
 }
@@ -213,10 +265,15 @@ class SessionCache {
       : _preferences = preferences;
 
   final SharedPreferences _preferences;
+  final Map<String, List<ChatSession>> _cache = {};
 
   String _key(String profileId) => 'chat_sessions_cache_v1_$profileId';
 
   List<ChatSession> read(String profileId) {
+    final cached = _cache[profileId];
+    if (cached != null) {
+      return cached;
+    }
     final raw = _preferences.getString(_key(profileId));
     if (raw == null || raw.isEmpty) {
       return const [];
@@ -224,11 +281,13 @@ class SessionCache {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        return decoded
+        final sessions = decoded
             .whereType<Map>()
             .map(
                 (item) => ChatSession.fromJson(Map<String, dynamic>.from(item)))
             .toList();
+        _cache[profileId] = sessions;
+        return sessions;
       }
     } catch (_) {
       // Ignore corrupted cache.
@@ -237,9 +296,11 @@ class SessionCache {
   }
 
   Future<void> write(String profileId, List<ChatSession> sessions) async {
+    final trimmed = sessions.take(60).toList();
+    _cache[profileId] = trimmed;
     await _preferences.setString(
       _key(profileId),
-      jsonEncode(sessions.take(60).map((session) => session.toJson()).toList()),
+      jsonEncode(trimmed.map((session) => session.toJson()).toList()),
     );
   }
 }

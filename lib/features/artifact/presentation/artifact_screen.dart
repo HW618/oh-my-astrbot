@@ -21,6 +21,10 @@ class ArtifactScreen extends StatefulWidget {
 }
 
 class _ArtifactScreenState extends State<ArtifactScreen> {
+  static final RegExp _headPattern = RegExp('<head>', caseSensitive: false);
+  static final RegExp _htmlPattern = RegExp('<html[^>]*>', caseSensitive: false);
+  static final RegExp _unsafeNamePattern = RegExp(r'[^\w一-龥-]+');
+
   late final WebViewController _controller;
   bool _preview = true;
   bool _webError = false;
@@ -114,12 +118,12 @@ class _ArtifactScreenState extends State<ArtifactScreen> {
       if (code.toLowerCase().contains('<html')) {
         if (code.toLowerCase().contains('<head>')) {
           return code.replaceFirst(
-            RegExp('<head>', caseSensitive: false),
+            _headPattern,
             '<head>$viewport$baseStyle',
           );
         }
         return code.replaceFirstMapped(
-          RegExp('<html[^>]*>', caseSensitive: false),
+          _htmlPattern,
           (match) => '${match.group(0)}$viewport$baseStyle',
         );
       }
@@ -201,7 +205,7 @@ ${document.code}
   }
 
   String _safeName(String value) {
-    final cleaned = value.replaceAll(RegExp(r'[^\w一-龥-]+'), '_');
+    final cleaned = value.replaceAll(_unsafeNamePattern, '_');
     return cleaned.isEmpty ? 'artifact' : cleaned;
   }
 

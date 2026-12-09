@@ -25,7 +25,8 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(opsControllerProvider.notifier).load();
+      final hasCache = ref.read(opsControllerProvider).lastUpdated != null;
+      ref.read(opsControllerProvider.notifier).load(silent: hasCache);
     });
   }
 
@@ -191,33 +192,40 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
               color: colors.accent,
               backgroundColor: colors.surface,
               onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
-                children: [
-                  if (state.loading && state.lastUpdated == null)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else ...[
-                    if (denied.isNotEmpty) _LockBanner(scopes: denied),
-                    ...switch (_tab) {
-                      _OpsTab.overview => _buildOverview(state, denied),
-                      _OpsTab.bot => _buildBots(state, denied),
-                      _OpsTab.mcp => _buildMcp(state, denied),
-                      _OpsTab.plugin => _buildPlugins(state, denied),
-                      _OpsTab.skill => _buildSkills(state, denied),
-                    },
-                  ],
-                ],
-              ),
+              child: _buildTabBody(state, denied),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTabBody(OpsState state, List<String> denied) {
+    final items = state.loading && state.lastUpdated == null
+        ? const <Widget>[
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 60),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ]
+        : <Widget>[
+            if (denied.isNotEmpty) _LockBanner(scopes: denied),
+            ...switch (_tab) {
+              _OpsTab.overview => _buildOverview(state, denied),
+              _OpsTab.bot => _buildBots(state, denied),
+              _OpsTab.mcp => _buildMcp(state, denied),
+              _OpsTab.plugin => _buildPlugins(state, denied),
+              _OpsTab.skill => _buildSkills(state, denied),
+            },
+          ];
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
+      itemCount: items.length,
+      itemBuilder: (context, index) => items[index],
     );
   }
 

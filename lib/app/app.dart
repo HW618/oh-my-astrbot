@@ -15,7 +15,9 @@ class OhMyAstrBotApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
-    final themeMode = ref.watch(settingsControllerProvider).themeMode;
+    final themeMode = ref.watch(
+      settingsControllerProvider.select((state) => state.themeMode),
+    );
     return MaterialApp.router(
       title: 'Oh My AstrBot',
       debugShowCheckedModeBanner: false,

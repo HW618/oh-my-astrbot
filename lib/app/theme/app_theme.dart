@@ -27,9 +27,9 @@ abstract final class AppTheme {
     'Menlo',
   ];
 
-  static ThemeData get light => _build(Brightness.light, AppColors.light);
+  static final ThemeData light = _build(Brightness.light, AppColors.light);
 
-  static ThemeData get dark => _build(Brightness.dark, AppColors.dark);
+  static final ThemeData dark = _build(Brightness.dark, AppColors.dark);
 
   static TextStyle serif({
     double size = 28,
