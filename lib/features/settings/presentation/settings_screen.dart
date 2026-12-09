@@ -362,7 +362,7 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     ServerProfile profile,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('退出登录'),
@@ -398,7 +398,7 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     ServerProfile profile,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除实例'),
@@ -450,7 +450,7 @@ class SettingsScreen extends ConsumerWidget {
     if (fingerprint == null) {
       return;
     }
-    final remove = await showDialog<bool>(
+    final remove = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) {
         final colors = AppColors.of(dialogContext);
@@ -692,8 +692,7 @@ class _ThemeSegmented extends StatelessWidget {
             Expanded(
               child: GestureDetector(
                 onTap: () => onChanged(option.mode),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
+                child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 9),
                   decoration: BoxDecoration(
                     color: value == option.mode

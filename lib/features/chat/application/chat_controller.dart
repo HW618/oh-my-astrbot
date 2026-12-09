@@ -136,9 +136,17 @@ class ChatController extends StateNotifier<ChatState> {
   Timer? _recoveryTimer;
   Timer? _recoveryHintTimer;
   Timer? _resumeWatchdog;
+  Timer? _streamFlushTimer;
   bool _recovering = false;
   bool _disposed = false;
   DateTime? _reasoningStartedAt;
+
+  final StringBuffer _bufferedText = StringBuffer();
+  bool _bufferedTextReplace = false;
+  final StringBuffer _bufferedReasoning = StringBuffer();
+  bool _bufferedReasoningReplace = false;
+  int? _bufferedReasoningDurationMs;
+  bool _hasBufferedDelta = false;
 
   /// The profile that owns the active turn. Captured per stream so a profile
   /// switch cannot send an old session's snapshot into the new profile.
@@ -160,6 +168,7 @@ class ChatController extends StateNotifier<ChatState> {
   static const Duration _recoveryPollInterval = Duration(seconds: 2);
   static const int _maxRecoveryAttempts = 60;
   static const Duration _snapshotInterval = Duration(seconds: 1);
+  static const Duration _streamFlushInterval = Duration(milliseconds: 24);
 
   static ServerProfile? _activeProfile(Ref ref) =>
       ref.read(profilesControllerProvider).active;
@@ -288,6 +297,7 @@ class ChatController extends StateNotifier<ChatState> {
 
   /// Flushes the partial answer before the OS suspends the process.
   Future<void> persistStreamSnapshot() async {
+    _flushStreamBuffer();
     if (state.sending || _pendingRun() != null) {
       await _persistPending(force: true);
     }
@@ -386,12 +396,24 @@ class ChatController extends StateNotifier<ChatState> {
     );
   }
 
+  void _resetStreamBuffer() {
+    _streamFlushTimer?.cancel();
+    _streamFlushTimer = null;
+    _bufferedText.clear();
+    _bufferedTextReplace = false;
+    _bufferedReasoning.clear();
+    _bufferedReasoningReplace = false;
+    _bufferedReasoningDurationMs = null;
+    _hasBufferedDelta = false;
+  }
+
   void newChat() {
     _cancelRecovery();
     _clearRecoveryHint();
     _cancelToken?.cancel();
     _snapshotTimer?.cancel();
     _snapshotTimer = null;
+    _resetStreamBuffer();
     _sessionEpoch++;
     _turnProfileId = null;
     _activeAssistantId = null;
@@ -410,6 +432,7 @@ class ChatController extends StateNotifier<ChatState> {
     _cancelToken?.cancel();
     _snapshotTimer?.cancel();
     _snapshotTimer = null;
+    _resetStreamBuffer();
     _sessionEpoch++;
     _turnProfileId = profile?.id;
     _activeAssistantId = null;
@@ -632,8 +655,10 @@ class ChatController extends StateNotifier<ChatState> {
     }
 
     if (!mounted || _disposed) {
+      _resetStreamBuffer();
       return;
     }
+    _flushStreamBuffer();
     _finishReasoningSegment();
 
     if (_sessionEpoch != epoch) {
@@ -1091,58 +1116,77 @@ class ChatController extends StateNotifier<ChatState> {
 
   void _handleEvent(ChatStreamEvent event) {
     _lastEventAt = DateTime.now();
+
+    int? finishedDurationMs;
     if (event.type == ChatStreamEventType.reasoning) {
       _reasoningStartedAt ??= DateTime.now();
     } else {
-      _finishReasoningSegment();
+      final started = _reasoningStartedAt;
+      if (started != null) {
+        _reasoningStartedAt = null;
+        final elapsed = DateTime.now().difference(started).inMilliseconds;
+        finishedDurationMs = elapsed < 0 ? 0 : elapsed;
+        if (_bufferedReasoning.isNotEmpty) {
+          _bufferedReasoningDurationMs ??= finishedDurationMs;
+          _hasBufferedDelta = true;
+        }
+      }
     }
+
     if (state.recoveryPhase != ChatRecoveryPhase.none) {
       _clearRecoveryHint();
     }
+
+    // Coalesce all metadata updates from this frame into a single state emit.
+    var nextRunId = state.runId;
     if (event.runId != null && event.runId!.isNotEmpty) {
-      state = state.copyWith(runId: event.runId);
+      nextRunId = event.runId;
     }
+    var nextConversationId = state.conversationId;
     if (event.conversationId != null && event.conversationId!.isNotEmpty) {
-      state = state.copyWith(conversationId: event.conversationId);
+      nextConversationId = event.conversationId;
     }
+    var nextSession = state.session;
     if (event.sessionId != null && event.sessionId!.isNotEmpty) {
-      final existing = state.session;
+      final existing = nextSession;
       if (existing == null) {
-        state = state.copyWith(
-          session: ChatSession(
-            id: event.sessionId!,
-            title: '新对话',
-            updatedAt: DateTime.now(),
-          ),
+        nextSession = ChatSession(
+          id: event.sessionId!,
+          title: '新对话',
+          updatedAt: DateTime.now(),
         );
       } else if (existing.id != event.sessionId) {
-        state = state.copyWith(
-          session: existing.copyWith(id: event.sessionId!),
-        );
+        nextSession = existing.copyWith(id: event.sessionId!);
       }
     }
+
+    String? renamedFromId;
+    String? renamedToId;
     if (event.messageId != null &&
         event.messageId!.isNotEmpty &&
         _activeAssistantId != null &&
         _activeAssistantId!.startsWith('local-')) {
-      final oldId = _activeAssistantId!;
+      renamedFromId = _activeAssistantId;
       _activeAssistantId = event.messageId;
-      _updateAssistant(
-        oldId,
-        (message) => message.copyWith(id: event.messageId),
-      );
+      renamedToId = event.messageId;
     }
     if (event.savedMessageId != null &&
         event.savedMessageId!.isNotEmpty &&
         _activeAssistantId != null &&
         _activeAssistantId != event.savedMessageId) {
-      final oldId = _activeAssistantId!;
+      renamedFromId ??= _activeAssistantId;
       _activeAssistantId = event.savedMessageId;
-      _updateAssistant(
-        oldId,
-        (message) => message.copyWith(id: event.savedMessageId),
-      );
+      renamedToId = event.savedMessageId;
     }
+
+    final hasMetadataChange = nextRunId != state.runId ||
+        nextConversationId != state.conversationId ||
+        !identical(nextSession, state.session) ||
+        renamedToId != null;
+
+    var immediateFlush = false;
+    ToolCallInfo? enrichedToolCall;
+    String? streamError;
 
     switch (event.type) {
       case ChatStreamEventType.text:
@@ -1150,14 +1194,17 @@ class ChatController extends StateNotifier<ChatState> {
         // aggregate; apply both so the thinking lands in the activity group and
         // the body keeps only the answer.
         if (event.reasoning != null) {
-          _appendReasoning(event.reasoning!, isDelta: event.reasoningIsDelta);
+          _bufferReasoning(
+            event.reasoning!,
+            isDelta: event.reasoningIsDelta,
+          );
         }
         if (event.text != null) {
-          _appendText(event.text!, isDelta: event.isDelta);
+          _bufferText(event.text!, isDelta: event.isDelta);
         }
       case ChatStreamEventType.reasoning:
         if (event.reasoning != null) {
-          _appendReasoning(
+          _bufferReasoning(
             event.reasoning!,
             isDelta: event.reasoningIsDelta,
           );
@@ -1165,19 +1212,232 @@ class ChatController extends StateNotifier<ChatState> {
       case ChatStreamEventType.toolCall:
       case ChatStreamEventType.toolResult:
         if (event.toolCall != null) {
-          _upsertTool(event.toolCall!);
+          immediateFlush = true;
+          final call = event.toolCall!;
+          final started =
+              _toolStartedAt.putIfAbsent(call.id, () => DateTime.now());
+          final elapsed = DateTime.now().difference(started).inMilliseconds;
+          enrichedToolCall = call.copyWith(
+            durationMs: call.durationMs ??
+                (call.status == ToolCallStatus.running ? null : elapsed),
+          );
         }
       case ChatStreamEventType.error:
-        _streamError = event.error ?? '生成失败';
-        state = state.copyWith(error: _streamError);
+        immediateFlush = true;
+        streamError = event.error ?? '生成失败';
+        _streamError = streamError;
       case ChatStreamEventType.done:
-        break;
+        immediateFlush = true;
       case ChatStreamEventType.meta:
       case ChatStreamEventType.artifact:
       case ChatStreamEventType.unknown:
         break;
     }
+
+    final shouldApplyImmediately = immediateFlush ||
+        hasMetadataChange ||
+        finishedDurationMs != null ||
+        _streamFlushTimer == null;
+
+    if (immediateFlush) {
+      _streamFlushTimer?.cancel();
+      _streamFlushTimer = null;
+    }
+
+    if (shouldApplyImmediately) {
+      _applyStreamChanges(
+        runId: nextRunId,
+        conversationId: nextConversationId,
+        session: nextSession,
+        renamedFromId: renamedFromId,
+        renamedToId: renamedToId,
+        finishedReasoningDurationMs: finishedDurationMs,
+        toolCall: enrichedToolCall,
+        error: streamError,
+      );
+      if (!immediateFlush && _streamFlushTimer == null) {
+        // Cooldown window coalesces rapid token bursts into ~40fps UI updates
+        // while keeping the leading token at 0ms latency.
+        _streamFlushTimer = Timer(_streamFlushInterval, _onStreamFlushTimer);
+      }
+    }
     _scheduleSnapshot();
+  }
+
+  void _onStreamFlushTimer() {
+    _streamFlushTimer = null;
+    if (!mounted || _disposed || !_hasBufferedDelta) {
+      return;
+    }
+    _applyStreamChanges();
+    // Arm another cooldown window in case more chunks are still streaming in.
+    _streamFlushTimer = Timer(_streamFlushInterval, _onStreamFlushTimer);
+  }
+
+  void _flushStreamBuffer() {
+    _streamFlushTimer?.cancel();
+    _streamFlushTimer = null;
+    if (_hasBufferedDelta) {
+      _applyStreamChanges();
+    }
+  }
+
+  void _bufferText(String text, {required bool isDelta}) {
+    final id = _activeAssistantId;
+    if (id == null) {
+      return;
+    }
+    final committed = _bufferedTextReplace ? '' : (_messageById(id)?.text ?? '');
+    final effectiveLength = committed.length + _bufferedText.length;
+    var replace = !isDelta;
+    if (!replace) {
+      if (effectiveLength == 0) {
+        replace = true;
+      } else if (text.length >= effectiveLength) {
+        final effective =
+            _bufferedText.isEmpty ? committed : '$committed$_bufferedText';
+        if (text.startsWith(effective)) {
+          replace = true;
+        }
+      }
+    }
+    if (replace) {
+      _bufferedText
+        ..clear()
+        ..write(text);
+      _bufferedTextReplace = true;
+    } else {
+      _bufferedText.write(text);
+    }
+    _hasBufferedDelta = true;
+  }
+
+  void _bufferReasoning(String text, {required bool isDelta}) {
+    final id = _activeAssistantId;
+    if (id == null) {
+      return;
+    }
+    final committed =
+        _bufferedReasoningReplace ? '' : (_messageById(id)?.reasoningText ?? '');
+    final effectiveLength = committed.length + _bufferedReasoning.length;
+    var replace = !isDelta;
+    if (!replace) {
+      if (effectiveLength == 0) {
+        replace = true;
+      } else if (text.length >= effectiveLength) {
+        final effective = _bufferedReasoning.isEmpty
+            ? committed
+            : '$committed$_bufferedReasoning';
+        if (text.startsWith(effective)) {
+          replace = true;
+        }
+      }
+    }
+    if (replace) {
+      _bufferedReasoning
+        ..clear()
+        ..write(text);
+      _bufferedReasoningReplace = true;
+    } else {
+      _bufferedReasoning.write(text);
+    }
+    _hasBufferedDelta = true;
+  }
+
+  void _applyStreamChanges({
+    String? runId,
+    String? conversationId,
+    ChatSession? session,
+    String? renamedFromId,
+    String? renamedToId,
+    int? finishedReasoningDurationMs,
+    ToolCallInfo? toolCall,
+    String? error,
+  }) {
+    final targetId = _activeAssistantId;
+    final lookupId = renamedFromId ?? targetId;
+    List<ChatMessage>? updatedMessages;
+
+    final hasMessageMutation = lookupId != null &&
+        (renamedToId != null ||
+            _hasBufferedDelta ||
+            finishedReasoningDurationMs != null ||
+            toolCall != null);
+
+    if (hasMessageMutation) {
+      final index =
+          state.messages.indexWhere((message) => message.id == lookupId);
+      if (index != -1) {
+        var message = state.messages[index];
+        if (renamedToId != null && message.id != renamedToId) {
+          message = message.copyWith(id: renamedToId);
+        }
+        if (_bufferedReasoning.isNotEmpty || _bufferedReasoningReplace) {
+          message = message.withReasoning(
+            _bufferedReasoning.toString(),
+            append: !_bufferedReasoningReplace,
+            durationMs: _bufferedReasoningDurationMs,
+          );
+          _bufferedReasoning.clear();
+          _bufferedReasoningReplace = false;
+          _bufferedReasoningDurationMs = null;
+        }
+        if (finishedReasoningDurationMs != null) {
+          final rIndex =
+              message.parts.lastIndexWhere((part) => part is ReasoningPart);
+          if (rIndex != -1) {
+            final part = message.parts[rIndex] as ReasoningPart;
+            if (part.durationMs == null) {
+              final parts = [...message.parts];
+              parts[rIndex] = ReasoningPart(
+                text: part.text,
+                durationMs: finishedReasoningDurationMs,
+              );
+              message = message.copyWith(parts: parts);
+            }
+          }
+        }
+        if (_bufferedText.isNotEmpty || _bufferedTextReplace) {
+          message = message.withText(
+            _bufferedText.toString(),
+            append: !_bufferedTextReplace,
+          );
+          _bufferedText.clear();
+          _bufferedTextReplace = false;
+        }
+        if (toolCall != null) {
+          message = message.upsertToolCall(toolCall);
+        }
+        updatedMessages = [...state.messages];
+        updatedMessages[index] = message;
+      } else {
+        _bufferedText.clear();
+        _bufferedTextReplace = false;
+        _bufferedReasoning.clear();
+        _bufferedReasoningReplace = false;
+        _bufferedReasoningDurationMs = null;
+      }
+    }
+    _hasBufferedDelta = false;
+
+    final nextRun = runId ?? state.runId;
+    final nextConv = conversationId ?? state.conversationId;
+    final nextSession = session ?? state.session;
+    if (updatedMessages == null &&
+        nextRun == state.runId &&
+        nextConv == state.conversationId &&
+        identical(nextSession, state.session) &&
+        error == null) {
+      return;
+    }
+
+    state = state.copyWith(
+      messages: updatedMessages,
+      runId: nextRun,
+      conversationId: nextConv,
+      session: nextSession,
+      error: error,
+    );
   }
 
   /// Stamps the duration of the reasoning segment that just ended, so the
@@ -1209,56 +1469,6 @@ class ChatController extends StateNotifier<ChatState> {
       );
       return message.copyWith(parts: parts);
     });
-  }
-
-  void _appendText(String text, {required bool isDelta}) {
-    final id = _activeAssistantId;
-    if (id == null) {
-      return;
-    }
-    _updateAssistant(id, (message) {
-      final existing = message.text;
-      if (isDelta && !_looksLikeFullText(text, existing)) {
-        return message.withText(text, append: true);
-      }
-      return message.withText(text);
-    });
-  }
-
-  void _appendReasoning(String text, {required bool isDelta}) {
-    final id = _activeAssistantId;
-    if (id == null) {
-      return;
-    }
-    _updateAssistant(id, (message) {
-      final existing = message.reasoningText;
-      final shouldAppend = isDelta && !_looksLikeFullText(text, existing);
-      return message.withReasoning(text, append: shouldAppend);
-    });
-  }
-
-  /// Only a payload that contains everything already received can replace the
-  /// bubble. Shorter deltas are always appended: without sequence numbers a
-  /// prefix match cannot be distinguished from a legitimate token.
-  bool _looksLikeFullText(String incoming, String existing) {
-    if (existing.isEmpty) {
-      return true;
-    }
-    return incoming.length >= existing.length && incoming.startsWith(existing);
-  }
-
-  void _upsertTool(ToolCallInfo call) {
-    final id = _activeAssistantId;
-    if (id == null) {
-      return;
-    }
-    final started = _toolStartedAt.putIfAbsent(call.id, () => DateTime.now());
-    final elapsed = DateTime.now().difference(started).inMilliseconds;
-    final enriched = call.copyWith(
-      durationMs: call.durationMs ??
-          (call.status == ToolCallStatus.running ? null : elapsed),
-    );
-    _updateAssistant(id, (message) => message.upsertToolCall(enriched));
   }
 
   void _updateAssistant(
@@ -1342,6 +1552,7 @@ class ChatController extends StateNotifier<ChatState> {
     final client = await _client();
     _cancelRecovery();
     _clearRecoveryHint();
+    _flushStreamBuffer();
     _finishReasoningSegment();
     final id = _activeAssistantId;
     if (id != null) {
@@ -1562,6 +1773,8 @@ class ChatController extends StateNotifier<ChatState> {
     _recoveryTimer?.cancel();
     _recoveryHintTimer?.cancel();
     _resumeWatchdog?.cancel();
+    _streamFlushTimer?.cancel();
+    _streamFlushTimer = null;
     if (state.sending) {
       // Flush the partial answer before the process goes away. The write is
       // started synchronously; the server history remains the fallback.

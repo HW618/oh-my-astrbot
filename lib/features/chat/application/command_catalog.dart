@@ -16,17 +16,21 @@ class CommandCatalog {
   bool get isEmpty => commands.isEmpty && skills.isEmpty;
 }
 
-/// Loads the WebChat command list plus the instance's skills once per chat
-/// screen; both are optional, so a failing endpoint degrades to an empty list
-/// instead of breaking the composer.
+/// Loads the WebChat command list plus the instance's skills once per active
+/// client; both endpoints run in parallel and are kept cached so typing `/`
+/// opens the palette immediately.
 final commandCatalogProvider =
-    FutureProvider.autoDispose<CommandCatalog>((ref) async {
+    FutureProvider<CommandCatalog>((ref) async {
   final client = await ref.watch(apiClientProvider.future);
   if (client == null) {
     return const CommandCatalog();
   }
-  final commands = await _tryLoad(client.fetchChatCommands);
-  final skills = await _tryLoad(client.fetchSkills);
+  final results = await Future.wait([
+    _tryLoad(client.fetchChatCommands),
+    _tryLoad(client.fetchSkills),
+  ]);
+  final commands = results[0] as List<ChatCommand>;
+  final skills = results[1] as List<SkillInfo>;
   return CommandCatalog(
     commands: commands,
     skills: [

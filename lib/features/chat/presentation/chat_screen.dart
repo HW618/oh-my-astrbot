@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,9 @@ import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/features/chat/presentation/native_chat_chrome.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/composer.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/command_palette.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/empty_chat_view.dart';
@@ -23,7 +26,11 @@ import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/voice_input_sheet.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.chromeBridge});
+
+  /// Optional override used by widget tests to simulate Android's native
+  /// chat chrome bridge.
+  final NativeChatChromeBridge? chromeBridge;
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
@@ -31,24 +38,32 @@ class ChatScreen extends ConsumerStatefulWidget {
 
 class _ChatScreenState extends ConsumerState<ChatScreen>
     with WidgetsBindingObserver, RouteAware {
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _composerController = TextEditingController();
   final FocusNode _composerFocus = FocusNode();
   final ImagePicker _imagePicker = ImagePicker();
   final List<ComposerAttachment> _attachments = [];
 
+  late final NativeChatChromeBridge _nativeChrome;
+  late final bool _ownsNativeChrome;
+
   Timer? _draftTimer;
-  Timer? _keyboardSettleTimer;
   Timer? _focusRetryTimer;
   PageRoute<dynamic>? _observedRoute;
   String? _lastSessionKey;
   String? _lastShownError;
-  String? _paletteQuery;
+  final ValueNotifier<String?> _paletteQuery = ValueNotifier<String?>(null);
+  final ValueNotifier<bool> _showScrollToBottom = ValueNotifier<bool>(false);
   double _lastBottomInset = 0;
-  bool _showScrollToBottom = false;
   bool _bootstrapped = false;
   int _imeRetryCount = 0;
+
+  bool _nativeChromeAttached = false;
+  bool _syncingFromNative = false;
+  bool _awaitingOverlayPush = false;
+  bool _pendingInitialNativeFocus = false;
+
+  static final RegExp _whitespacePattern = RegExp(r'\s');
 
   /// Android silently drops IME show requests until the window owns focus,
   /// which on a cold start happens well after the first frame. Retry quickly at
@@ -66,7 +81,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
-    _composerFocus.addListener(_onComposerFocusChanged);
+
+    _ownsNativeChrome = widget.chromeBridge == null;
+    _nativeChrome = widget.chromeBridge ?? NativeChatChromeBridge();
+    _nativeChrome.onMenuTap = _openSessionsDrawer;
+    _nativeChrome.onSubtitleTap = _openConfigSheet;
+    _nativeChrome.onMoreTap = _openMoreMenu;
+    _nativeChrome.onTextChanged = _handleNativeTextChanged;
+    _nativeChrome.onSend = _handleNativeSend;
+    _nativeChrome.onStop = _stop;
+    _nativeChrome.onAttachTap = _openAttachmentMenu;
+    _nativeChrome.onMicTap = _openVoiceInput;
+    _nativeChrome.onRemoveAttachment = _removeAttachmentAt;
+    _nativeChrome.metrics.addListener(_onNativeMetricsChanged);
+    chatOverlayObserver.topRoute.addListener(_onOverlayRouteChanged);
+    unawaited(_attachNativeChrome());
+
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
     // Ask for focus during the first frame so the IME opens on entry instead
     // of waiting for another rebuild.
@@ -89,9 +119,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void didPopNext() {
     // Returning from Settings / Ops / Artifact: the user is back in the
-    // conversation, so let them type immediately. Flutter restores focus when
-    // the composer had it; this also covers the case where the keyboard was
-    // dismissed before leaving.
+    // conversation, so let them type immediately.
+    _syncChromeActivation();
     _focusComposer();
   }
 
@@ -102,18 +131,185 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       routeObserver.unsubscribe(this);
       _observedRoute = null;
     }
+    chatOverlayObserver.topRoute.removeListener(_onOverlayRouteChanged);
+    _nativeChrome.metrics.removeListener(_onNativeMetricsChanged);
+    appSnackBarBottomClearance.value = 0;
+    if (_nativeChromeAttached) {
+      unawaited(
+        _nativeChrome.setChromeActive(active: false, hideKeyboard: true),
+      );
+    }
+    if (_ownsNativeChrome) {
+      _nativeChrome.dispose();
+    }
     _draftTimer?.cancel();
-    _keyboardSettleTimer?.cancel();
     _focusRetryTimer?.cancel();
-    _composerFocus.removeListener(_onComposerFocusChanged);
     _scrollController.dispose();
     _composerController.dispose();
     _composerFocus.dispose();
+    _paletteQuery.dispose();
+    _showScrollToBottom.dispose();
     super.dispose();
+  }
+
+  Future<void> _attachNativeChrome() async {
+    final attached = await _nativeChrome.attach();
+    if (!mounted || !attached) {
+      return;
+    }
+    _focusRetryTimer?.cancel();
+    _focusRetryTimer = null;
+    final hadFlutterFocus = _composerFocus.hasFocus;
+    if (hadFlutterFocus) {
+      _composerFocus.unfocus();
+    }
+    setState(() => _nativeChromeAttached = true);
+    _syncAllNativeChromeState();
+    _syncChromeActivation();
+    if ((hadFlutterFocus || _pendingInitialNativeFocus) &&
+        _shouldShowNativeChrome &&
+        !ref.read(chatControllerProvider).sending) {
+      _pendingInitialNativeFocus = false;
+      unawaited(_nativeChrome.focusComposer(showKeyboard: true));
+    }
+  }
+
+  void _syncAllNativeChromeState() {
+    if (!mounted || !_nativeChromeAttached) {
+      return;
+    }
+    final colors = AppColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    unawaited(_nativeChrome.updateTheme(colors, isDark: isDark));
+
+    final profile = ref.read(profilesControllerProvider).active;
+    final chat = ref.read(chatControllerProvider);
+    if (profile != null) {
+      unawaited(
+        _nativeChrome.updateTopBar(
+          title: chat.title,
+          subtitle: '${profile.name} · ${chat.selection.modelLabel}',
+        ),
+      );
+    }
+    final streamingEnabled = ref.read(settingsControllerProvider).streamingEnabled;
+    _syncNativeComposerState(
+      sending: chat.sending,
+      hintText: streamingEnabled ? '继续追问…' : '输入消息…',
+    );
+    unawaited(_nativeChrome.setText(_composerController.text));
+  }
+
+  void _syncNativeComposerState({
+    bool? sending,
+    String? hintText,
+  }) {
+    if (!_nativeChromeAttached || !mounted) {
+      return;
+    }
+    final resolvedSending = sending ?? ref.read(chatControllerProvider).sending;
+    final resolvedHint = hintText ??
+        (ref.read(settingsControllerProvider).streamingEnabled
+            ? '继续追问…'
+            : '输入消息…');
+    unawaited(
+      _nativeChrome.updateComposerState(
+        sending: resolvedSending,
+        listening: false,
+        enabled: true,
+        hintText: resolvedHint,
+        attachments: _attachments,
+      ),
+    );
+  }
+
+  bool get _isChatUnobstructed {
+    if (!mounted || _awaitingOverlayPush) {
+      return false;
+    }
+    final observed = _observedRoute;
+    if (observed != null && !observed.isCurrent) {
+      return false;
+    }
+    final top = chatOverlayObserver.topRoute.value;
+    if (top != null && observed != null && !identical(top, observed)) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get _shouldShowNativeChrome {
+    if (!_nativeChromeAttached || !mounted || !_isChatUnobstructed) {
+      return false;
+    }
+    if (ref.read(profilesControllerProvider).active == null) {
+      return false;
+    }
+    final client = ref.read(apiClientProvider);
+    if (client.hasValue && client.value == null) {
+      return false;
+    }
+    return true;
+  }
+
+  void _syncChromeActivation() {
+    if (!_nativeChromeAttached) {
+      return;
+    }
+    final active = _shouldShowNativeChrome;
+    unawaited(
+      _nativeChrome.setChromeActive(
+        active: active,
+        hideKeyboard: !active,
+      ),
+    );
+    _syncSnackBarClearance();
+  }
+
+  void _syncSnackBarClearance() {
+    if (_shouldShowNativeChrome) {
+      final composerH = _nativeChrome.metrics.value.composerHeightDp;
+      appSnackBarBottomClearance.value = composerH > 0 ? composerH : 78;
+    } else {
+      appSnackBarBottomClearance.value = 0;
+    }
+  }
+
+  void _onNativeMetricsChanged() {
+    if (!mounted) {
+      return;
+    }
+    _syncSnackBarClearance();
+  }
+
+  void _onOverlayRouteChanged() {
+    if (!mounted) {
+      return;
+    }
+    _awaitingOverlayPush = false;
+    _syncChromeActivation();
+  }
+
+  void _prepareForOverlay() {
+    if (!_nativeChromeAttached) {
+      return;
+    }
+    _awaitingOverlayPush = true;
+    _syncChromeActivation();
+  }
+
+  void _clearPendingOverlay() {
+    if (_awaitingOverlayPush) {
+      _awaitingOverlayPush = false;
+      _syncChromeActivation();
+    }
   }
 
   @override
   void didChangeMetrics() {
+    if (_nativeChromeAttached) {
+      return;
+    }
     final inset = WidgetsBinding.instance.platformDispatcher.views.isEmpty
         ? 0.0
         : WidgetsBinding
@@ -125,12 +321,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       // so the retry train must not reopen it.
       _focusRetryTimer?.cancel();
       _focusRetryTimer = null;
-    }
-    if (inset > previous) {
-      // The keyboard just covered the bottom of the list: keep the latest reply
-      // in view. Wait for the inset animation to settle instead of jumping the
-      // list on every intermediate frame.
-      _keepLatestVisible(settle: true, immediate: false);
     }
   }
 
@@ -163,95 +353,60 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!_scrollController.hasClients) {
       return;
     }
-    final position = _scrollController.position;
-    final shouldShow = position.maxScrollExtent - position.pixels > 180;
-    if (shouldShow != _showScrollToBottom) {
-      setState(() => _showScrollToBottom = shouldShow);
+    final shouldShow = _scrollController.position.pixels > 180;
+    if (shouldShow != _showScrollToBottom.value) {
+      _showScrollToBottom.value = shouldShow;
     }
   }
 
-  bool get _nearBottom {
+  void _jumpToBottom() {
     if (!_scrollController.hasClients) {
-      return true;
-    }
-    final position = _scrollController.position;
-    return position.maxScrollExtent - position.pixels < 140;
-  }
-
-  void _scheduleScroll({bool force = false, bool animate = true}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-      if (!force && (_showScrollToBottom || !_nearBottom)) {
-        return;
-      }
-      final max = _scrollController.position.maxScrollExtent;
-      if ((max - _scrollController.position.pixels).abs() < 4) {
-        return;
-      }
-      if (force && animate) {
-        _scrollController.animateTo(
-          max,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        );
-      } else {
-        _scrollController.jumpTo(max);
-      }
-    });
-  }
-
-  /// Keeps the newest message visible while the keyboard, the composer or the
-  /// `/` palette changes the viewport height.
-  ///
-  /// Only follows when the reader is already at the bottom; deliberately
-  /// scrolling up to read history is never overridden.
-  void _keepLatestVisible({bool settle = false, bool immediate = true}) {
-    if (_showScrollToBottom) {
       return;
     }
-    if (immediate) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_scrollController.hasClients) {
-          return;
-        }
-        final max = _scrollController.position.maxScrollExtent;
-        if ((max - _scrollController.position.pixels).abs() < 4) {
-          return;
-        }
-        _scrollController.jumpTo(max);
-      });
+    if (_scrollController.position.pixels != 0) {
+      _scrollController.jumpTo(0);
     }
-    if (!settle) {
-      return;
+    if (_showScrollToBottom.value) {
+      _showScrollToBottom.value = false;
     }
-    // Keyboard and drawer animations settle over a few frames. Restarting the
-    // timer collapses all intermediate metrics events into one final jump.
-    _keyboardSettleTimer?.cancel();
-    _keyboardSettleTimer = Timer(const Duration(milliseconds: 260), () {
-      if (!mounted || !_scrollController.hasClients || _showScrollToBottom) {
-        return;
-      }
-      final position = _scrollController.position;
-      if ((position.maxScrollExtent - position.pixels).abs() < 4) {
-        return;
-      }
-      _scrollController.jumpTo(position.maxScrollExtent);
-    });
   }
 
-  void _onComposerFocusChanged() {
-    if (_composerFocus.hasFocus) {
-      _keepLatestVisible(settle: true, immediate: false);
+  void _setComposerText(String text, {int? selectionOffset}) {
+    final offset = (selectionOffset ?? text.length).clamp(0, text.length);
+    _composerController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: offset),
+    );
+    _updatePaletteQuery(text);
+    if (_nativeChromeAttached && !_syncingFromNative) {
+      unawaited(_nativeChrome.setText(text, selectionOffset: offset));
     }
+  }
+
+  void _requestComposerDirectFocus() {
+    if (_nativeChromeAttached) {
+      _syncChromeActivation();
+      if (_shouldShowNativeChrome) {
+        unawaited(_nativeChrome.focusComposer(showKeyboard: true));
+      }
+      return;
+    }
+    _composerFocus.requestFocus();
+  }
+
+  void _dismissComposerFocus() {
+    if (_nativeChromeAttached) {
+      unawaited(_nativeChrome.hideKeyboard(clearFocus: true));
+      return;
+    }
+    _composerFocus.unfocus();
   }
 
   /// Focuses the composer so the IME opens without requiring an extra tap.
   ///
-  /// [retry] gives Android a few more chances: until the window is served by
-  /// the IME, Android silently ignores `showSoftInput` requests issued right
-  /// after a cold start.
+  /// [retry] gives Android a few more chances when running in pure-Flutter
+  /// mode: until the window is served by the IME, Android silently ignores
+  /// `showSoftInput` requests issued right after a cold start.
   void _focusComposer({bool retry = true}) {
     if (!mounted) {
       return;
@@ -267,8 +422,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     _focusRetryTimer?.cancel();
     _imeRetryCount = 0;
+
+    if (_nativeChromeAttached) {
+      _pendingInitialNativeFocus = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ref.read(chatControllerProvider).sending) {
+          return;
+        }
+        _syncChromeActivation();
+        if (_shouldShowNativeChrome) {
+          unawaited(_nativeChrome.focusComposer(showKeyboard: true));
+        }
+      });
+      return;
+    }
+
+    _pendingInitialNativeFocus = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
+        return;
+      }
+      if (_nativeChromeAttached) {
+        _pendingInitialNativeFocus = false;
+        if (!ref.read(chatControllerProvider).sending) {
+          _syncChromeActivation();
+          if (_shouldShowNativeChrome) {
+            unawaited(_nativeChrome.focusComposer(showKeyboard: true));
+          }
+        }
         return;
       }
       // When returning from another page Flutter has already restored focus,
@@ -290,7 +471,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     bool forceShow = false,
     bool requestFocus = true,
   }) {
-    if (!mounted || !_chatRouteIsCurrent) {
+    if (_nativeChromeAttached || !mounted || !_chatRouteIsCurrent) {
       return;
     }
     if (ref.read(chatControllerProvider).sending) {
@@ -310,7 +491,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   /// Re-issues the IME show until it is visible or [remaining] runs out.
   void _retryComposerFocus(int remaining) {
-    if (!mounted || remaining <= 0) {
+    if (_nativeChromeAttached || !mounted || remaining <= 0) {
       _focusRetryTimer = null;
       return;
     }
@@ -318,7 +499,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? _imeFastRetryDelay
         : _imeSlowRetryDelay;
     _focusRetryTimer = Timer(delay, () {
-      if (!mounted || !_chatRouteIsCurrent || _imeVisible) {
+      if (_nativeChromeAttached ||
+          !mounted ||
+          !_chatRouteIsCurrent ||
+          _imeVisible) {
         _focusRetryTimer = null;
         return;
       }
@@ -338,11 +522,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
+  /// Reads keyboard visibility without subscribing [ChatScreen] to
+  /// `MediaQuery.viewInsetsOf(context)`, which would trigger full-screen
+  /// rebuilds on every frame of the IME animation.
   bool get _imeVisible {
     if (!mounted) {
       return false;
     }
-    return MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (_nativeChromeAttached) {
+      return _nativeChrome.metrics.value.imeVisible;
+    }
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) {
+      return false;
+    }
+    return views.first.viewInsets.bottom > 0;
   }
 
   /// Whether the chat is the topmost route, so another page (Settings, Ops,
@@ -364,7 +558,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return null;
     }
     final fragment = text.substring(1);
-    if (fragment.contains(RegExp(r'\s'))) {
+    if (fragment.contains(_whitespacePattern)) {
       return null;
     }
     return fragment;
@@ -372,30 +566,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   void _updatePaletteQuery(String text) {
     final query = _commandQueryFor(text);
-    if (query == _paletteQuery) {
+    if (query == _paletteQuery.value) {
       return;
     }
     // The composer notifies from a controller listener that can fire during
-    // build, so apply the change after the current frame.
+    // build, so apply the change after the current frame without rebuilding
+    // the entire ChatScreen or MessageListView.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || query == _paletteQuery) {
+      if (!mounted || query == _paletteQuery.value) {
         return;
       }
-      setState(() => _paletteQuery = query);
-      if (query != null) {
-        _keepLatestVisible();
-      }
+      _paletteQuery.value = query;
     });
   }
 
   void _applyCommand(ChatCommand command) {
     _haptic();
     final text = '/${command.name} ';
-    _composerController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    _composerFocus.requestFocus();
+    _setComposerText(text);
+    _requestComposerDirectFocus();
   }
 
   Future<void> _bootstrap() async {
@@ -443,7 +632,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await chatNotifier.restorePendingRun();
     }
     _loadDraftIfNeeded();
-    _scheduleScroll(force: true, animate: false);
+    _jumpToBottom();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _loadDraftIfNeeded({bool force = false}) {
@@ -453,22 +645,58 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     _lastSessionKey = key;
     final draft = ref.read(chatControllerProvider.notifier).loadDraft();
-    _composerController.value = TextEditingValue(
-      text: draft,
-      selection: TextSelection.collapsed(offset: draft.length),
-    );
+    _setComposerText(draft);
     if (_attachments.isNotEmpty) {
       setState(_attachments.clear);
+      _syncNativeComposerState();
     }
   }
 
   void _onComposerChanged(String text) {
     _updatePaletteQuery(text);
-    _keepLatestVisible();
     _draftTimer?.cancel();
     _draftTimer = Timer(const Duration(milliseconds: 450), () {
       ref.read(chatControllerProvider.notifier).saveDraft(text);
     });
+  }
+
+  void _handleNativeTextChanged(String text) {
+    _syncingFromNative = true;
+    try {
+      if (_composerController.text != text) {
+        _composerController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+      _onComposerChanged(text);
+    } finally {
+      _syncingFromNative = false;
+    }
+  }
+
+  void _handleNativeSend(String text) {
+    _syncingFromNative = true;
+    try {
+      if (_composerController.text != text) {
+        _composerController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+      _updatePaletteQuery(text);
+    } finally {
+      _syncingFromNative = false;
+    }
+    unawaited(_sendMessage());
+  }
+
+  void _removeAttachmentAt(int index) {
+    if (index < 0 || index >= _attachments.length) {
+      return;
+    }
+    setState(() => _attachments.removeAt(index));
+    _syncNativeComposerState();
   }
 
   void _haptic() {
@@ -495,12 +723,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           text,
           attachments: refs,
         );
-    _scheduleScroll(force: true);
+    _jumpToBottom();
   }
 
   Future<void> _stop() async {
     _haptic();
     await ref.read(chatControllerProvider.notifier).stop();
+  }
+
+  Future<void> _openAttachmentMenu() async {
+    if (!mounted) {
+      return;
+    }
+    _prepareForOverlay();
+    try {
+      await showComposerAttachmentMenu(
+        context,
+        onPickImage: _pickImages,
+        onPickCamera: _pickCamera,
+        onPickFile: _pickFiles,
+      );
+    } finally {
+      _clearPendingOverlay();
+    }
   }
 
   Future<void> _pickImages() async {
@@ -622,6 +867,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
         );
       });
+      _syncNativeComposerState();
       final index = _attachments.length - 1;
       try {
         final attachment = await client.uploadAttachment(
@@ -639,6 +885,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             clearError: true,
           );
         });
+        _syncNativeComposerState();
       } catch (error) {
         if (!mounted) {
           return;
@@ -649,6 +896,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             error: error.toString(),
           );
         });
+        _syncNativeComposerState();
         showAppSnack(context, '附件上传失败：$error', error: true);
       }
     }
@@ -656,11 +904,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _openConfigSheet() async {
     _haptic();
-    await showChatConfigSheet(context);
+    _prepareForOverlay();
+    try {
+      await showChatConfigSheet(context);
+    } finally {
+      _clearPendingOverlay();
+    }
   }
 
   Future<void> _regenerate(ChatMessage message) async {
-    final choice = await showRegenerateSheet(context, message);
+    _prepareForOverlay();
+    final RegenerateChoice? choice;
+    try {
+      choice = await showRegenerateSheet(context, message);
+    } finally {
+      _clearPendingOverlay();
+    }
     if (choice == null) {
       return;
     }
@@ -686,37 +945,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _editUserMessage(ChatMessage message) async {
     final controller = TextEditingController(text: message.text);
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        final colors = AppColors.of(dialogContext);
-        return AlertDialog(
-          title: const Text('编辑消息'),
-          content: TextField(
-            controller: controller,
-            minLines: 3,
-            maxLines: 8,
-            autofocus: true,
-            style: TextStyle(color: colors.ink, fontSize: 14.5),
-            decoration: const InputDecoration(
-              hintText: '修改后重新发送',
+    _prepareForOverlay();
+    final String? saved;
+    try {
+      saved = await showInstantDialog<String>(
+        context: context,
+        builder: (dialogContext) {
+          final colors = AppColors.of(dialogContext);
+          return AlertDialog(
+            title: const Text('编辑消息'),
+            content: TextField(
+              controller: controller,
+              minLines: 3,
+              maxLines: 8,
+              autofocus: true,
+              style: TextStyle(color: colors.ink, fontSize: 14.5),
+              decoration: const InputDecoration(
+                hintText: '修改后重新发送',
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              child: const Text('保存'),
-            ),
-          ],
-        );
-      },
-    );
-    controller.dispose();
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, controller.text.trim()),
+                child: const Text('保存'),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      _clearPendingOverlay();
+      controller.dispose();
+    }
     if (saved == null || saved.isEmpty || !mounted) {
       return;
     }
@@ -744,57 +1009,268 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     _haptic();
-    final text = await showVoiceInputSheet(context);
+    _prepareForOverlay();
+    final String? text;
+    try {
+      text = await showVoiceInputSheet(context);
+    } finally {
+      _clearPendingOverlay();
+    }
     if (text == null || text.isEmpty || !mounted) {
       return;
     }
     final existing = _composerController.text.trim();
     final joined = existing.isEmpty ? text : '$existing $text';
-    _composerController.value = TextEditingValue(
-      text: joined,
-      selection: TextSelection.collapsed(offset: joined.length),
-    );
-    _composerFocus.requestFocus();
+    _setComposerText(joined);
+    _requestComposerDirectFocus();
   }
 
   Future<void> _newChat() async {
-    // Keep the IME connection alive while the drawer closes and the new chat
-    // state is installed.
-    _composerFocus.requestFocus();
+    _focusComposer();
     ref.read(chatControllerProvider.notifier).newChat();
     if (mounted) {
       context.go('/chat');
     }
-    _composerController.clear();
-    setState(_attachments.clear);
+    _setComposerText('');
+    if (_attachments.isNotEmpty) {
+      setState(_attachments.clear);
+      _syncNativeComposerState();
+    }
     _lastSessionKey = null;
     _loadDraftIfNeeded(force: true);
   }
 
   Future<void> _openSession(ChatSession session) async {
     _haptic();
-    // The drawer is closing and the session request may take a while. Transfer
-    // focus before the network round-trip so the IME opens immediately instead
-    // of waiting for the request and then animating in.
-    _composerFocus.requestFocus();
+    _focusComposer();
     await ref.read(chatControllerProvider.notifier).openSession(session);
     if (mounted) {
       context.go('/chat/${session.id}');
     }
     _loadDraftIfNeeded(force: true);
-    _scheduleScroll(force: true, animate: false);
-    // The drawer closes over the chat: wait for the current frame so the
-    // drawer does not steal the focus back.
-    _focusComposer();
+    _jumpToBottom();
+  }
+
+  void _openSessionsDrawer() {
+    _prepareForOverlay();
+    unawaited(
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: '关闭会话列表',
+        barrierColor: Colors.black.withValues(alpha: 0.42),
+        transitionDuration: Duration.zero,
+        pageBuilder: (dialogContext, _, __) => Align(
+          alignment: Alignment.centerLeft,
+          child: SessionsDrawer(
+            onOpenSession: _openSession,
+            onNewChat: _newChat,
+          ),
+        ),
+      ).whenComplete(_clearPendingOverlay),
+    );
+  }
+
+  Future<void> _openMoreMenu() async {
+    if (!mounted) {
+      return;
+    }
+    _prepareForOverlay();
+    final colors = AppColors.of(context);
+    final media = MediaQuery.of(context);
+    final top = media.padding.top + 54;
+    final String? selected;
+    try {
+      selected = await showMenu<String>(
+        context: context,
+        position: RelativeRect.fromLTRB(
+          media.size.width - 200,
+          top,
+          12,
+          media.size.height - top,
+        ),
+        color: colors.surface,
+        popUpAnimationStyle: AnimationStyle.noAnimation,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.line),
+        ),
+        items: _buildMoreMenuItems(context),
+      );
+    } finally {
+      _clearPendingOverlay();
+    }
+    if (!mounted || selected == null) {
+      return;
+    }
+    await _handleMoreSelection(selected);
+  }
+
+  Future<void> _handleMoreSelection(String value) async {
+    switch (value) {
+      case 'new':
+        await _newChat();
+      case 'sessions':
+        _openSessionsDrawer();
+      case 'ops':
+        if (mounted) {
+          context.push('/ops');
+        }
+      case 'settings':
+        if (mounted) {
+          context.push('/settings');
+        }
+    }
+  }
+
+  bool _routeHasSessionId(BuildContext context) {
+    try {
+      final sessionId = GoRouterState.of(context).pathParameters['sessionId'];
+      return sessionId != null && sessionId.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Widget _buildTopBarSection({required ServerProfile profile}) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final title = ref.watch(
+          chatControllerProvider.select((state) => state.title),
+        );
+        final modelLabel = ref.watch(
+          chatControllerProvider.select((state) => state.selection.modelLabel),
+        );
+        final subtitle = '${profile.name} · $modelLabel';
+        if (_nativeChromeAttached) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _nativeChromeAttached) {
+              unawaited(
+                _nativeChrome.updateTopBar(title: title, subtitle: subtitle),
+              );
+            }
+          });
+        }
+        return _ChatTopBar(
+          title: title,
+          subtitle: subtitle,
+          onMenu: _openSessionsDrawer,
+          onSubtitleTap: _openConfigSheet,
+          onMore: _handleMoreSelection,
+        );
+      },
+    );
+  }
+
+  Widget _buildStatusBanner() {
+    return Consumer(
+      builder: (context, ref, _) {
+        final error = ref.watch(
+          chatControllerProvider.select((state) => state.error),
+        );
+        if (error == null) {
+          return const SizedBox.shrink();
+        }
+        final resumable = ref.watch(
+          chatControllerProvider.select((state) => state.resumable),
+        );
+        final interrupted = ref.watch(
+          chatControllerProvider.select((state) => state.interrupted),
+        );
+        final hasSession = ref.watch(
+          chatControllerProvider.select((state) => state.session != null),
+        );
+        return _ChatStatusBanner(
+          message: error,
+          actionLabel: resumable ? '继续生成' : '重试',
+          onAction: () {
+            final notifier = ref.read(chatControllerProvider.notifier);
+            if (resumable) {
+              notifier.resumeRun();
+            } else if (interrupted) {
+              notifier.retryRecovery();
+            } else if (hasSession) {
+              notifier.reloadCurrentSession();
+            }
+          },
+          onDismiss: () {
+            ref.read(chatControllerProvider.notifier).clearError();
+            ref.read(chatControllerProvider.notifier).dismissInterrupted();
+            _lastShownError = null;
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildMessageSurface({
+    required ServerProfile profile,
+    double topPadding = 0,
+    double bottomPadding = 0,
+  }) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final messages = ref.watch(
+          chatControllerProvider.select((state) => state.messages),
+        );
+        final loading = ref.watch(
+          chatControllerProvider.select((state) => state.loading),
+        );
+        final awaitingInitialSession = !_bootstrapped &&
+            _routeHasSessionId(context) &&
+            messages.isEmpty;
+        if ((loading || awaitingInitialSession) && messages.isEmpty) {
+          return Padding(
+            padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
+            child: const Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (messages.isEmpty) {
+          final modelLabel = ref.watch(
+            chatControllerProvider
+                .select((state) => state.selection.modelLabel),
+          );
+          return EmptyChatView(
+            profileName: profile.name,
+            modelLabel: modelLabel,
+            topPadding: topPadding,
+            bottomPadding: bottomPadding,
+            onSuggestion: (text) {
+              _setComposerText(text);
+              _requestComposerDirectFocus();
+            },
+          );
+        }
+        final activityDisplay = ref.watch(
+          settingsControllerProvider.select((state) => state.activityDisplay),
+        );
+        final recoveryPhase = ref.watch(
+          chatControllerProvider.select((state) => state.recoveryPhase),
+        );
+        final serverRunning = ref.watch(
+          chatControllerProvider.select((state) => state.serverRunning),
+        );
+        return MessageListView(
+          messages: messages,
+          scrollController: _scrollController,
+          activityDisplay: activityDisplay,
+          recoveryPhase: recoveryPhase,
+          serverRunning: serverRunning,
+          imageHeaders: null,
+          topPadding: topPadding,
+          bottomPadding: bottomPadding,
+          onRegenerate: _regenerate,
+          onResume: _resume,
+          onEditUser: _editUserMessage,
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final profileState = ref.watch(profilesControllerProvider);
-    final profile = profileState.active;
-    final chat = ref.watch(chatControllerProvider);
-    final settings = ref.watch(settingsControllerProvider);
+    final profile = ref.watch(activeProfileProvider);
 
     ref.listen(chatControllerProvider, (previous, next) {
       if (previous?.session?.id != next.session?.id) {
@@ -803,12 +1279,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (next.sending && previous?.sending != true) {
         // The message was accepted: clear the composer and drop the keyboard so
         // the reply is readable while it streams in.
-        _composerController.clear();
-        if (mounted) {
+        _setComposerText('');
+        if (mounted && _attachments.isNotEmpty) {
           setState(_attachments.clear);
+          _syncNativeComposerState();
         }
-        _composerFocus.unfocus();
-        _scheduleScroll(force: true);
+        _dismissComposerFocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _jumpToBottom();
+          }
+        });
       }
       if (next.error != null && next.error != previous?.error) {
         if (_lastShownError != next.error) {
@@ -820,12 +1301,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           });
         }
       }
-      if (next.messages.isNotEmpty) {
-        _scheduleScroll();
-      }
     });
 
     if (profile == null) {
+      if (_nativeChromeAttached) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _nativeChromeAttached) {
+            _syncChromeActivation();
+          }
+        });
+      }
       return Scaffold(
         body: SafeArea(
           child: Center(
@@ -858,8 +1343,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
-    final clientState = ref.watch(apiClientProvider);
-    if (clientState.hasValue && clientState.value == null) {
+    final needsLogin = ref.watch(
+      apiClientProvider.select((state) => state.hasValue && state.value == null),
+    );
+    if (needsLogin) {
+      if (_nativeChromeAttached) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _nativeChromeAttached) {
+            _syncChromeActivation();
+          }
+        });
+      }
       return Scaffold(
         body: SafeArea(
           child: Center(
@@ -902,136 +1396,287 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
     }
 
+    if (_nativeChromeAttached) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_nativeChromeAttached) {
+          return;
+        }
+        unawaited(_nativeChrome.updateTheme(colors, isDark: isDark));
+        _syncChromeActivation();
+      });
+
+      return Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: NotificationListener<ScrollStartNotification>(
+                onNotification: (notification) {
+                  if (notification.dragDetails != null &&
+                      _nativeChrome.metrics.value.imeVisible) {
+                    unawaited(_nativeChrome.hideKeyboard(clearFocus: true));
+                  }
+                  return false;
+                },
+                child: ValueListenableBuilder<NativeChatMetrics>(
+                  valueListenable: _nativeChrome.metrics,
+                  builder: (context, metrics, _) {
+                    final mediaPadding = MediaQuery.paddingOf(context);
+                    final baseTop = metrics.topBarHeightDp > 0
+                        ? metrics.topBarHeightDp
+                        : mediaPadding.top + 56;
+                    final bottomPad = metrics.composerHeightDp > 0
+                        ? metrics.composerHeightDp
+                        : mediaPadding.bottom + 78;
+                    return _buildMessageSurface(
+                      profile: profile,
+                      topPadding: baseTop + metrics.settledImeShiftDp,
+                      bottomPadding: bottomPad,
+                    );
+                  },
+                ),
+              ),
+            ),
+            // Visual mirrors sit above scrolled message items (for translucent
+            // modal/drawer scrims when native chrome hides) while staying
+            // non-interactive behind the native top bar and composer.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: ExcludeFocus(
+                  child: ColoredBox(
+                    color: colors.bg,
+                    child: SafeArea(
+                      bottom: false,
+                      child: _buildTopBarSection(profile: profile),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: ExcludeFocus(
+                  child: ValueListenableBuilder<NativeChatMetrics>(
+                    valueListenable: _nativeChrome.metrics,
+                    builder: (context, metrics, _) => Consumer(
+                      builder: (context, ref, _) {
+                        final sending = ref.watch(
+                          chatControllerProvider.select((state) => state.sending),
+                        );
+                        final streamingEnabled = ref.watch(
+                          settingsControllerProvider
+                              .select((state) => state.streamingEnabled),
+                        );
+                        final hintText =
+                            streamingEnabled ? '继续追问…' : '输入消息…';
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _nativeChromeAttached) {
+                            _syncNativeComposerState(
+                              sending: sending,
+                              hintText: hintText,
+                            );
+                          }
+                        });
+                        return ComposerVisualMirror(
+                          controller: _composerController,
+                          sending: sending,
+                          attachments: _attachments,
+                          hintText: hintText,
+                          bottomPadding: metrics.navBarBottomDp,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ValueListenableBuilder<NativeChatMetrics>(
+              valueListenable: _nativeChrome.metrics,
+              builder: (context, metrics, _) {
+                final baseTop = metrics.topBarHeightDp > 0
+                    ? metrics.topBarHeightDp
+                    : MediaQuery.paddingOf(context).top + 56;
+                return Positioned(
+                  top: baseTop + metrics.settledImeShiftDp,
+                  left: 0,
+                  right: 0,
+                  child: _buildStatusBanner(),
+                );
+              },
+            ),
+            ValueListenableBuilder<NativeChatMetrics>(
+              valueListenable: _nativeChrome.metrics,
+              builder: (context, metrics, _) {
+                final bottomPad = metrics.composerHeightDp > 0
+                    ? metrics.composerHeightDp
+                    : MediaQuery.paddingOf(context).bottom + 78;
+                return Positioned(
+                  right: 14,
+                  bottom: bottomPad + 10,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _showScrollToBottom,
+                    builder: (context, visible, child) =>
+                        visible ? child! : const SizedBox.shrink(),
+                    child: _ScrollToBottomButton(
+                      onTap: _jumpToBottom,
+                    ),
+                  ),
+                );
+              },
+            ),
+            ValueListenableBuilder<String?>(
+              valueListenable: _paletteQuery,
+              builder: (context, query, _) {
+                if (query == null) {
+                  return const SizedBox.shrink();
+                }
+                return ValueListenableBuilder<NativeChatMetrics>(
+                  valueListenable: _nativeChrome.metrics,
+                  builder: (context, metrics, _) {
+                    final mediaPadding = MediaQuery.paddingOf(context);
+                    final baseTop = metrics.topBarHeightDp > 0
+                        ? metrics.topBarHeightDp
+                        : mediaPadding.top + 56;
+                    final topPad = baseTop + metrics.settledImeShiftDp;
+                    final bottomPad = metrics.composerHeightDp > 0
+                        ? metrics.composerHeightDp
+                        : mediaPadding.bottom + 78;
+                    final available =
+                        MediaQuery.sizeOf(context).height - topPad - bottomPad;
+                    return Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: bottomPad,
+                      child: CommandPalette(
+                        query: query,
+                        availableHeight: available,
+                        onSelect: _applyCommand,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
-      key: _scaffoldKey,
-      drawer: SessionsDrawer(
-        onOpenSession: _openSession,
-        onNewChat: _newChat,
-      ),
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _ChatTopBar(
-              title: chat.title,
-              subtitle: '${profile.name} · ${chat.selection.modelLabel}',
-              onMenu: () => _scaffoldKey.currentState?.openDrawer(),
-              onSubtitleTap: _openConfigSheet,
-              onMore: (value) async {
-                switch (value) {
-                  case 'new':
-                    await _newChat();
-                  case 'sessions':
-                    _scaffoldKey.currentState?.openDrawer();
-                  case 'ops':
-                    if (mounted) {
-                      context.push('/ops');
-                    }
-                  case 'settings':
-                    if (mounted) {
-                      context.push('/settings');
-                    }
-                }
-              },
-            ),
-            if (chat.error != null)
-              _ChatStatusBanner(
-                message: chat.error!,
-                actionLabel: chat.resumable ? '继续生成' : '重试',
-                onAction: () {
-                  final notifier = ref.read(chatControllerProvider.notifier);
-                  if (chat.resumable) {
-                    notifier.resumeRun();
-                  } else if (chat.interrupted) {
-                    notifier.retryRecovery();
-                  } else if (chat.session != null) {
-                    notifier.reloadCurrentSession();
-                  }
-                },
-                onDismiss: () {
-                  ref.read(chatControllerProvider.notifier).clearError();
-                  ref
-                      .read(chatControllerProvider.notifier)
-                      .dismissInterrupted();
-                  _lastShownError = null;
-                },
-              ),
+            _buildTopBarSection(profile: profile),
+            _buildStatusBanner(),
             Expanded(
               child: Stack(
                 children: [
-                  if (chat.loading && chat.messages.isEmpty)
-                    const Center(child: CircularProgressIndicator())
-                  else if (chat.messages.isEmpty)
-                    EmptyChatView(
-                      profileName: profile.name,
-                      modelLabel: chat.selection.modelLabel,
-                      onSuggestion: (text) {
-                        _composerController.value = TextEditingValue(
-                          text: text,
-                          selection: TextSelection.collapsed(
-                            offset: text.length,
-                          ),
-                        );
-                        _composerFocus.requestFocus();
-                      },
-                    )
-                  else
-                    MessageListView(
-                      messages: chat.messages,
-                      scrollController: _scrollController,
-                      activityDisplay: settings.activityDisplay,
-                      recoveryPhase: chat.recoveryPhase,
-                      serverRunning: chat.serverRunning,
-                      imageHeaders: null,
-                      onRegenerate: _regenerate,
-                      onResume: _resume,
-                      onEditUser: _editUserMessage,
-                    ),
+                  _buildMessageSurface(profile: profile),
                   Positioned(
                     right: 14,
                     bottom: 10,
-                    child: AnimatedScale(
-                      scale: _showScrollToBottom ? 1 : 0,
-                      duration: const Duration(milliseconds: 150),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _showScrollToBottom,
+                      builder: (context, visible, child) =>
+                          visible ? child! : const SizedBox.shrink(),
                       child: _ScrollToBottomButton(
-                        onTap: () {
-                          setState(() => _showScrollToBottom = false);
-                          _scheduleScroll(force: true);
-                        },
+                        onTap: _jumpToBottom,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            if (_paletteQuery != null)
-              CommandPalette(
-                query: _paletteQuery!,
-                onSelect: _applyCommand,
-              ),
-            Composer(
-              controller: _composerController,
-              focusNode: _composerFocus,
-              sending: chat.sending,
-              attachments: _attachments,
-              onChanged: _onComposerChanged,
-              onSend: (_, __) => _sendMessage(),
-              onStop: _stop,
-              onPickImage: _pickImages,
-              onPickCamera: _pickCamera,
-              onPickFile: _pickFiles,
-              onRemoveAttachment: (index) {
-                setState(() => _attachments.removeAt(index));
+            ValueListenableBuilder<String?>(
+              valueListenable: _paletteQuery,
+              builder: (context, query, _) {
+                if (query == null) {
+                  return const SizedBox.shrink();
+                }
+                return CommandPalette(
+                  query: query,
+                  onSelect: _applyCommand,
+                );
               },
-              onMic: _openVoiceInput,
-              hintText: ref.read(settingsControllerProvider).streamingEnabled
-                  ? '继续追问…'
-                  : '输入消息…',
             ),
+            Consumer(
+              builder: (context, ref, _) {
+                final sending = ref.watch(
+                  chatControllerProvider.select((state) => state.sending),
+                );
+                final streamingEnabled = ref.watch(
+                  settingsControllerProvider
+                      .select((state) => state.streamingEnabled),
+                );
+                return Composer(
+                  controller: _composerController,
+                  focusNode: _composerFocus,
+                  sending: sending,
+                  attachments: _attachments,
+                  onChanged: _onComposerChanged,
+                  onSend: (_, __) => _sendMessage(),
+                  onStop: _stop,
+                  onPickImage: _pickImages,
+                  onPickCamera: _pickCamera,
+                  onPickFile: _pickFiles,
+                  onRemoveAttachment: _removeAttachmentAt,
+                  onMic: _openVoiceInput,
+                  hintText: streamingEnabled ? '继续追问…' : '输入消息…',
+                );
+              },
+            ),
+            const _IsolatedBottomInset(),
           ],
         ),
       ),
     );
+  }
+}
+
+List<PopupMenuEntry<String>> _buildMoreMenuItems(BuildContext context) => [
+      _moreItem(context, 'new', Icons.add_comment_outlined, '新建对话'),
+      _moreItem(context, 'sessions', Icons.history_rounded, '会话列表'),
+      _moreItem(context, 'ops', Icons.monitor_heart_outlined, '轻运维'),
+      _moreItem(context, 'settings', Icons.settings_outlined, '设置'),
+    ];
+
+PopupMenuItem<String> _moreItem(
+  BuildContext context,
+  String value,
+  IconData icon,
+  String label,
+) {
+  final colors = AppColors.of(context);
+  return PopupMenuItem<String>(
+    value: value,
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: colors.muted),
+        const SizedBox(width: 10),
+        Text(label),
+      ],
+    ),
+  );
+}
+
+class _IsolatedBottomInset extends StatelessWidget {
+  const _IsolatedBottomInset();
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final navBar = MediaQuery.viewPaddingOf(context).bottom;
+    return SizedBox(height: math.max(keyboard, navBar));
   }
 }
 
@@ -1117,38 +1762,15 @@ class _ChatTopBar extends StatelessWidget {
           PopupMenuButton<String>(
             onSelected: onMore,
             tooltip: '更多',
+            popUpAnimationStyle: AnimationStyle.noAnimation,
             icon: Icon(Icons.more_horiz_rounded, color: colors.ink2),
             color: colors.surface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(color: colors.line),
             ),
-            itemBuilder: (context) => [
-              _moreItem(context, 'new', Icons.add_comment_outlined, '新建对话'),
-              _moreItem(context, 'sessions', Icons.history_rounded, '会话列表'),
-              _moreItem(context, 'ops', Icons.monitor_heart_outlined, '轻运维'),
-              _moreItem(context, 'settings', Icons.settings_outlined, '设置'),
-            ],
+            itemBuilder: _buildMoreMenuItems,
           ),
-        ],
-      ),
-    );
-  }
-
-  PopupMenuItem<String> _moreItem(
-    BuildContext context,
-    String value,
-    IconData icon,
-    String label,
-  ) {
-    final colors = AppColors.of(context);
-    return PopupMenuItem<String>(
-      value: value,
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: colors.muted),
-          const SizedBox(width: 10),
-          Text(label),
         ],
       ),
     );

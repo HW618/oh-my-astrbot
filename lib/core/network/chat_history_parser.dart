@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 
 class ParsedSession {
@@ -26,6 +24,11 @@ class ParsedSession {
 /// The OpenAPI schema does not pin a response model, so this parser accepts the
 /// common OpenAI / AstrBot segment shapes and degrades gracefully.
 class ChatHistoryParser {
+  static final RegExp _whitespacePattern = RegExp(r'\s+');
+
+  static Map<String, dynamic> _asMap(Map raw) =>
+      raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
+
   static ParsedSession parseSession(
     Map<String, dynamic> body, {
     String? fallbackSessionId,
@@ -66,7 +69,7 @@ class ChatHistoryParser {
       final raw = rawMessages[index];
       if (raw is Map) {
         final parsed = parseMessage(
-          Map<String, dynamic>.from(raw),
+          _asMap(raw),
           fallbackId: '$id-msg-$index',
           fallbackSessionId: id,
         );
@@ -78,7 +81,7 @@ class ChatHistoryParser {
     messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     final preview = messages.isNotEmpty
-        ? messages.last.text.replaceAll(RegExp(r'\s+'), ' ').trim()
+        ? messages.last.text.replaceAll(_whitespacePattern, ' ').trim()
         : '';
 
     final isRunning = _bool(
@@ -177,10 +180,9 @@ class ChatHistoryParser {
     if (toolCalls is List) {
       for (final call in toolCalls) {
         if (call is Map) {
-          final map = Map<String, dynamic>.from(call);
+          final map = _asMap(call);
           final function = map['function'];
-          final fn =
-              function is Map ? Map<String, dynamic>.from(function) : map;
+          final fn = function is Map ? _asMap(function) : map;
           final name = (fn['name'] ?? map['name'] ?? 'tool').toString();
           parts.add(
             ToolCallPart(
@@ -204,9 +206,7 @@ class ChatHistoryParser {
     if (rawAttachments is List) {
       for (final item in rawAttachments) {
         if (item is Map) {
-          final attachment = AttachmentRef.fromJson(
-            Map<String, dynamic>.from(item),
-          );
+          final attachment = AttachmentRef.fromJson(_asMap(item));
           attachments.add(attachment);
           if (attachment.isImage) {
             parts.add(ImagePart(attachment));
@@ -247,7 +247,7 @@ class ChatHistoryParser {
     if (part is! Map) {
       return [TextPart(part.toString())];
     }
-    final map = Map<String, dynamic>.from(part);
+    final map = _asMap(part);
     final type =
         (map['type'] ?? map['segment_type'] ?? '').toString().toLowerCase();
 
@@ -279,9 +279,7 @@ class ChatHistoryParser {
         final raw = map['attachment'] ?? map;
         if (raw is Map) {
           return [
-            ImagePart(
-              AttachmentRef.fromJson(Map<String, dynamic>.from(raw)),
-            ),
+            ImagePart(AttachmentRef.fromJson(_asMap(raw))),
           ];
         }
         return const [];
@@ -290,9 +288,7 @@ class ChatHistoryParser {
         final raw = map['artifact'] ?? map;
         if (raw is Map) {
           return [
-            ArtifactPart(
-              ArtifactDocument.fromJson(Map<String, dynamic>.from(raw)),
-            ),
+            ArtifactPart(ArtifactDocument.fromJson(_asMap(raw))),
           ];
         }
         return const [];
@@ -323,9 +319,7 @@ class ChatHistoryParser {
       final parsed = <MessagePart>[];
       for (final call in calls) {
         if (call is Map) {
-          parsed.add(
-            ToolCallPart(_toolInfo(Map<String, dynamic>.from(call))),
-          );
+          parsed.add(ToolCallPart(_toolInfo(_asMap(call))));
         }
       }
       if (parsed.isNotEmpty) {
@@ -335,15 +329,14 @@ class ChatHistoryParser {
 
     final raw = map['tool_call'] ?? map['tool'] ?? map['function'];
     if (raw is Map) {
-      return [ToolCallPart(_toolInfo(Map<String, dynamic>.from(raw)))];
+      return [ToolCallPart(_toolInfo(_asMap(raw)))];
     }
     return [ToolCallPart(_toolInfo(map))];
   }
 
   static ToolCallInfo _toolInfo(Map<String, dynamic> map) {
     final function = map['function'];
-    final fnMap =
-        function is Map ? Map<String, dynamic>.from(function) : map;
+    final fnMap = function is Map ? _asMap(function) : map;
     final nameValue =
         fnMap['name'] ?? map['name'] ?? map['tool_name'] ?? fnMap['tool_name'];
     final name = (nameValue ?? 'tool').toString();
@@ -385,12 +378,12 @@ class ChatHistoryParser {
 
   static Map<String, dynamic> _unwrapMap(dynamic body) {
     if (body is Map) {
-      final map = Map<String, dynamic>.from(body);
+      final map = _asMap(body);
       final data = map['data'];
       if (data is Map &&
           !map.containsKey('messages') &&
           !map.containsKey('session')) {
-        return Map<String, dynamic>.from(data);
+        return _asMap(data);
       }
       return map;
     }
@@ -404,7 +397,7 @@ class ChatHistoryParser {
     for (final key in keys) {
       final value = map[key];
       if (value is Map) {
-        return Map<String, dynamic>.from(value);
+        return _asMap(value);
       }
     }
     return null;
@@ -422,7 +415,7 @@ class ChatHistoryParser {
       return data;
     }
     if (data is Map) {
-      return _findList(Map<String, dynamic>.from(data), keys);
+      return _findList(_asMap(data), keys);
     }
     return const [];
   }
@@ -485,10 +478,6 @@ class ChatHistoryParser {
     if (value is String) {
       return value;
     }
-    try {
-      return prettyJson(jsonEncode(value));
-    } catch (_) {
-      return value.toString();
-    }
+    return encodePrettyJson(value);
   }
 }

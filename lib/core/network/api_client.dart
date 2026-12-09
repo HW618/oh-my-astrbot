@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -52,6 +53,10 @@ class AstrBotApiClient {
   final ServerProfile profile;
   final AccessTokenProvider tokenProvider;
   late final Dio _dio;
+  String? _workingConfigPath;
+
+  static Map<String, dynamic> _asMap(Map raw) =>
+      raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
 
   static String _normalizeBaseUrl(String value) =>
       normalizeAstrBotApiBaseUrl(value);
@@ -164,12 +169,14 @@ class AstrBotApiClient {
   /// authenticated probe is enough; the UI still shows every scope as granted.
   static Future<ScopeCheckResult> checkAccess(
     ServerProfile profile,
-    AccessTokenProvider tokenProvider,
-  ) async {
-    final tls = await probeTls(
-      profile.baseUrl,
-      pinnedFingerprint: profile.certFingerprint,
-    );
+    AccessTokenProvider tokenProvider, {
+    TlsProbeResult? verifiedTls,
+  }) async {
+    final tls = verifiedTls ??
+        await probeTls(
+          profile.baseUrl,
+          pinnedFingerprint: profile.certFingerprint,
+        );
 
     if (tls.requiresTrust && !tls.trusted) {
       return ScopeCheckResult(
@@ -382,9 +389,7 @@ class AstrBotApiClient {
     final sessions = <ChatSession>[];
     for (final item in list) {
       if (item is Map) {
-        final session = _parseSessionSummary(
-          Map<String, dynamic>.from(item),
-        );
+        final session = _parseSessionSummary(_asMap(item));
         if (session.id.isNotEmpty) {
           sessions.add(session);
         }
@@ -414,8 +419,21 @@ class AstrBotApiClient {
       body = <String, dynamic>{'messages': body};
     }
     if (body is Map) {
+      final bodyMap = _asMap(body);
+      final rawList = _extractList(
+        bodyMap,
+        const ['messages', 'history', 'items', 'data'],
+      );
+      if (rawList.length > 80) {
+        return Isolate.run(
+          () => ChatHistoryParser.parseSession(
+            bodyMap,
+            fallbackSessionId: sessionId,
+          ),
+        );
+      }
       return ChatHistoryParser.parseSession(
-        Map<String, dynamic>.from(body),
+        bodyMap,
         fallbackSessionId: sessionId,
       );
     }
@@ -479,7 +497,7 @@ class AstrBotApiClient {
       if (raw is! Map) {
         continue;
       }
-      final command = ChatCommand.fromJson(Map<String, dynamic>.from(raw));
+      final command = ChatCommand.fromJson(_asMap(raw));
       if (command.name.isEmpty || !command.enabled) {
         continue;
       }
@@ -496,7 +514,9 @@ class AstrBotApiClient {
   // ---------------------------------------------------------------------------
 
   Future<List<ChatConfigProfile>> fetchConfigProfiles() async {
-    final candidates = ['/config-profiles', '/chat/configs'];
+    final candidates = _workingConfigPath != null
+        ? [_workingConfigPath!]
+        : const ['/config-profiles', '/chat/configs'];
     Object? lastError;
     for (final path in candidates) {
       try {
@@ -514,7 +534,7 @@ class AstrBotApiClient {
         final profiles = <ChatConfigProfile>[];
         for (final item in list) {
           if (item is Map) {
-            final map = Map<String, dynamic>.from(item);
+            final map = _asMap(item);
             final profile = ChatConfigProfile.fromJson(map);
             if (profile.name.isNotEmpty) {
               profiles.add(profile);
@@ -522,6 +542,7 @@ class AstrBotApiClient {
           }
         }
         if (profiles.isNotEmpty) {
+          _workingConfigPath = path;
           return profiles;
         }
         // Some servers return a map keyed by config name.
@@ -531,7 +552,7 @@ class AstrBotApiClient {
             final value = entry.value;
             if (value is Map) {
               final profile = ChatConfigProfile.fromJson({
-                ...Map<String, dynamic>.from(value),
+                ..._asMap(value),
                 'name': value['name'] ?? entry.key,
               });
               profiles.add(profile);
@@ -539,6 +560,7 @@ class AstrBotApiClient {
           }
         }
         if (profiles.isNotEmpty) {
+          _workingConfigPath = path;
           return profiles;
         }
       } on ApiException catch (error) {
@@ -565,7 +587,7 @@ class AstrBotApiClient {
     final personas = <PersonaInfo>[];
     for (final item in list) {
       if (item is Map) {
-        final persona = PersonaInfo.fromJson(Map<String, dynamic>.from(item));
+        final persona = PersonaInfo.fromJson(_asMap(item));
         if (persona.name.isNotEmpty) {
           personas.add(persona);
         }
@@ -582,7 +604,7 @@ class AstrBotApiClient {
     final providers = <ProviderInfo>[];
     for (final item in list) {
       if (item is Map) {
-        final provider = ProviderInfo.fromJson(Map<String, dynamic>.from(item));
+        final provider = ProviderInfo.fromJson(_asMap(item));
         if (provider.name.isNotEmpty) {
           providers.add(provider);
         }
@@ -606,7 +628,7 @@ class AstrBotApiClient {
       if (item is Map) {
         models.add(
           ModelInfo.fromJson(
-            Map<String, dynamic>.from(item),
+            _asMap(item),
             providerId: provider.id,
             providerName: provider.name,
           ),
@@ -1148,7 +1170,7 @@ class AstrBotApiClient {
     dynamic current = body;
     for (var depth = 0; depth < 5; depth++) {
       if (current is Map) {
-        final map = Map<String, dynamic>.from(current);
+        final map = _asMap(current);
         final data = map['data'];
         if (data is Map && !map.containsKey('id') && !map.containsKey('name')) {
           current = data;

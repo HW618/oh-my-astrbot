@@ -23,7 +23,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final hasProfile = ref.read(profilesControllerProvider).hasActiveProfile;
   return GoRouter(
     initialLocation: hasProfile ? '/chat' : '/connect',
-    observers: [routeObserver],
+    observers: [routeObserver, chatOverlayObserver],
     redirect: (context, state) {
       final connected = ref.read(profilesControllerProvider).hasActiveProfile;
       if (!connected && state.matchedLocation != '/connect') {

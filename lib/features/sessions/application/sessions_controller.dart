@@ -6,7 +6,7 @@ import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 
 class SessionsState {
-  const SessionsState({
+  SessionsState({
     this.sessions = const [],
     this.loading = false,
     this.error,
@@ -22,7 +22,12 @@ class SessionsState {
   final bool selectionMode;
   final Set<String> selectedIds;
 
-  List<ChatSession> get filtered {
+  List<ChatSession>? _filteredCache;
+  List<SessionGroup>? _groupsCache;
+
+  List<ChatSession> get filtered => _filteredCache ??= _computeFiltered();
+
+  List<ChatSession> _computeFiltered() {
     final keyword = query.trim().toLowerCase();
     if (keyword.isEmpty) {
       return sessions;
@@ -34,7 +39,8 @@ class SessionsState {
         .toList();
   }
 
-  List<SessionGroup> get groups => SessionGroup.group(filtered);
+  List<SessionGroup> get groups =>
+      _groupsCache ??= SessionGroup.group(filtered);
 
   SessionsState copyWith({
     List<ChatSession>? sessions,
@@ -66,7 +72,7 @@ class SessionsController extends StateNotifier<SessionsState> {
   static SessionsState _initialState(Ref ref, AppBootstrap bootstrap) {
     final active = ref.read(profilesControllerProvider).active;
     if (active == null) {
-      return const SessionsState();
+      return SessionsState();
     }
     return SessionsState(sessions: bootstrap.sessionCache.read(active.id));
   }
@@ -78,7 +84,7 @@ class SessionsController extends StateNotifier<SessionsState> {
   Future<void> refresh({bool silent = false}) async {
     final profile = _ref.read(profilesControllerProvider).active;
     if (profile == null) {
-      state = const SessionsState();
+      state = SessionsState();
       return;
     }
     if (_loadedProfileId != profile.id) {

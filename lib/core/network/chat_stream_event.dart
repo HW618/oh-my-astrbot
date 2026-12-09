@@ -53,12 +53,15 @@ class ChatStreamEvent {
 /// Normalizes the many possible AstrBot / OpenAI-compatible SSE shapes into a
 /// small set of renderable events.
 class ChatStreamEventMapper {
+  static Map<String, dynamic> _asMap(Map raw) =>
+      raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
+
   static ChatStreamEvent fromSse(SseEvent sse) {
     final payload = sse.data.trim();
     if (payload.isEmpty) {
       return const ChatStreamEvent(type: ChatStreamEventType.unknown);
     }
-    if (sse.isDone) {
+    if (payload == '[DONE]') {
       return const ChatStreamEvent(type: ChatStreamEventType.done);
     }
 
@@ -88,7 +91,7 @@ class ChatStreamEventMapper {
       final buffer = StringBuffer();
       for (final item in decoded) {
         if (item is Map) {
-          final event = _fromMap(Map<String, dynamic>.from(item), sse.event);
+          final event = _fromMap(_asMap(item), sse.event);
           if (event.text != null) {
             buffer.write(event.text);
           }
@@ -104,7 +107,7 @@ class ChatStreamEventMapper {
     }
 
     if (decoded is Map) {
-      return _fromMap(Map<String, dynamic>.from(decoded), sse.event);
+      return _fromMap(_asMap(decoded), sse.event);
     }
 
     return ChatStreamEvent(
@@ -122,10 +125,8 @@ class ChatStreamEventMapper {
     if (nestedData is Map) {
       // Merge the envelope so metadata such as run_id survives while the
       // nested payload supplies the readable content.
-      map = {
-        ...nestedData.map((k, v) => MapEntry(k.toString(), v)),
-        ...map,
-      };
+      final nested = _asMap(nestedData);
+      map = {...nested, ...map};
     }
 
     final eventName = (sseEvent ??
@@ -372,7 +373,7 @@ class ChatStreamEventMapper {
     if (chainType == 'tool_call' || chainType == 'tool_call_result') {
       final decoded = _decodeJson(map['data']);
       if (decoded is Map) {
-        final data = Map<String, dynamic>.from(decoded);
+        final data = _asMap(decoded);
         final name = _firstString(data, const ['name', 'tool_name']);
         final id = _firstString(
               data,
@@ -409,9 +410,9 @@ class ChatStreamEventMapper {
         map['tool'];
     Map<String, dynamic>? toolMap;
     if (rawTool is Map) {
-      toolMap = Map<String, dynamic>.from(rawTool);
+      toolMap = _asMap(rawTool);
     } else if (rawTool is List && rawTool.isNotEmpty && rawTool.first is Map) {
-      toolMap = Map<String, dynamic>.from(rawTool.first as Map);
+      toolMap = _asMap(rawTool.first as Map);
     }
 
     final toolCalls = map['tool_calls'];
@@ -419,7 +420,7 @@ class ChatStreamEventMapper {
         toolCalls is List &&
         toolCalls.isNotEmpty &&
         toolCalls.first is Map) {
-      toolMap = Map<String, dynamic>.from(toolCalls.first as Map);
+      toolMap = _asMap(toolCalls.first as Map);
     }
 
     // OpenAI-compatible streams nest tool call deltas under choices[0].
@@ -433,12 +434,12 @@ class ChatStreamEventMapper {
           }
           final calls = container['tool_calls'];
           if (calls is List && calls.isNotEmpty && calls.first is Map) {
-            toolMap = Map<String, dynamic>.from(calls.first as Map);
+            toolMap = _asMap(calls.first as Map);
             break;
           }
           final single = container['tool_call'] ?? container['function_call'];
           if (single is Map) {
-            toolMap = Map<String, dynamic>.from(single);
+            toolMap = _asMap(single);
             break;
           }
         }
@@ -453,8 +454,7 @@ class ChatStreamEventMapper {
     }
 
     final function = toolMap['function'];
-    final functionMap =
-        function is Map ? Map<String, dynamic>.from(function) : null;
+    final functionMap = function is Map ? _asMap(function) : null;
 
     final name = _firstString(
           toolMap,
@@ -633,11 +633,7 @@ class ChatStreamEventMapper {
     if (value is String) {
       return value;
     }
-    try {
-      return const JsonEncoder.withIndent('  ').convert(value);
-    } catch (_) {
-      return value.toString();
-    }
+    return encodePrettyJson(value);
   }
 
   static int? _intValue(dynamic value) {

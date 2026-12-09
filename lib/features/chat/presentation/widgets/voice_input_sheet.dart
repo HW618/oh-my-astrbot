@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 Future<String?> showVoiceInputSheet(BuildContext context) {
-  return showModalBottomSheet<String>(
+  return showInstantModalSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -31,13 +32,8 @@ class VoiceInputSheet extends StatefulWidget {
   State<VoiceInputSheet> createState() => _VoiceInputSheetState();
 }
 
-class _VoiceInputSheetState extends State<VoiceInputSheet>
-    with SingleTickerProviderStateMixin {
+class _VoiceInputSheetState extends State<VoiceInputSheet> {
   final SpeechToText _speech = SpeechToText();
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
 
   bool _initializing = true;
   bool _listening = false;
@@ -54,7 +50,6 @@ class _VoiceInputSheetState extends State<VoiceInputSheet>
 
   @override
   void dispose() {
-    _pulse.dispose();
     _speech.stop();
     super.dispose();
   }
@@ -196,13 +191,8 @@ class _VoiceInputSheetState extends State<VoiceInputSheet>
         else
           GestureDetector(
             onTap: _listening ? _stopAndReturn : _listen,
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, child) {
-                final scale =
-                    _listening ? (1 + _pulse.value * 0.06) * loudness : 1.0;
-                return Transform.scale(scale: scale, child: child);
-              },
+            child: Transform.scale(
+              scale: _listening ? loudness : 1.0,
               child: Container(
                 width: 108,
                 height: 108,

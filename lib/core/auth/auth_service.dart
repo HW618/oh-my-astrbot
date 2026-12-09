@@ -177,12 +177,15 @@ class AstrBotAuthService implements AccessTokenProvider {
 
   Future<AuthSession?> _loadStoredSession() async {
     try {
-      final token = await _repository.readToken(profile.id);
+      final results = await Future.wait([
+        _repository.readToken(profile.id),
+        _repository.readTokenExpiry(profile.id),
+      ]);
+      final token = results[0] as String?;
       if (token == null || token.isEmpty) {
         return null;
       }
-      final expiry =
-          await _repository.readTokenExpiry(profile.id) ?? jwtExpiry(token);
+      final expiry = (results[1] as DateTime?) ?? jwtExpiry(token);
       if (expiry == null) {
         return null;
       }

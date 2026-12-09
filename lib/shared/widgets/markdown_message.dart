@@ -4,37 +4,62 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/shared/widgets/code_block.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class MarkdownMessage extends StatelessWidget {
-  const MarkdownMessage({
-    super.key,
-    required this.data,
-    this.selectable = true,
-    this.compact = false,
-    this.color,
-    this.fontSize,
-  });
+class _StyleSheetKey {
+  const _StyleSheetKey(
+    this.colors,
+    this.bodyColorValue,
+    this.size,
+    this.compact,
+  );
 
-  final String data;
-  final bool selectable;
+  final AppColors colors;
+  final int bodyColorValue;
+  final double size;
   final bool compact;
-  final Color? color;
-  final double? fontSize;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final bodyColor = color ?? colors.ink;
-    final size = fontSize ?? (compact ? 13.5 : 15.2);
+  bool operator ==(Object other) =>
+      other is _StyleSheetKey &&
+      identical(colors, other.colors) &&
+      bodyColorValue == other.bodyColorValue &&
+      size == other.size &&
+      compact == other.compact;
+
+  @override
+  int get hashCode => Object.hash(
+        identityHashCode(colors),
+        bodyColorValue,
+        size,
+        compact,
+      );
+}
+
+final Map<_StyleSheetKey, MarkdownStyleSheet> _styleSheetCache = {};
+final Expando<_CodeElementBuilder> _codeBuilderCache =
+    Expando<_CodeElementBuilder>('code_builder_cache');
+
+MarkdownStyleSheet _styleSheetFor(
+  AppColors colors,
+  Color bodyColor,
+  double size,
+  bool compact,
+) {
+  final key = _StyleSheetKey(colors, bodyColor.toARGB32(), size, compact);
+  return _styleSheetCache.putIfAbsent(key, () {
+    // Keep cache bounded in case arbitrary custom colors are passed.
+    if (_styleSheetCache.length > 16) {
+      _styleSheetCache.clear();
+    }
     final baseStyle = TextStyle(
       fontSize: size,
       height: compact ? 1.6 : 1.7,
       color: bodyColor,
       fontFamilyFallback: AppTheme.sansFallback,
     );
-
-    final styleSheet = MarkdownStyleSheet(
+    return MarkdownStyleSheet(
       p: baseStyle,
       pPadding: const EdgeInsets.only(bottom: 2),
       a: baseStyle.copyWith(
@@ -92,21 +117,251 @@ class MarkdownMessage extends StatelessWidget {
       ),
       tableBody: baseStyle.copyWith(fontSize: size - 1),
       tableBorder: TableBorder.all(color: colors.line, width: 1),
-      tableCellsPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      tableCellsPadding:
+          const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       tableColumnWidth: const IntrinsicColumnWidth(),
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.line)),
       ),
     );
+  });
+}
 
-    return MarkdownBody(
-      data: data,
-      selectable: selectable,
-      styleSheet: styleSheet,
-      builders: {'code': _CodeElementBuilder(colors: colors)},
+/// Splits long markdown documents into stable, self-contained chunks at safe
+/// top-level block boundaries (never inside fenced code blocks, lists,
+/// blockquotes, tables, or indented blocks).
+///
+/// During streaming, completed prefix chunks remain unchanged and skip
+/// re-parsing while only the trailing active chunk updates.
+List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) {
+  if (data.length <= targetChunkSize) {
+    return [data];
+  }
+  // If the document might contain reference link definitions, keep it intact
+  // so link resolution across sections always works.
+  if (data.contains(']:')) {
+    return [data];
+  }
+
+  final chunks = <String>[];
+  var chunkStart = 0;
+  var lineStart = 0;
+  var inFence = false;
+  var fenceChar = 0;
+  var fenceLength = 0;
+  var prevLineWasSafe = false;
+  var lastLineEmpty = false;
+
+  final length = data.length;
+  while (lineStart < length) {
+    var lineEnd = data.indexOf('\n', lineStart);
+    final hasNewline = lineEnd != -1;
+    if (!hasNewline) {
+      lineEnd = length;
+    }
+    var trimmedEnd = lineEnd;
+    if (trimmedEnd > lineStart && data.codeUnitAt(trimmedEnd - 1) == 0x0D) {
+      trimmedEnd--;
+    }
+
+    final line = data.substring(lineStart, trimmedEnd);
+    final trimmedLeft = line.trimLeft();
+
+    if (trimmedLeft.startsWith('```') || trimmedLeft.startsWith('~~~')) {
+      final char = trimmedLeft.codeUnitAt(0);
+      var count = 0;
+      while (count < trimmedLeft.length && trimmedLeft.codeUnitAt(count) == char) {
+        count++;
+      }
+      if (!inFence) {
+        final canStartNewChunk = lastLineEmpty &&
+            prevLineWasSafe &&
+            (lineStart - chunkStart) >= targetChunkSize &&
+            !line.startsWith(' ') &&
+            !line.startsWith('\t');
+        if (canStartNewChunk) {
+          final slice = data.substring(chunkStart, lineStart).trimRight();
+          if (slice.isNotEmpty) {
+            chunks.add(slice);
+            chunkStart = lineStart;
+          }
+        }
+        inFence = true;
+        fenceChar = char;
+        fenceLength = count;
+        prevLineWasSafe = false;
+      } else if (char == fenceChar &&
+          count >= fenceLength &&
+          trimmedLeft.substring(count).trim().isEmpty) {
+        inFence = false;
+        prevLineWasSafe = true;
+      }
+      lastLineEmpty = false;
+    } else if (!inFence) {
+      final isEmpty = trimmedLeft.isEmpty;
+      if (isEmpty) {
+        lastLineEmpty = true;
+      } else {
+        final canStartNewChunk = lastLineEmpty &&
+            prevLineWasSafe &&
+            (lineStart - chunkStart) >= targetChunkSize &&
+            _isSafeChunkStart(line, trimmedLeft);
+        if (canStartNewChunk) {
+          final slice = data.substring(chunkStart, lineStart).trimRight();
+          if (slice.isNotEmpty) {
+            chunks.add(slice);
+            chunkStart = lineStart;
+          }
+        }
+        lastLineEmpty = false;
+        prevLineWasSafe = true;
+      }
+    } else {
+      lastLineEmpty = false;
+    }
+
+    lineStart = hasNewline ? lineEnd + 1 : length;
+  }
+
+  final tail = data.substring(chunkStart);
+  if (tail.isNotEmpty) {
+    chunks.add(tail);
+  }
+  return chunks.isEmpty ? [data] : chunks;
+}
+
+bool _isSafeChunkStart(String rawLine, String trimmedLeft) {
+  if (rawLine.startsWith(' ') || rawLine.startsWith('\t')) {
+    return false;
+  }
+  if (trimmedLeft.startsWith('|') ||
+      trimmedLeft.startsWith('>') ||
+      _startsWithListMarker(trimmedLeft)) {
+    return false;
+  }
+  return true;
+}
+
+bool _startsWithListMarker(String trimmedLeft) {
+  if (trimmedLeft.startsWith('- ') ||
+      trimmedLeft.startsWith('* ') ||
+      trimmedLeft.startsWith('+ ')) {
+    return true;
+  }
+  final dotIndex = trimmedLeft.indexOf('. ');
+  if (dotIndex > 0 && dotIndex <= 4) {
+    for (var i = 0; i < dotIndex; i++) {
+      final c = trimmedLeft.codeUnitAt(i);
+      if (c < 0x30 || c > 0x39) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
+class MarkdownMessage extends StatelessWidget {
+  const MarkdownMessage({
+    super.key,
+    required this.data,
+    this.selectable = true,
+    this.compact = false,
+    this.color,
+    this.fontSize,
+  });
+
+  final String data;
+  final bool selectable;
+  final bool compact;
+  final Color? color;
+  final double? fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final bodyColor = color ?? colors.ink;
+    final size = fontSize ?? (compact ? 13.5 : 15.2);
+    final styleSheet = _styleSheetFor(colors, bodyColor, size, compact);
+    final codeBuilder =
+        _codeBuilderCache[colors] ??= _CodeElementBuilder(colors: colors);
+
+    final chunks = splitMarkdownBlocks(data);
+    if (chunks.length == 1) {
+      return _MarkdownChunk(
+        data: chunks.first,
+        selectable: selectable,
+        styleSheet: styleSheet,
+        codeBuilder: codeBuilder,
+        colors: colors,
+      );
+    }
+
+    final gap = compact ? 8.0 : 11.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < chunks.length; index++) ...[
+          if (index > 0) SizedBox(height: gap),
+          RepaintBoundary(
+            key: ValueKey<int>(index),
+            child: _MarkdownChunk(
+              data: chunks[index],
+              selectable: selectable,
+              styleSheet: styleSheet,
+              codeBuilder: codeBuilder,
+              colors: colors,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MarkdownChunk extends StatefulWidget {
+  const _MarkdownChunk({
+    required this.data,
+    required this.selectable,
+    required this.styleSheet,
+    required this.codeBuilder,
+    required this.colors,
+  });
+
+  final String data;
+  final bool selectable;
+  final MarkdownStyleSheet styleSheet;
+  final _CodeElementBuilder codeBuilder;
+  final AppColors colors;
+
+  @override
+  State<_MarkdownChunk> createState() => _MarkdownChunkState();
+}
+
+class _MarkdownChunkState extends State<_MarkdownChunk> {
+  Widget? _cached;
+
+  @override
+  void didUpdateWidget(covariant _MarkdownChunk oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.data != oldWidget.data ||
+        widget.selectable != oldWidget.selectable ||
+        widget.styleSheet != oldWidget.styleSheet ||
+        !identical(widget.colors, oldWidget.colors)) {
+      _cached = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cached ??= MarkdownBody(
+      data: widget.data,
+      selectable: widget.selectable,
+      styleSheet: widget.styleSheet,
+      builders: {'code': widget.codeBuilder},
       onTapLink: (text, href, title) => _openLink(context, href),
       sizedImageBuilder: (config) =>
-          _buildImage(context, config.uri, config.alt),
+          _buildImage(context, widget.colors, config.uri, config.alt),
     );
   }
 
@@ -124,14 +379,16 @@ class MarkdownMessage extends StatelessWidget {
     }
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开该链接')),
-      );
+      showAppSnack(context, '无法打开该链接', error: true);
     }
   }
 
-  Widget _buildImage(BuildContext context, Uri uri, String? alt) {
-    final colors = AppColors.of(context);
+  Widget _buildImage(
+    BuildContext context,
+    AppColors colors,
+    Uri uri,
+    String? alt,
+  ) {
     if (uri.scheme == 'http' || uri.scheme == 'https') {
       return ClipRRect(
         borderRadius: BorderRadius.circular(12),

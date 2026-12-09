@@ -62,35 +62,47 @@ class PendingRunStore {
       : _preferences = preferences;
 
   final SharedPreferences _preferences;
+  Map<String, PendingRun>? _cache;
+  Map<String, dynamic>? _rawCache;
 
   static const _key = 'chat_pending_runs_v1';
 
-  Map<String, dynamic> _loadAll() {
+  void _ensureLoaded() {
+    if (_cache != null) {
+      return;
+    }
+    final cache = <String, PendingRun>{};
+    final rawCache = <String, dynamic>{};
     final raw = _preferences.getString(_key);
-    if (raw == null || raw.isEmpty) {
-      return {};
-    }
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) {
-        return Map<String, dynamic>.from(decoded);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final key = entry.key.toString();
+            final value = entry.value;
+            if (value is Map) {
+              final map = Map<String, dynamic>.from(value);
+              final run = PendingRun.fromJson(map);
+              if (run.sessionId.isNotEmpty && run.assistantId.isNotEmpty) {
+                cache[key] = run;
+                rawCache[key] = map;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // A corrupted record must not block launch; the server still has the
+        // conversation.
       }
-    } catch (_) {
-      // A corrupted record must not block launch; the server still has the
-      // conversation.
     }
-    return {};
+    _cache = cache;
+    _rawCache = rawCache;
   }
 
   PendingRun? read(String profileId) {
-    final entry = _loadAll()[profileId];
-    if (entry is Map) {
-      final run = PendingRun.fromJson(Map<String, dynamic>.from(entry));
-      if (run.sessionId.isNotEmpty && run.assistantId.isNotEmpty) {
-        return run;
-      }
-    }
-    return null;
+    _ensureLoaded();
+    return _cache![profileId];
   }
 
   Future<void> write(PendingRun run) async {
@@ -99,13 +111,19 @@ class PendingRunStore {
         run.assistantId.isEmpty) {
       return;
     }
-    final all = _loadAll();
-    all[run.profileId] = run.toJson();
-    await _preferences.setString(_key, jsonEncode(all));
+    _ensureLoaded();
+    _cache![run.profileId] = run;
+    _rawCache![run.profileId] = run.toJson();
+    await _preferences.setString(_key, jsonEncode(_rawCache));
   }
 
   Future<void> clear(String profileId) async {
-    final all = _loadAll()..remove(profileId);
-    await _preferences.setString(_key, jsonEncode(all));
+    _ensureLoaded();
+    if (!_cache!.containsKey(profileId) && !_rawCache!.containsKey(profileId)) {
+      return;
+    }
+    _cache!.remove(profileId);
+    _rawCache!.remove(profileId);
+    await _preferences.setString(_key, jsonEncode(_rawCache));
   }
 }

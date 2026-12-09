@@ -117,12 +117,41 @@ final profilesControllerProvider =
 });
 
 final activeProfileProvider = Provider<ServerProfile?>((ref) {
-  return ref.watch(profilesControllerProvider).active;
+  return ref.watch(profilesControllerProvider.select((state) => state.active));
 });
 
+/// Key representing only the HTTP/TLS/auth identity of the active profile, so
+/// metadata edits (model, config, lastConnectedAt) never tear down the
+/// connection pool or in-memory JWT cache.
+class _ConnectionIdentity {
+  const _ConnectionIdentity(this.profile);
+
+  final ServerProfile profile;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ConnectionIdentity &&
+      profile.id == other.profile.id &&
+      profile.baseUrl == other.profile.baseUrl &&
+      profile.username == other.profile.username &&
+      profile.certFingerprint == other.profile.certFingerprint;
+
+  @override
+  int get hashCode => Object.hash(
+        profile.id,
+        profile.baseUrl,
+        profile.username,
+        profile.certFingerprint,
+      );
+}
+
 final apiClientProvider = FutureProvider<AstrBotApiClient?>((ref) async {
-  final state = ref.watch(profilesControllerProvider);
-  final active = state.active;
+  final identity = ref.watch(
+    profilesControllerProvider.select(
+      (state) => state.active == null ? null : _ConnectionIdentity(state.active!),
+    ),
+  );
+  final active = identity?.profile;
   if (active == null) {
     return null;
   }

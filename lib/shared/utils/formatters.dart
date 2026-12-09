@@ -1,7 +1,9 @@
-import 'package:intl/intl.dart';
+String _twoDigits(int value) => value < 10 ? '0$value' : '$value';
 
-String formatClock(DateTime value) =>
-    DateFormat('HH:mm').format(value.toLocal());
+String formatClock(DateTime value) {
+  final local = value.toLocal();
+  return '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}';
+}
 
 String formatSessionStamp(DateTime value, {DateTime? now}) {
   final date = value.toLocal();

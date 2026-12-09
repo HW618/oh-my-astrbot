@@ -196,41 +196,33 @@ class _ChatActivityGroupState extends State<ChatActivityGroup> {
                         ),
                       ),
                     ),
-                    AnimatedRotation(
-                      turns: _groupExpanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 160),
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 18,
-                        color: colors.subtle,
-                      ),
+                    Icon(
+                      _groupExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: colors.subtle,
                     ),
                   ],
                 ),
               ),
             ),
           ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _groupExpanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var index = 0; index < steps.length; index++)
-                          _ActivityStepRow(
-                            step: steps[index],
-                            expanded: _stepExpanded(steps[index], index),
-                            onToggle: () => _toggleStep(steps[index], index),
-                          ),
-                      ],
+          if (_groupExpanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < steps.length; index++)
+                    _ActivityStepRow(
+                      step: steps[index],
+                      expanded: _stepExpanded(steps[index], index),
+                      onToggle: () => _toggleStep(steps[index], index),
                     ),
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -314,31 +306,23 @@ class _ActivityStepRow extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(width: 4),
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 160),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: colors.subtle,
-                    ),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: colors.subtle,
                   ),
                 ],
               ),
             ),
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: expanded
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 2, 8, 10),
-                  child: _ActivityStepDetail(step: step),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 2, 8, 10),
+            child: _ActivityStepDetail(step: step),
+          ),
       ],
     );
   }
@@ -360,6 +344,7 @@ class _ActivityStepDetail extends StatelessWidget {
         data: step.text,
         compact: true,
         color: colors.muted,
+        selectable: false,
       );
     }
 

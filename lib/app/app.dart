@@ -15,7 +15,9 @@ class OhMyAstrBotApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
-    final themeMode = ref.watch(settingsControllerProvider).themeMode;
+    final themeMode = ref.watch(
+      settingsControllerProvider.select((state) => state.themeMode),
+    );
     return MaterialApp.router(
       title: 'Oh My AstrBot',
       debugShowCheckedModeBanner: false,
@@ -34,14 +36,9 @@ class OhMyAstrBotApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       builder: (context, child) {
-        final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(
-            textScaler: media.textScaler.clamp(
-              minScaleFactor: 0.9,
-              maxScaleFactor: 1.3,
-            ),
-          ),
+        return MediaQuery.withClampedTextScaling(
+          minScaleFactor: 0.9,
+          maxScaleFactor: 1.3,
           child: child ?? const SizedBox.shrink(),
         );
       },

@@ -14,7 +14,7 @@ import 'package:oh_my_astrbot/shared/utils/formatters.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:oh_my_astrbot/shared/widgets/markdown_message.dart';
 
-class MessageListView extends StatelessWidget {
+class MessageListView extends StatefulWidget {
   const MessageListView({
     super.key,
     required this.messages,
@@ -26,6 +26,8 @@ class MessageListView extends StatelessWidget {
     this.onRegenerate,
     this.onResume,
     this.onEditUser,
+    this.topPadding = 0,
+    this.bottomPadding = 0,
   });
 
   final List<ChatMessage> messages;
@@ -37,10 +39,25 @@ class MessageListView extends StatelessWidget {
   final ValueChanged<ChatMessage>? onRegenerate;
   final ValueChanged<ChatMessage>? onResume;
   final ValueChanged<ChatMessage>? onEditUser;
+  final double topPadding;
+  final double bottomPadding;
 
   @override
-  Widget build(BuildContext context) {
+  State<MessageListView> createState() => _MessageListViewState();
+}
+
+class _MessageListViewState extends State<MessageListView> {
+  List<ChatMessage>? _lastMessages;
+  List<Object> _items = const [];
+  Map<Key, int> _itemKeyIndices = const {};
+
+  List<Object> _buildItems(List<ChatMessage> messages) {
+    if (identical(messages, _lastMessages)) {
+      return _items;
+    }
+    _lastMessages = messages;
     final items = <Object>[];
+    final keyIndices = <Key, int>{};
     DateTime? previousDay;
     for (final message in messages) {
       final day = DateTime(
@@ -49,61 +66,181 @@ class MessageListView extends StatelessWidget {
         message.createdAt.day,
       );
       if (previousDay == null || day != previousDay) {
+        keyIndices[ValueKey<int>(day.millisecondsSinceEpoch)] = items.length;
         items.add(day);
         previousDay = day;
       }
+      keyIndices[ValueKey<String>(message.id)] = items.length;
       items.add(message);
     }
+    _itemKeyIndices = keyIndices;
+    return _items = items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _buildItems(widget.messages);
 
     // A recovery started before any assistant bubble exists (cold start with
     // only the user message restored) still needs to show its status, so it
     // gets a trailing row of its own instead of being attached to a message.
-    final standaloneRecovery = recoveryPhase != ChatRecoveryPhase.none &&
+    final standaloneRecovery = widget.recoveryPhase != ChatRecoveryPhase.none &&
         (items.isEmpty ||
             (items.last is ChatMessage && (items.last as ChatMessage).isUser));
+    final extra = standaloneRecovery ? 1 : 0;
+    final totalCount = items.length + extra;
 
-    return ListView.builder(
-      controller: scrollController,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-      itemCount: items.length + (standaloneRecovery ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == items.length) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ChatRecoveryStatus(
-              phase: recoveryPhase,
-              serverRunning: serverRunning,
+    // Reverse (bottom-anchored) keeps scroll offset 0.0 pinned directly above
+    // the composer so keyboard resizes, composer height changes, and initial
+    // session loads stay synchronized on every frame without jump timers.
+    return SelectionArea(
+      child: ListView.builder(
+        controller: widget.scrollController,
+        reverse: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12 + widget.topPadding,
+          16,
+          10 + widget.bottomPadding,
+        ),
+        itemCount: totalCount,
+        findChildIndexCallback: (key) {
+          if (standaloneRecovery &&
+              key == const ValueKey<String>('__standalone_recovery__')) {
+            return 0;
+          }
+          final itemIndex = _itemKeyIndices[key];
+          if (itemIndex == null) {
+            return null;
+          }
+          return items.length - 1 - itemIndex + extra;
+        },
+        itemBuilder: (context, index) {
+          if (standaloneRecovery && index == 0) {
+            return Padding(
+              key: const ValueKey<String>('__standalone_recovery__'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: ChatRecoveryStatus(
+                phase: widget.recoveryPhase,
+                serverRunning: widget.serverRunning,
+              ),
+            );
+          }
+          final itemIndex = items.length - 1 - (index - extra);
+          final item = items[itemIndex];
+          if (item is DateTime) {
+            return _DayDivider(
+              key: ValueKey<int>(item.millisecondsSinceEpoch),
+              date: item,
+            );
+          }
+          final message = item as ChatMessage;
+          final isLast = itemIndex == items.length - 1;
+          return RepaintBoundary(
+            key: ValueKey<String>(message.id),
+            child: _MemoizedMessageRow(
+              message: message,
+              activityDisplay: widget.activityDisplay,
+              recoveryPhase: widget.recoveryPhase,
+              serverRunning: widget.serverRunning,
+              imageHeaders: widget.imageHeaders,
+              isLast: isLast,
+              onRegenerate: widget.onRegenerate,
+              onResume: widget.onResume,
+              onEditUser: widget.onEditUser,
             ),
           );
-        }
-        final item = items[index];
-        if (item is DateTime) {
-          return _DayDivider(date: item);
-        }
-        final message = item as ChatMessage;
-        final isLast = index == items.length - 1;
-        return MessageView(
-          message: message,
-          activityDisplay: activityDisplay,
-          recoveryPhase: recoveryPhase,
-          serverRunning: serverRunning,
-          imageHeaders: imageHeaders,
-          isLast: isLast,
-          onRegenerate: onRegenerate,
-          onResume: onResume,
-          onEditUser: onEditUser,
-        );
-      },
+        },
+      ),
+    );
+  }
+}
+
+class _MemoizedMessageRow extends StatefulWidget {
+  const _MemoizedMessageRow({
+    required this.message,
+    required this.activityDisplay,
+    required this.recoveryPhase,
+    required this.serverRunning,
+    required this.imageHeaders,
+    required this.isLast,
+    required this.onRegenerate,
+    required this.onResume,
+    required this.onEditUser,
+  });
+
+  final ChatMessage message;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
+  final Map<String, String>? imageHeaders;
+  final bool isLast;
+  final ValueChanged<ChatMessage>? onRegenerate;
+  final ValueChanged<ChatMessage>? onResume;
+  final ValueChanged<ChatMessage>? onEditUser;
+
+  @override
+  State<_MemoizedMessageRow> createState() => _MemoizedMessageRowState();
+}
+
+class _MemoizedMessageRowState extends State<_MemoizedMessageRow> {
+  Widget? _cached;
+  AppColors? _lastColors;
+  double? _lastWidth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final colors = AppColors.of(context);
+    final width = widget.message.isUser ? MediaQuery.sizeOf(context).width : 0.0;
+    if (!identical(colors, _lastColors) ||
+        (widget.message.isUser && width != _lastWidth)) {
+      _lastColors = colors;
+      _lastWidth = width;
+      _cached = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MemoizedMessageRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final recoveryChanged = widget.isLast &&
+        (widget.recoveryPhase != oldWidget.recoveryPhase ||
+            widget.serverRunning != oldWidget.serverRunning);
+    if (!identical(widget.message, oldWidget.message) ||
+        widget.activityDisplay != oldWidget.activityDisplay ||
+        widget.isLast != oldWidget.isLast ||
+        recoveryChanged ||
+        !identical(widget.imageHeaders, oldWidget.imageHeaders) ||
+        widget.onRegenerate != oldWidget.onRegenerate ||
+        widget.onResume != oldWidget.onResume ||
+        widget.onEditUser != oldWidget.onEditUser) {
+      _cached = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cached ??= MessageView(
+      message: widget.message,
+      activityDisplay: widget.activityDisplay,
+      recoveryPhase: widget.recoveryPhase,
+      serverRunning: widget.serverRunning,
+      imageHeaders: widget.imageHeaders,
+      isLast: widget.isLast,
+      onRegenerate: widget.onRegenerate,
+      onResume: widget.onResume,
+      onEditUser: widget.onEditUser,
     );
   }
 }
 
 class _DayDivider extends StatelessWidget {
-  const _DayDivider({required this.date});
+  const _DayDivider({super.key, required this.date});
 
   final DateTime date;
 
@@ -192,7 +329,7 @@ class _UserMessage extends StatelessWidget {
 
   Future<void> _showActions(BuildContext context) async {
     final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
+    await showInstantModalSheet<void>(
       context: context,
       backgroundColor: colors.bg,
       showDragHandle: true,
@@ -231,55 +368,57 @@ class _UserMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final hasImages = message.imageParts.isNotEmpty;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16, top: 4),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: GestureDetector(
-          onLongPress: () => _showActions(context),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.84,
-            ),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(15, 12, 15, 13),
-              decoration: BoxDecoration(
-                color: colors.userBubble,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(20),
-                  topRight: Radius.circular(20),
-                  bottomLeft: Radius.circular(20),
-                  bottomRight: Radius.circular(6),
-                ),
+    return SelectionContainer.disabled(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 16, top: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: GestureDetector(
+            onLongPress: () => _showActions(context),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.84,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (hasImages) ...[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final image in message.imageParts)
-                          _AttachmentImage(
-                            attachment: image.attachment,
-                            headers: imageHeaders,
-                          ),
-                      ],
-                    ),
-                    if (message.text.trim().isNotEmpty)
-                      const SizedBox(height: 8),
-                  ],
-                  if (message.text.trim().isNotEmpty)
-                    SelectableText(
-                      message.text,
-                      style: TextStyle(
-                        fontSize: 15.2,
-                        height: 1.55,
-                        color: colors.ink,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(15, 12, 15, 13),
+                decoration: BoxDecoration(
+                  color: colors.userBubble,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(20),
+                    topRight: Radius.circular(20),
+                    bottomLeft: Radius.circular(20),
+                    bottomRight: Radius.circular(6),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasImages) ...[
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final image in message.imageParts)
+                            _AttachmentImage(
+                              attachment: image.attachment,
+                              headers: imageHeaders,
+                            ),
+                        ],
                       ),
-                    ),
-                ],
+                      if (message.text.trim().isNotEmpty)
+                        const SizedBox(height: 8),
+                    ],
+                    if (message.text.trim().isNotEmpty)
+                      Text(
+                        message.text,
+                        style: TextStyle(
+                          fontSize: 15.2,
+                          height: 1.55,
+                          color: colors.ink,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -434,7 +573,7 @@ class _AssistantMessage extends StatelessWidget {
             else if (block is TextPart && block.text.trim().isNotEmpty)
               MarkdownMessage(
                 data: block.text,
-                selectable: true,
+                selectable: false,
               )
             else if (block is ImagePart)
               Padding(
@@ -582,17 +721,37 @@ class _AttachmentImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final size = large ? 180.0 : 112.0;
-    Widget? image;
+    final cachePx =
+        (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(112, 720);
     final path = attachment.localPath;
-    if (path != null && File(path).existsSync()) {
-      image = Image.file(File(path), fit: BoxFit.cover);
-    } else if (attachment.remoteUrl != null) {
-      image = Image.network(
-        attachment.remoteUrl!,
+    final remoteUrl = attachment.remoteUrl;
+
+    Widget? buildNetwork() {
+      if (remoteUrl == null) {
+        return null;
+      }
+      return Image.network(
+        remoteUrl,
         headers: headers,
         fit: BoxFit.cover,
+        cacheWidth: cachePx,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
       );
+    }
+
+    Widget? image;
+    if (path != null && path.isNotEmpty) {
+      image = Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: cachePx,
+        gaplessPlayback: true,
+        errorBuilder: (context, error, stackTrace) =>
+            buildNetwork() ?? const SizedBox.shrink(),
+      );
+    } else {
+      image = buildNetwork();
     }
     if (image == null) {
       return const SizedBox.shrink();

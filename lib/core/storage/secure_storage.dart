@@ -39,10 +39,10 @@ class SecureCredentialStorage implements CredentialStore {
       'astrbot_api_key_$profileId';
 
   @override
-  Future<void> savePassword(String profileId, String password) async {
-    await _storage.write(key: _passwordSlot(profileId), value: password);
-    await _storage.delete(key: _legacyApiKeySlot(profileId));
-  }
+  Future<void> savePassword(String profileId, String password) => Future.wait([
+        _storage.write(key: _passwordSlot(profileId), value: password),
+        _storage.delete(key: _legacyApiKeySlot(profileId)),
+      ]);
 
   @override
   Future<String?> readPassword(String profileId) =>
@@ -57,13 +57,14 @@ class SecureCredentialStorage implements CredentialStore {
     String profileId,
     String token,
     DateTime expiresAt,
-  ) async {
-    await _storage.write(key: _tokenSlot(profileId), value: token);
-    await _storage.write(
-      key: _expirySlot(profileId),
-      value: expiresAt.toIso8601String(),
-    );
-  }
+  ) =>
+      Future.wait([
+        _storage.write(key: _tokenSlot(profileId), value: token),
+        _storage.write(
+          key: _expirySlot(profileId),
+          value: expiresAt.toIso8601String(),
+        ),
+      ]);
 
   @override
   Future<String?> readToken(String profileId) =>
@@ -76,15 +77,15 @@ class SecureCredentialStorage implements CredentialStore {
   }
 
   @override
-  Future<void> deleteSession(String profileId) async {
-    await _storage.delete(key: _tokenSlot(profileId));
-    await _storage.delete(key: _expirySlot(profileId));
-  }
+  Future<void> deleteSession(String profileId) => Future.wait([
+        _storage.delete(key: _tokenSlot(profileId)),
+        _storage.delete(key: _expirySlot(profileId)),
+      ]);
 
   @override
-  Future<void> deleteCredentials(String profileId) async {
-    await deletePassword(profileId);
-    await deleteSession(profileId);
-    await _storage.delete(key: _legacyApiKeySlot(profileId));
-  }
+  Future<void> deleteCredentials(String profileId) => Future.wait([
+        deletePassword(profileId),
+        deleteSession(profileId),
+        _storage.delete(key: _legacyApiKeySlot(profileId)),
+      ]);
 }

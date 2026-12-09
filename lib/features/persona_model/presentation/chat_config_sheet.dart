@@ -19,7 +19,7 @@ class RegenerateChoice {
 }
 
 Future<void> showChatConfigSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showInstantModalSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -42,19 +42,15 @@ Future<RegenerateChoice?> showRegenerateSheet(
   BuildContext context,
   ChatMessage message,
 ) {
-  return showModalBottomSheet<RegenerateChoice>(
+  return showInstantModalSheet<RegenerateChoice>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final colors = AppColors.of(sheetContext);
-      final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: MediaQuery.sizeOf(sheetContext).height *
-            (keyboard > 0 ? 0.92 : 0.74),
+      return Container(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.86,
         decoration: BoxDecoration(
           color: colors.bg,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -63,6 +59,34 @@ Future<RegenerateChoice?> showRegenerateSheet(
       );
     },
   );
+}
+
+class _ChatConfigCacheEntry {
+  const _ChatConfigCacheEntry({
+    required this.configs,
+    required this.personas,
+    required this.models,
+  });
+
+  final List<ChatConfigProfile> configs;
+  final List<PersonaInfo> personas;
+  final List<ModelInfo> models;
+}
+
+final Expando<_ChatConfigCacheEntry> _chatConfigCache =
+    Expando<_ChatConfigCacheEntry>('chat_config_cache');
+final Expando<List<ModelInfo>> _modelsCache =
+    Expando<List<ModelInfo>>('models_cache');
+
+Future<List<ModelInfo>> _loadAllModels(AstrBotApiClient client) async {
+  final providers = await client.fetchProviders();
+  final results = await Future.wait([
+    for (final provider in providers)
+      client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
+  ]);
+  final all = [for (final models in results) ...models];
+  _modelsCache[client] = all;
+  return all;
 }
 
 class ChatConfigSheet extends ConsumerStatefulWidget {
@@ -94,47 +118,31 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     _configName = selection.configName;
     _personaId = selection.personaId;
     _personaName = selection.personaName;
+
+    // Render cached config/persona/models immediately when revisiting the sheet,
+    // while silently refreshing in the background.
+    final cachedClient = ref.read(apiClientProvider).valueOrNull;
+    final cached = cachedClient == null ? null : _chatConfigCache[cachedClient];
+    if (cached != null) {
+      _loading = false;
+      _applyLoadedData(
+        configs: cached.configs,
+        personas: cached.personas,
+        models: cached.models,
+        warnings: const [],
+        selection: selection,
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  Future<void> _load() async {
-    final client = await ref.read(apiClientProvider.future);
-    if (client == null) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _error = '尚未配置可用的实例。';
-        });
-      }
-      return;
-    }
-    final warnings = <String>[];
-    var configs = <ChatConfigProfile>[];
-    var personas = <PersonaInfo>[];
-    var models = <ModelInfo>[];
-
-    try {
-      configs = await client.fetchConfigProfiles();
-    } on ApiException catch (error) {
-      warnings.add('配置方案：${error.message}');
-    }
-    try {
-      personas = await client.fetchPersonas();
-    } on ApiException catch (error) {
-      warnings.add('人格：${error.message}');
-    }
-    try {
-      models = await _fetchModels(client);
-    } on ApiException catch (error) {
-      warnings.add('模型：${error.message}');
-    } catch (_) {
-      warnings.add('模型列表不可用');
-    }
-
-    if (!mounted) {
-      return;
-    }
-    final selection = ref.read(chatControllerProvider).selection;
+  void _applyLoadedData({
+    required List<ChatConfigProfile> configs,
+    required List<PersonaInfo> personas,
+    required List<ModelInfo> models,
+    required List<String> warnings,
+    required ChatSelection selection,
+  }) {
     ChatConfigProfile? selected;
     for (final config in configs) {
       if (config.id == selection.configId ||
@@ -157,47 +165,91 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
         break;
       }
     }
+    _configs = configs;
+    _personas = personas;
+    _models = models;
+    _warnings = warnings;
+    _configId = selected?.id ?? selection.configId;
+    _configName = selected?.name ?? selection.configName;
+    _personaId = selection.personaId;
+    _personaName = selection.personaName;
+    _model = model;
+    _error = null;
+  }
+
+  Future<void> _load() async {
+    final client = await ref.read(apiClientProvider.future);
+    if (client == null) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = '尚未配置可用的实例。';
+        });
+      }
+      return;
+    }
+    final warnings = <String>[];
+
+    // Fetch config profiles, personas, and models concurrently instead of
+    // three sequential network round-trips.
+    final results = await Future.wait([
+      client.fetchConfigProfiles().catchError((Object error) {
+        if (error is ApiException) {
+          warnings.add('配置方案：${error.message}');
+        }
+        return <ChatConfigProfile>[];
+      }),
+      client.fetchPersonas().catchError((Object error) {
+        if (error is ApiException) {
+          warnings.add('人格：${error.message}');
+        }
+        return <PersonaInfo>[];
+      }),
+      _loadAllModels(client).catchError((Object error) {
+        if (error is ApiException) {
+          warnings.add('模型：${error.message}');
+        } else {
+          warnings.add('模型列表不可用');
+        }
+        return <ModelInfo>[];
+      }),
+    ]);
+
+    if (!mounted) {
+      return;
+    }
+    final configs = results[0] as List<ChatConfigProfile>;
+    final personas = results[1] as List<PersonaInfo>;
+    final models = results[2] as List<ModelInfo>;
+    _chatConfigCache[client] = _ChatConfigCacheEntry(
+      configs: configs,
+      personas: personas,
+      models: models,
+    );
+
+    final selection = ref.read(chatControllerProvider).selection;
     setState(() {
       _loading = false;
-      _configs = configs;
-      _personas = personas;
-      _models = models;
-      _warnings = warnings;
-      _configId = selected?.id ?? selection.configId;
-      _configName = selected?.name ?? selection.configName;
-      _personaId = selection.personaId;
-      _personaName = selection.personaName;
-      _model = model;
-      _error = null;
+      _applyLoadedData(
+        configs: configs,
+        personas: personas,
+        models: models,
+        warnings: warnings,
+        selection: selection,
+      );
     });
   }
 
-  Future<List<ModelInfo>> _fetchModels(AstrBotApiClient client) async {
-    final providers = await client.fetchProviders();
-    final futures = <Future<List<ModelInfo>>>[];
-    for (final provider in providers) {
-      futures.add(
-        client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
-      );
-    }
-    final results = await Future.wait(futures);
-    return [for (final models in results) ...models];
-  }
-
   Future<void> _pickModel() async {
-    final selected = await showModalBottomSheet<ModelInfo>(
+    final selected = await showInstantModalSheet<ModelInfo>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final colors = AppColors.of(sheetContext);
-        final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          height: MediaQuery.sizeOf(sheetContext).height *
-              (keyboard > 0 ? 0.92 : 0.7),
+        return Container(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.86,
           decoration: BoxDecoration(
             color: colors.bg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -993,6 +1045,13 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   @override
   void initState() {
     super.initState();
+    final cachedClient = ref.read(apiClientProvider).valueOrNull;
+    final cachedModels =
+        cachedClient == null ? null : _modelsCache[cachedClient];
+    if (cachedModels != null) {
+      _models = cachedModels;
+      _loading = false;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -1014,16 +1073,12 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
       return;
     }
     try {
-      final providers = await client.fetchProviders();
-      final results = await Future.wait([
-        for (final provider in providers)
-          client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
-      ]);
+      final models = await _loadAllModels(client);
       if (!mounted) {
         return;
       }
       setState(() {
-        _models = [for (final models in results) ...models];
+        _models = models;
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -1093,40 +1148,40 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : ListView(
+              : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  children: [
-                    _ModelChoice(
-                      title: selection.modelLabel,
-                      subtitle: '当前配置 · ${selection.configLabel}',
-                      selected: _selected == null,
-                      onTap: () => setState(() => _selected = null),
-                    ),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _error!,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colors.warning,
+                  itemCount: 1 +
+                      (_error != null ? 1 : 0) +
+                      (models.isEmpty ? 1 : models.length),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return _ModelChoice(
+                        title: selection.modelLabel,
+                        subtitle: '当前配置 · ${selection.configLabel}',
+                        selected: _selected == null,
+                        onTap: () => setState(() => _selected = null),
+                      );
+                    }
+                    var offset = 1;
+                    if (_error != null) {
+                      if (index == offset) {
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.warning,
+                            ),
                           ),
-                        ),
-                      ),
-                    for (final model in models)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: _ModelChoice(
-                          title: model.name,
-                          subtitle: model.subtitle,
-                          selected: _selected?.id == model.id,
-                          onTap: () => setState(() => _selected = model),
-                        ),
-                      ),
-                    if (!_loading && models.isEmpty)
-                      Padding(
+                        );
+                      }
+                      offset++;
+                    }
+                    if (models.isEmpty) {
+                      return Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Text(
                           _models.isEmpty
@@ -1137,8 +1192,19 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                             color: colors.subtle,
                           ),
                         ),
+                      );
+                    }
+                    final model = models[index - offset];
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: _ModelChoice(
+                        title: model.name,
+                        subtitle: model.subtitle,
+                        selected: _selected?.id == model.id,
+                        onTap: () => setState(() => _selected = model),
                       ),
-                  ],
+                    );
+                  },
                 ),
         ),
         Container(

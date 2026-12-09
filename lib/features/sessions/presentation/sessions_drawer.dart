@@ -31,7 +31,8 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(sessionsControllerProvider.notifier).refresh();
+      final hasCached = ref.read(sessionsControllerProvider).sessions.isNotEmpty;
+      ref.read(sessionsControllerProvider.notifier).refresh(silent: hasCached);
     });
   }
 
@@ -45,7 +46,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
 
   Future<void> _rename(ChatSession session) async {
     final controller = TextEditingController(text: session.displayTitle);
-    final title = await showDialog<String>(
+    final title = await showInstantDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('重命名会话'),
@@ -76,7 +77,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
   }
 
   Future<void> _delete(ChatSession session) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除会话'),
@@ -107,7 +108,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
     if (selected == 0) {
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('批量删除'),
@@ -135,7 +136,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
 
   Future<void> _showSessionActions(ChatSession session) async {
     final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
+    await showInstantModalSheet<void>(
       context: context,
       backgroundColor: colors.bg,
       showDragHandle: true,
@@ -202,8 +203,16 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
     final colors = AppColors.of(context);
     final state = ref.watch(sessionsControllerProvider);
     final profile = ref.watch(activeProfileProvider);
-    final chat = ref.watch(chatControllerProvider);
+    final activeSessionId = ref.watch(
+      chatControllerProvider.select((chat) => chat.session?.id),
+    );
     final width = MediaQuery.sizeOf(context).width * 0.88;
+    final flatRows = <Object>[
+      for (final group in state.groups) ...[
+        group.label,
+        ...group.sessions,
+      ],
+    ];
 
     return Drawer(
       width: width,
@@ -215,8 +224,10 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
           bottomRight: Radius.circular(28),
         ),
       ),
-      child: SafeArea(
-        child: Column(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
@@ -368,44 +379,46 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                           onRefresh: () => ref
                               .read(sessionsControllerProvider.notifier)
                               .refresh(),
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                            children: [
-                              for (final group in state.groups) ...[
-                                _GroupLabel(label: group.label),
-                                for (final session in group.sessions)
-                                  _SessionTile(
-                                    session: session,
-                                    icon: _iconFor(session.displayTitle),
-                                    active: chat.session?.id == session.id,
-                                    selectionMode: state.selectionMode,
-                                    selected:
-                                        state.selectedIds.contains(session.id),
-                                    onTap: () {
-                                      if (state.selectionMode) {
-                                        ref
-                                            .read(sessionsControllerProvider
-                                                .notifier)
-                                            .toggleSelected(session.id);
-                                      } else {
-                                        _close();
-                                        widget.onOpenSession(session);
-                                      }
-                                    },
-                                    onLongPress: () {
-                                      if (state.selectionMode) {
-                                        ref
-                                            .read(sessionsControllerProvider
-                                                .notifier)
-                                            .toggleSelected(session.id);
-                                      } else {
-                                        _showSessionActions(session);
-                                      }
-                                    },
-                                  ),
-                              ],
-                              const SizedBox(height: 8),
-                            ],
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(10, 4, 10, 18),
+                            itemCount: flatRows.length,
+                            itemBuilder: (context, index) {
+                              final row = flatRows[index];
+                              if (row is String) {
+                                return _GroupLabel(label: row);
+                              }
+                              final session = row as ChatSession;
+                              return _SessionTile(
+                                key: ValueKey<String>(session.id),
+                                session: session,
+                                icon: _iconFor(session.displayTitle),
+                                active: activeSessionId == session.id,
+                                selectionMode: state.selectionMode,
+                                selected:
+                                    state.selectedIds.contains(session.id),
+                                onTap: () {
+                                  if (state.selectionMode) {
+                                    ref
+                                        .read(sessionsControllerProvider
+                                            .notifier)
+                                        .toggleSelected(session.id);
+                                  } else {
+                                    _close();
+                                    widget.onOpenSession(session);
+                                  }
+                                },
+                                onLongPress: () {
+                                  if (state.selectionMode) {
+                                    ref
+                                        .read(sessionsControllerProvider
+                                            .notifier)
+                                        .toggleSelected(session.id);
+                                  } else {
+                                    _showSessionActions(session);
+                                  }
+                                },
+                              );
+                            },
                           ),
                         ),
             ),
@@ -479,6 +492,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
               ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -509,6 +523,7 @@ class _GroupLabel extends StatelessWidget {
 
 class _SessionTile extends StatelessWidget {
   const _SessionTile({
+    super.key,
     required this.session,
     required this.icon,
     required this.active,
@@ -607,8 +622,7 @@ class _SessionTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 if (selectionMode)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
+                  Container(
                     width: 19,
                     height: 19,
                     decoration: BoxDecoration(

@@ -5,6 +5,7 @@ import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/shared/utils/formatters.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
 
 class ComposerAttachment {
   const ComposerAttachment({
@@ -56,6 +57,138 @@ class ComposerAttachment {
       );
 }
 
+Future<void> showComposerAttachmentMenu(
+  BuildContext context, {
+  required VoidCallback onPickImage,
+  required VoidCallback onPickCamera,
+  required VoidCallback onPickFile,
+}) async {
+  final colors = AppColors.of(context);
+  await showInstantModalSheet<void>(
+    context: context,
+    backgroundColor: colors.bg,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '添加附件',
+              style: AppTheme.serif(size: 20, color: colors.ink),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '图片、文档与代码文件都可以交给 AstrBot。',
+              style: TextStyle(color: colors.muted, fontSize: 12.5),
+            ),
+            const SizedBox(height: 14),
+            _AttachOption(
+              icon: Icons.photo_library_outlined,
+              label: '从相册选择',
+              subtitle: '支持多选图片',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onPickImage();
+              },
+            ),
+            _AttachOption(
+              icon: Icons.photo_camera_outlined,
+              label: '拍照',
+              subtitle: '调用系统相机',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onPickCamera();
+              },
+            ),
+            _AttachOption(
+              icon: Icons.insert_drive_file_outlined,
+              label: '选择文件',
+              subtitle: '文档、代码、压缩包等',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                onPickFile();
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class ComposerVisualMirror extends StatelessWidget {
+  const ComposerVisualMirror({
+    super.key,
+    required this.controller,
+    required this.sending,
+    required this.attachments,
+    this.enabled = true,
+    this.listening = false,
+    this.hintText = '继续追问…',
+    this.bottomPadding = 0,
+  });
+
+  final TextEditingController controller;
+  final bool sending;
+  final List<ComposerAttachment> attachments;
+  final bool enabled;
+  final bool listening;
+  final String hintText;
+  final double bottomPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final rawText = value.text;
+        final hasText = rawText.trim().isNotEmpty;
+        final hasAttachment = attachments.any((item) => item.ref != null);
+        final uploading = attachments.any((item) => item.uploading);
+        final canSend = (hasText || hasAttachment) && !uploading;
+        final showMic = !hasText && attachments.isEmpty && !sending;
+
+        return Container(
+          color: colors.bg,
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: _ComposerChromeShell(
+            sending: sending,
+            listening: listening,
+            enabled: enabled,
+            canSend: canSend,
+            uploading: uploading,
+            showMic: showMic,
+            attachments: attachments,
+            inputChild: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                rawText.isEmpty ? hintText : rawText,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
+                style: rawText.isEmpty
+                    ? TextStyle(
+                        color: colors.subtle,
+                        fontSize: 15,
+                        height: 1.45,
+                      )
+                    : TextStyle(
+                        fontSize: 15.2,
+                        height: 1.45,
+                        color: colors.ink,
+                      ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class Composer extends StatefulWidget {
   const Composer({
     super.key,
@@ -99,11 +232,13 @@ class Composer extends StatefulWidget {
 class _ComposerState extends State<Composer> {
   bool _canSend = false;
   bool _uploading = false;
+  late String _lastText;
 
   @override
   void initState() {
     super.initState();
-    _sync();
+    _lastText = widget.controller.text;
+    _sync(notifyChanged: false);
     widget.controller.addListener(_sync);
   }
 
@@ -112,6 +247,7 @@ class _ComposerState extends State<Composer> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_sync);
+      _lastText = widget.controller.text;
       widget.controller.addListener(_sync);
     }
     _uploading = widget.attachments.any((item) => item.uploading);
@@ -119,8 +255,9 @@ class _ComposerState extends State<Composer> {
         widget.attachments.any((item) => item.ref != null);
   }
 
-  void _sync() {
-    final hasText = widget.controller.text.trim().isNotEmpty;
+  void _sync({bool notifyChanged = true}) {
+    final currentText = widget.controller.text;
+    final hasText = currentText.trim().isNotEmpty;
     final hasAttachment = widget.attachments.any((item) => item.ref != null);
     final uploading = widget.attachments.any((item) => item.uploading);
     final next = (hasText || hasAttachment) && !uploading;
@@ -130,7 +267,10 @@ class _ComposerState extends State<Composer> {
         _uploading = uploading;
       });
     }
-    widget.onChanged(widget.controller.text);
+    if (notifyChanged && currentText != _lastText) {
+      _lastText = currentText;
+      widget.onChanged(currentText);
+    }
   }
 
   @override
@@ -150,62 +290,12 @@ class _ComposerState extends State<Composer> {
     widget.onSend(widget.controller.text, refs);
   }
 
-  Future<void> _showAttachmentMenu() async {
-    final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.bg,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '添加附件',
-                style: AppTheme.serif(size: 20, color: colors.ink),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '图片、文档与代码文件都可以交给 AstrBot。',
-                style: TextStyle(color: colors.muted, fontSize: 12.5),
-              ),
-              const SizedBox(height: 14),
-              _AttachOption(
-                icon: Icons.photo_library_outlined,
-                label: '从相册选择',
-                subtitle: '支持多选图片',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  widget.onPickImage();
-                },
-              ),
-              _AttachOption(
-                icon: Icons.photo_camera_outlined,
-                label: '拍照',
-                subtitle: '调用系统相机',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  widget.onPickCamera();
-                },
-              ),
-              _AttachOption(
-                icon: Icons.insert_drive_file_outlined,
-                label: '选择文件',
-                subtitle: '文档、代码、压缩包等',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  widget.onPickFile();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _showAttachmentMenu() => showComposerAttachmentMenu(
+        context,
+        onPickImage: widget.onPickImage,
+        onPickCamera: widget.onPickCamera,
+        onPickFile: widget.onPickFile,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +304,85 @@ class _ComposerState extends State<Composer> {
     final showMic =
         text.isEmpty && widget.attachments.isEmpty && !widget.sending;
 
+    return _ComposerChromeShell(
+      sending: widget.sending,
+      listening: widget.listening,
+      enabled: widget.enabled,
+      canSend: _canSend,
+      uploading: _uploading,
+      showMic: showMic,
+      attachments: widget.attachments,
+      onAttach: widget.enabled ? _showAttachmentMenu : null,
+      onSend: _canSend ? _send : null,
+      onStop: widget.onStop,
+      onMic: widget.onMic,
+      onRemoveAttachment: widget.onRemoveAttachment,
+      inputChild: TextField(
+        controller: widget.controller,
+        focusNode: widget.focusNode,
+        enabled: widget.enabled,
+        minLines: 1,
+        maxLines: 5,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        style: TextStyle(
+          fontSize: 15.2,
+          height: 1.45,
+          color: colors.ink,
+        ),
+        cursorColor: colors.accent,
+        decoration: InputDecoration(
+          hintText: widget.hintText,
+          hintStyle: TextStyle(
+            color: colors.subtle,
+            fontSize: 15,
+          ),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerChromeShell extends StatelessWidget {
+  const _ComposerChromeShell({
+    required this.sending,
+    required this.listening,
+    required this.enabled,
+    required this.canSend,
+    required this.uploading,
+    required this.showMic,
+    required this.attachments,
+    required this.inputChild,
+    this.onAttach,
+    this.onSend,
+    this.onStop,
+    this.onMic,
+    this.onRemoveAttachment,
+  });
+
+  final bool sending;
+  final bool listening;
+  final bool enabled;
+  final bool canSend;
+  final bool uploading;
+  final bool showMic;
+  final List<ComposerAttachment> attachments;
+  final Widget inputChild;
+  final VoidCallback? onAttach;
+  final VoidCallback? onSend;
+  final VoidCallback? onStop;
+  final VoidCallback? onMic;
+  final ValueChanged<int>? onRemoveAttachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -223,33 +392,25 @@ class _ComposerState extends State<Composer> {
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color:
-                    widget.focusNode.hasFocus ? colors.lineStrong : colors.line,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: colors.shadow,
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+              border: Border.all(color: colors.lineStrong),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.attachments.isNotEmpty)
+                if (attachments.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
                     child: SizedBox(
                       height: 62,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: widget.attachments.length,
+                        itemCount: attachments.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 8),
                         itemBuilder: (context, index) => _AttachmentTile(
-                          attachment: widget.attachments[index],
-                          onRemove: () => widget.onRemoveAttachment(index),
+                          attachment: attachments[index],
+                          onRemove: onRemoveAttachment == null
+                              ? () {}
+                              : () => onRemoveAttachment!(index),
                         ),
                       ),
                     ),
@@ -260,7 +421,7 @@ class _ComposerState extends State<Composer> {
                     Padding(
                       padding: const EdgeInsets.only(left: 4, bottom: 3),
                       child: IconButton(
-                        onPressed: widget.enabled ? _showAttachmentMenu : null,
+                        onPressed: enabled ? onAttach : null,
                         icon: const Icon(Icons.add_rounded, size: 22),
                         color: colors.muted,
                         tooltip: '添加附件',
@@ -270,81 +431,50 @@ class _ComposerState extends State<Composer> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: TextField(
-                          controller: widget.controller,
-                          focusNode: widget.focusNode,
-                          enabled: widget.enabled,
-                          minLines: 1,
-                          maxLines: 5,
-                          keyboardType: TextInputType.multiline,
-                          textInputAction: TextInputAction.newline,
-                          style: TextStyle(
-                            fontSize: 15.2,
-                            height: 1.45,
-                            color: colors.ink,
-                          ),
-                          cursorColor: colors.accent,
-                          decoration: InputDecoration(
-                            hintText: widget.hintText,
-                            hintStyle: TextStyle(
-                              color: colors.subtle,
-                              fontSize: 15,
-                            ),
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 10),
-                          ),
-                        ),
+                        child: inputChild,
                       ),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(right: 6, bottom: 3),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 160),
-                        child: widget.sending
-                            ? _RoundAction(
-                                key: const ValueKey('stop'),
-                                icon: Icons.stop_rounded,
-                                background: colors.ink,
-                                foreground: colors.bg,
-                                tooltip: '停止生成',
-                                onTap: widget.onStop,
-                                iconSize: 19,
-                              )
-                            : showMic
-                                ? _RoundAction(
-                                    key: const ValueKey('mic'),
-                                    icon: widget.listening
-                                        ? Icons.stop_rounded
-                                        : Icons.mic_none_rounded,
-                                    background: widget.listening
-                                        ? colors.accent
-                                        : Colors.transparent,
-                                    foreground: widget.listening
-                                        ? colors.onAccent
-                                        : colors.muted,
-                                    tooltip: widget.listening ? '停止录音' : '语音输入',
-                                    onTap: widget.onMic,
-                                    iconSize: 21,
-                                  )
-                                : _RoundAction(
-                                    key: const ValueKey('send'),
-                                    icon: Icons.arrow_upward_rounded,
-                                    background: _canSend
-                                        ? colors.accent
-                                        : colors.surfaceSoft,
-                                    foreground: _canSend
-                                        ? colors.onAccent
-                                        : colors.subtle,
-                                    tooltip: _uploading ? '附件上传中' : '发送',
-                                    onTap: _canSend ? _send : null,
-                                    iconSize: 19,
-                                  ),
-                      ),
+                      child: sending
+                          ? _RoundAction(
+                              key: const ValueKey('stop'),
+                              icon: Icons.stop_rounded,
+                              background: colors.ink,
+                              foreground: colors.bg,
+                              tooltip: '停止生成',
+                              onTap: onStop,
+                              iconSize: 19,
+                            )
+                          : showMic
+                              ? _RoundAction(
+                                  key: const ValueKey('mic'),
+                                  icon: listening
+                                      ? Icons.stop_rounded
+                                      : Icons.mic_none_rounded,
+                                  background: listening
+                                      ? colors.accent
+                                      : Colors.transparent,
+                                  foreground: listening
+                                      ? colors.onAccent
+                                      : colors.muted,
+                                  tooltip: listening ? '停止录音' : '语音输入',
+                                  onTap: onMic,
+                                  iconSize: 21,
+                                )
+                              : _RoundAction(
+                                  key: const ValueKey('send'),
+                                  icon: Icons.arrow_upward_rounded,
+                                  background: canSend
+                                      ? colors.accent
+                                      : colors.surfaceSoft,
+                                  foreground: canSend
+                                      ? colors.onAccent
+                                      : colors.subtle,
+                                  tooltip: uploading ? '附件上传中' : '发送',
+                                  onTap: canSend ? onSend : null,
+                                  iconSize: 19,
+                                ),
                     ),
                   ],
                 ),
@@ -417,6 +547,33 @@ class _AttachmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final path = attachment.localPath;
+    final cachePx =
+        (58 * MediaQuery.devicePixelRatioOf(context)).round().clamp(58, 256);
+    final fallback = Center(
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.insert_drive_file_outlined,
+              size: 18,
+              color: colors.muted,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              truncateText(attachment.name, 8),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 8.5,
+                color: colors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -431,33 +588,15 @@ class _AttachmentTile extends StatelessWidget {
               color: attachment.error != null ? colors.danger : colors.line,
             ),
           ),
-          child: attachment.isImage && path != null && File(path).existsSync()
-              ? Image.file(File(path), fit: BoxFit.cover)
-              : Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.insert_drive_file_outlined,
-                          size: 18,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          truncateText(attachment.name, 8),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+          child: attachment.isImage && path != null && path.isNotEmpty
+              ? Image.file(
+                  File(path),
+                  fit: BoxFit.cover,
+                  cacheWidth: cachePx,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, __, ___) => fallback,
+                )
+              : fallback,
         ),
         if (attachment.uploading)
           Positioned.fill(
