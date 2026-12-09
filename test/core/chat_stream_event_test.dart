@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
 import 'package:oh_my_astrbot/core/network/sse_parser.dart';
 
@@ -75,6 +76,59 @@ void main() {
       expect(event.type, ChatStreamEventType.text);
       expect(event.text, '你好，我是助手。');
       expect(event.isDelta, isFalse);
+    });
+
+    test('maps AstrBot reasoning plain frames by chain_type', () {
+      final event = map(
+        '{"type":"plain","data":"让我先想一想",'
+        '"streaming":true,"chain_type":"reasoning"}',
+      );
+
+      expect(event.type, ChatStreamEventType.reasoning);
+      expect(event.reasoning, '让我先想一想');
+      expect(event.reasoningIsDelta, isTrue);
+      expect(event.text, isNull);
+    });
+
+    test('maps AstrBot tool call plain frames by chain_type', () {
+      final event = map(
+        '{"type":"plain","chain_type":"tool_call","streaming":true,'
+        '"data":"{\\"id\\":\\"c1\\",\\"name\\":\\"search\\",'
+        '\\"args\\":{\\"q\\":\\"x\\"},\\"ts\\":1}"}',
+      );
+
+      expect(event.type, ChatStreamEventType.toolCall);
+      expect(event.toolCall?.id, 'c1');
+      expect(event.toolCall?.name, 'search');
+      expect(event.toolCall?.argumentsText, contains('x'));
+      expect(event.text, isNull);
+    });
+
+    test('maps AstrBot tool result plain frames by chain_type', () {
+      final event = map(
+        '{"type":"plain","chain_type":"tool_call_result",'
+        '"data":"{\\"id\\":\\"c1\\",\\"result\\":\\"ok\\",\\"ts\\":2}"}',
+      );
+
+      expect(event.type, ChatStreamEventType.toolResult);
+      expect(event.toolCall?.id, 'c1');
+      expect(event.toolCall?.name, isEmpty);
+      expect(event.toolCall?.resultText, 'ok');
+      expect(event.toolCall?.status, ToolCallStatus.success);
+      expect(event.text, isNull);
+    });
+
+    test('keeps answer text and reasoning aggregate from AstrBot complete', () {
+      final event = map(
+        '{"type":"complete","data":"最终回答","reasoning":"完整思考",'
+        '"streaming":true}',
+      );
+
+      expect(event.type, ChatStreamEventType.text);
+      expect(event.text, '最终回答');
+      expect(event.isDelta, isFalse);
+      expect(event.reasoning, '完整思考');
+      expect(event.reasoningIsDelta, isFalse);
     });
 
     test('finishes an AstrBot stream on end', () {

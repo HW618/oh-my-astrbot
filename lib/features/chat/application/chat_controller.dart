@@ -3,13 +3,32 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
+import 'package:oh_my_astrbot/core/models/activity_display.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
 import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
+import 'package:oh_my_astrbot/core/storage/pending_run_store.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
+
+/// How the UI should present an in-flight recovery.
+enum ChatRecoveryPhase {
+  /// No recovery is running.
+  none,
+
+  /// The stream dropped and recovery is under way, but it is still within the
+  /// grace period where the UI shows no connection-related wording.
+  silent,
+
+  /// Recovery has outlived the grace period; the turn status may say so.
+  visible,
+
+  /// A cold start restored an unfinished turn from disk.
+  coldStart,
+}
 
 class ChatState {
   const ChatState({
@@ -24,6 +43,8 @@ class ChatState {
     this.stopped = false,
     this.resumable = false,
     this.interrupted = false,
+    this.recoveryPhase = ChatRecoveryPhase.none,
+    this.serverRunning = false,
   });
 
   final List<ChatMessage> messages;
@@ -37,6 +58,12 @@ class ChatState {
   final bool stopped;
   final bool resumable;
   final bool interrupted;
+  final ChatRecoveryPhase recoveryPhase;
+
+  /// Whether the server last reported the run as still active.
+  final bool serverRunning;
+
+  bool get recovering => recoveryPhase != ChatRecoveryPhase.none;
 
   String get title => session?.displayTitle ?? '新对话';
 
@@ -64,6 +91,8 @@ class ChatState {
     bool? stopped,
     bool? resumable,
     bool? interrupted,
+    ChatRecoveryPhase? recoveryPhase,
+    bool? serverRunning,
   }) =>
       ChatState(
         messages: messages ?? this.messages,
@@ -77,22 +106,60 @@ class ChatState {
         stopped: stopped ?? this.stopped,
         resumable: resumable ?? this.resumable,
         interrupted: interrupted ?? this.interrupted,
+        recoveryPhase: recoveryPhase ?? this.recoveryPhase,
+        serverRunning: serverRunning ?? this.serverRunning,
       );
 }
 
 class ChatController extends StateNotifier<ChatState> {
-  ChatController(this._ref, this._bootstrap)
-      : super(
+  ChatController(
+    this._ref,
+    this._bootstrap, {
+    this.recoveryHintDelay = const Duration(seconds: 5),
+  }) : super(
           ChatState(selection: _selectionFromProfile(_activeProfile(_ref))),
         );
 
   final Ref _ref;
   final AppBootstrap _bootstrap;
 
+  /// How long a silent reconnect may last before the UI admits it is
+  /// recovering. Kept configurable so tests do not wait five real seconds.
+  final Duration recoveryHintDelay;
+
   CancelToken? _cancelToken;
   String? _activeAssistantId;
+  String? _pendingUserText;
   final Map<String, DateTime> _toolStartedAt = {};
+  final Set<String> _autoResumedRuns = {};
+  Timer? _snapshotTimer;
+  Timer? _recoveryTimer;
+  Timer? _recoveryHintTimer;
+  Timer? _resumeWatchdog;
+  bool _recovering = false;
   bool _disposed = false;
+  DateTime? _reasoningStartedAt;
+
+  /// The profile that owns the active turn. Captured per stream so a profile
+  /// switch cannot send an old session's snapshot into the new profile.
+  String? _turnProfileId;
+
+  /// An SSE `error` frame ends the turn even if the socket closes normally.
+  String? _streamError;
+
+  /// Bumped whenever the user opens another conversation. Stream teardown uses
+  /// it instead of comparing session ids, which server frames may rewrite.
+  int _sessionEpoch = 0;
+  DateTime _lastEventAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime? _backgroundedAt;
+
+  /// Invalidates snapshot writes that were already in flight when a turn
+  /// completed, so they cannot resurrect the pending record.
+  int _pendingToken = 0;
+
+  static const Duration _recoveryPollInterval = Duration(seconds: 2);
+  static const int _maxRecoveryAttempts = 60;
+  static const Duration _snapshotInterval = Duration(seconds: 1);
 
   static ServerProfile? _activeProfile(Ref ref) =>
       ref.read(profilesControllerProvider).active;
@@ -113,6 +180,170 @@ class ChatController extends StateNotifier<ChatState> {
   Future<AstrBotApiClient?> _client() => _ref.read(apiClientProvider.future);
 
   String get _sessionKey => state.session?.id ?? 'new';
+
+  PendingRunStore get _pendingStore => _bootstrap.pendingRuns;
+
+  PendingRun? _pendingRun() {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return null;
+    }
+    return _pendingStore.read(currentProfile.id);
+  }
+
+  /// The conversation with an unfinished generation, if the last session was
+  /// interrupted by a process death or a suspended socket.
+  String? get pendingSessionId => _pendingRun()?.sessionId;
+
+  ChatMessage? _messageById(String? id) {
+    if (id == null) {
+      return null;
+    }
+    for (final message in state.messages) {
+      if (message.id == id) {
+        return message;
+      }
+    }
+    return null;
+  }
+
+  ChatMessage? get _firstUserMessage {
+    for (final message in state.messages) {
+      if (message.isUser) {
+        return message;
+      }
+    }
+    return null;
+  }
+
+  /// Writes the in-flight generation so a killed process can still point the
+  /// next launch at the session the server is (or was) completing.
+  Future<void> _persistPending({bool force = false, String? profileId}) async {
+    if (force) {
+      _snapshotTimer?.cancel();
+      _snapshotTimer = null;
+    }
+    final ownerId = profileId ?? _turnProfileId ?? profile?.id;
+    if (ownerId == null || _disposed) {
+      return;
+    }
+    final pending = _pendingStore.read(ownerId);
+    if (!state.sending && pending == null) {
+      return;
+    }
+    final sessionId = state.session?.id;
+    final assistantId = _activeAssistantId ?? pending?.assistantId;
+    if (sessionId == null || sessionId.isEmpty || assistantId == null) {
+      return;
+    }
+    final assistant = _messageById(assistantId);
+    final userMessage = _firstUserMessage;
+    final token = _pendingToken;
+    await _pendingStore.write(
+      PendingRun(
+        profileId: ownerId,
+        sessionId: sessionId,
+        assistantId: assistantId,
+        runId: state.runId ?? pending?.runId,
+        userText:
+            _pendingUserText ?? pending?.userText ?? userMessage?.text ?? '',
+        text: assistant?.text ?? pending?.text ?? '',
+        reasoning: assistant?.reasoningText ?? pending?.reasoning ?? '',
+        startedAt:
+            pending?.startedAt ?? userMessage?.createdAt ?? DateTime.now(),
+      ),
+    );
+    if (token != _pendingToken) {
+      // The turn finished (or was superseded) while this write was queued.
+      // Drop the record only when it is still ours.
+      if (_pendingStore.read(ownerId)?.assistantId == assistantId) {
+        await _pendingStore.clear(ownerId);
+      }
+    }
+  }
+
+  /// Coalesces stream updates into at most one disk write per second; the
+  /// server history remains authoritative, the snapshot only bridges a kill.
+  void _scheduleSnapshot() {
+    if (_snapshotTimer != null) {
+      return;
+    }
+    _snapshotTimer = Timer(_snapshotInterval, () {
+      _snapshotTimer = null;
+      unawaited(_persistPending(force: true));
+    });
+  }
+
+  Future<void> _clearPending({String? profileId}) async {
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
+    _pendingToken++;
+    final ownerId = profileId ?? _turnProfileId ?? profile?.id;
+    if (ownerId == null) {
+      return;
+    }
+    await _pendingStore.clear(ownerId);
+    _pendingUserText = null;
+  }
+
+  /// Flushes the partial answer before the OS suspends the process.
+  Future<void> persistStreamSnapshot() async {
+    if (state.sending || _pendingRun() != null) {
+      await _persistPending(force: true);
+    }
+  }
+
+  /// Remembers when the app went to the background so a suspended socket can
+  /// be distinguished from a short app switch.
+  Future<void> handleAppPaused() async {
+    _backgroundedAt ??= DateTime.now();
+    await persistStreamSnapshot();
+  }
+
+  void _cancelRecovery() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+    _resumeWatchdog?.cancel();
+    _resumeWatchdog = null;
+  }
+
+  /// Marks the turn as recovering and, after [recoveryHintDelay], lets the UI
+  /// admit it. A cold-start restore is announced immediately instead.
+  void _startRecoveryHint({bool coldStart = false}) {
+    if (!mounted || _disposed) {
+      return;
+    }
+    if (coldStart) {
+      _recoveryHintTimer?.cancel();
+      _recoveryHintTimer = null;
+      state = state.copyWith(recoveryPhase: ChatRecoveryPhase.coldStart);
+      return;
+    }
+    if (state.recoveryPhase == ChatRecoveryPhase.none) {
+      state = state.copyWith(recoveryPhase: ChatRecoveryPhase.silent);
+    }
+    if (state.recoveryPhase != ChatRecoveryPhase.silent ||
+        _recoveryHintTimer != null) {
+      return;
+    }
+    _recoveryHintTimer = Timer(recoveryHintDelay, () {
+      _recoveryHintTimer = null;
+      if (!mounted || _disposed) {
+        return;
+      }
+      if (state.recoveryPhase == ChatRecoveryPhase.silent) {
+        state = state.copyWith(recoveryPhase: ChatRecoveryPhase.visible);
+      }
+    });
+  }
+
+  void _clearRecoveryHint() {
+    _recoveryHintTimer?.cancel();
+    _recoveryHintTimer = null;
+    if (state.recoveryPhase != ChatRecoveryPhase.none) {
+      state = state.copyWith(recoveryPhase: ChatRecoveryPhase.none);
+    }
+  }
 
   String loadDraft() {
     final currentProfile = profile;
@@ -156,17 +387,33 @@ class ChatController extends StateNotifier<ChatState> {
   }
 
   void newChat() {
+    _cancelRecovery();
+    _clearRecoveryHint();
     _cancelToken?.cancel();
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
+    _sessionEpoch++;
+    _turnProfileId = null;
     _activeAssistantId = null;
+    _pendingUserText = null;
     state = ChatState(selection: _selectionFromProfile(profile));
   }
 
-  Future<void> openSession(ChatSession session) async {
-    if (state.session?.id == session.id && state.messages.isNotEmpty) {
+  Future<void> openSession(ChatSession session, {bool force = false}) async {
+    if (!force &&
+        state.session?.id == session.id &&
+        state.messages.isNotEmpty) {
       return;
     }
+    _cancelRecovery();
+    _clearRecoveryHint();
     _cancelToken?.cancel();
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
+    _sessionEpoch++;
+    _turnProfileId = profile?.id;
     _activeAssistantId = null;
+    _pendingUserText = null;
     state = state.copyWith(
       session: session,
       messages: const [],
@@ -177,6 +424,7 @@ class ChatController extends StateNotifier<ChatState> {
       stopped: false,
       resumable: false,
       interrupted: false,
+      serverRunning: false,
     );
 
     final client = await _client();
@@ -206,6 +454,15 @@ class ChatController extends StateNotifier<ChatState> {
         loading: false,
         clearError: true,
       );
+      // A conversation opened from the drawer can still have a generation the
+      // server has not finished; keep syncing it until the answer is saved.
+      final pending = _pendingRun();
+      if (pending != null && pending.sessionId == session.id) {
+        _activeAssistantId = pending.assistantId;
+        _pendingUserText = pending.userText;
+        _startRecoveryHint(coldStart: true);
+        await _recoverSession(sessionId: session.id);
+      }
     } on ApiException catch (error) {
       if (!mounted) {
         return;
@@ -224,7 +481,7 @@ class ChatController extends StateNotifier<ChatState> {
     if (session == null) {
       return;
     }
-    await openSession(session.copyWith(updatedAt: DateTime.now()));
+    await openSession(session, force: true);
   }
 
   Future<void> send(
@@ -255,6 +512,13 @@ class ChatController extends StateNotifier<ChatState> {
     // dashboard creates one before the first send. Do the same so a brand new
     // conversation no longer fails with "missing key: session_id".
     await clearDraft();
+    _cancelRecovery();
+    _clearRecoveryHint();
+    _autoResumedRuns.clear();
+    // Claim the turn for this profile before clearing the previous record, so
+    // a snapshot from another profile is never touched here.
+    _turnProfileId = currentProfile.id;
+    await _clearPending();
     final existing = state.session;
     final ChatSession session;
     if (existing != null && existing.id.isNotEmpty) {
@@ -302,6 +566,8 @@ class ChatController extends StateNotifier<ChatState> {
 
     _activeAssistantId = assistantId;
     _toolStartedAt.clear();
+    _reasoningStartedAt = null;
+    _pendingUserText = text;
     state = state.copyWith(
       messages: [...state.messages, userMessage, assistantMessage],
       sending: true,
@@ -310,7 +576,9 @@ class ChatController extends StateNotifier<ChatState> {
       resumable: false,
       interrupted: false,
       clearRunId: true,
+      serverRunning: false,
     );
+    await _persistPending(force: true);
 
     final selection = state.selection;
     final stream = client.streamChat(
@@ -319,20 +587,34 @@ class ChatController extends StateNotifier<ChatState> {
       configId: selection.configId ?? currentProfile.configId,
       configName: selection.configName ?? currentProfile.configName,
       attachments: attachments,
-      enableReasoning: _ref.read(settingsControllerProvider).showReasoning,
+      enableReasoning:
+          _ref.read(settingsControllerProvider).activityDisplay !=
+              ActivityDisplay.hidden,
       enableStreaming: _ref.read(settingsControllerProvider).streamingEnabled,
       cancelToken: _cancelToken = CancelToken(),
     );
 
-    await _consume(stream, assistantId: assistantId, firstUserText: text);
+    await _consume(
+      stream,
+      assistantId: assistantId,
+      firstUserText: text,
+      profileId: currentProfile.id,
+    );
   }
 
   Future<void> _consume(
     Stream<ChatStreamEvent> stream, {
     required String assistantId,
     String? firstUserText,
+    bool isResume = false,
+    String? profileId,
   }) async {
     _activeAssistantId = assistantId;
+    _lastEventAt = DateTime.now();
+    _streamError = null;
+    final sessionId = state.session?.id;
+    final epoch = _sessionEpoch;
+    Object? failure;
     var done = false;
     try {
       await for (final event in stream) {
@@ -345,47 +627,478 @@ class ChatController extends StateNotifier<ChatState> {
           break;
         }
       }
-    } on ApiException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      if (error.message.contains('已停止生成')) {
-        _finishAssistant(stopped: true);
-      } else {
-        _failAssistant(error.message);
-        state = state.copyWith(
-          error: error.message,
-          resumable: state.runId != null,
-          interrupted: error.isNetworkError,
-        );
-      }
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
-      if (error is DioException && error.type == DioExceptionType.cancel) {
-        _finishAssistant(stopped: true);
-      } else {
-        _failAssistant(error.toString());
-        state = state.copyWith(
-          error: '生成中断：$error',
-          resumable: state.runId != null,
-          interrupted: true,
+      failure = error;
+    }
+
+    if (!mounted || _disposed) {
+      return;
+    }
+    _finishReasoningSegment();
+
+    if (_sessionEpoch != epoch) {
+      // The user switched conversations while this stream was open. Keep the
+      // snapshot so the old generation can still be recovered later.
+      if (sessionId != null) {
+        await _persistPendingForSession(
+          sessionId,
+          assistantId,
+          profileId: profileId,
         );
       }
-    } finally {
-      if (mounted) {
-        _finishAssistant(stopped: state.stopped && !done);
+      return;
+    }
+
+    if (_streamError != null) {
+      await _failTurn(_streamError!, profileId: profileId);
+      return;
+    }
+    if (failure != null && !_isRecoverable(failure)) {
+      if (isResume) {
+        // The live run cannot be reattached (the server no longer knows it).
+        // The persisted history is still authoritative, so reconcile with it
+        // instead of surfacing an error for a stream the user never opened.
         state = state.copyWith(
           sending: false,
-          interrupted: !done && !state.stopped,
+          interrupted: true,
+          resumable: false,
+          clearError: true,
+          serverRunning: false,
         );
+        await _persistPending(force: true, profileId: profileId);
+        await _recoverFromInterruption(allowResume: false);
+        return;
       }
+      final message = failure is ApiException
+          ? failure.message
+          : failure.toString();
+      await _failTurn(message, profileId: profileId);
+      return;
+    }
+
+    if (done) {
+      _finishAssistant(stopped: false);
+      _clearRecoveryHint();
+      state = state.copyWith(
+        sending: false,
+        interrupted: false,
+        resumable: false,
+        clearError: true,
+        clearRunId: true,
+        serverRunning: false,
+      );
+      await _clearPending(profileId: profileId);
+    } else if (state.stopped) {
+      _finishAssistant(stopped: true);
+      _clearRecoveryHint();
+      state = state.copyWith(
+        sending: false,
+        interrupted: false,
+        resumable: false,
+        serverRunning: false,
+      );
+      await _clearPending(profileId: profileId);
+    } else {
+      _finishAssistant(stopped: false);
+      state = state.copyWith(
+        sending: false,
+        interrupted: true,
+        resumable: !isResume && state.runId != null,
+        clearRunId: isResume,
+        clearError: true,
+        recoveryPhase: ChatRecoveryPhase.silent,
+      );
+      await _persistPending(force: true, profileId: profileId);
+      await _recoverFromInterruption(allowResume: !isResume);
     }
     _ensureSession(firstUserText);
   }
 
+  /// A transport failure can be reconciled with server history. Anything the
+  /// server rejected (4xx / business error) is final and must be shown.
+  bool _isRecoverable(Object failure) =>
+      failure is ApiException ? failure.isNetworkError : true;
+
+  Future<void> _failTurn(String message, {String? profileId}) async {
+    _failAssistant(message);
+    _clearRecoveryHint();
+    state = state.copyWith(
+      sending: false,
+      interrupted: true,
+      resumable: false,
+      clearRunId: true,
+      serverRunning: false,
+      error: message,
+    );
+    await _clearPending(profileId: profileId);
+  }
+
+  Future<void> _recoverFromInterruption({bool allowResume = true}) async {
+    final sessionId =
+        state.session?.id ?? state.conversationId ?? _pendingRun()?.sessionId;
+    _startRecoveryHint();
+    if (allowResume && state.runId != null && !state.sending) {
+      if (_autoResumedRuns.add(state.runId!)) {
+        if (await resumeRun()) {
+          return;
+        }
+      }
+    }
+    if (sessionId == null || sessionId.isEmpty) {
+      return;
+    }
+    await _recoverSession(sessionId: sessionId);
+  }
+
+  /// Reconciles the conversation with the server after a dropped stream.
+  ///
+  /// The server keeps generating without the client and persists the final
+  /// answer, so history is authoritative. While the server still reports the
+  /// run as active the session is polled until the answer lands.
+  Future<void> _recoverSession({
+    required String sessionId,
+    int attempt = 0,
+  }) async {
+    if (!mounted || _disposed || _recovering) {
+      return;
+    }
+    _recovering = true;
+    try {
+      final client = await _client();
+      if (!mounted || _disposed) {
+        return;
+      }
+      if (client == null) {
+        if (state.session?.id == sessionId && !state.sending) {
+          _failRecovery('尚未登录或未配置实例，登录后可继续恢复上一条回答。');
+        }
+        return;
+      }
+      final parsed = await client.getSession(sessionId);
+      if (!mounted ||
+          _disposed ||
+          state.session?.id != sessionId ||
+          state.sending) {
+        return;
+      }
+      final pending = _pendingRun();
+      _applyParsedSession(parsed, pending: pending);
+      if (!_historySettled(parsed, pending)) {
+        if (attempt >= _maxRecoveryAttempts) {
+          _failRecovery('服务端仍在生成这条回答，稍后刷新会话即可查看完整内容。');
+          return;
+        }
+        state = state.copyWith(
+          loading: false,
+          interrupted: true,
+          resumable: false,
+        );
+        _scheduleRecoveryPoll(sessionId, attempt + 1);
+        return;
+      }
+      _cancelRecovery();
+      _clearRecoveryHint();
+      await _clearPending();
+      state = state.copyWith(
+        loading: false,
+        sending: false,
+        interrupted: false,
+        resumable: false,
+        clearError: true,
+        clearRunId: true,
+        serverRunning: false,
+      );
+    } on ApiException catch (error) {
+      if (!mounted ||
+          _disposed ||
+          state.session?.id != sessionId ||
+          state.sending) {
+        return;
+      }
+      if (error.isNetworkError && attempt < _maxRecoveryAttempts) {
+        state = state.copyWith(
+          loading: false,
+          sending: false,
+          interrupted: true,
+          resumable: false,
+        );
+        _scheduleRecoveryPoll(sessionId, attempt + 1);
+        return;
+      }
+      _failRecovery('暂时无法从服务端同步完整回答：${error.message}');
+    } catch (error) {
+      if (!mounted ||
+          _disposed ||
+          state.session?.id != sessionId ||
+          state.sending) {
+        return;
+      }
+      _failRecovery('暂时无法从服务端同步完整回答：$error');
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  void _failRecovery(String message) {
+    _clearRecoveryHint();
+    state = state.copyWith(
+      loading: false,
+      sending: false,
+      interrupted: true,
+      resumable: false,
+      error: message,
+    );
+  }
+
+  bool _historySettled(ParsedSession parsed, PendingRun? pending) {
+    if (parsed.isRunning) {
+      return false;
+    }
+    if (parsed.messages.isEmpty) {
+      return pending == null;
+    }
+    return _hasAnswerForLastUser(parsed.messages);
+  }
+
+  /// Whether the conversation already contains an assistant reply after the
+  /// latest user message.
+  bool _hasAnswerForLastUser(List<ChatMessage> messages) {
+    final lastUser = messages.lastIndexWhere((message) => message.isUser);
+    if (lastUser == -1) {
+      return true;
+    }
+    for (var index = lastUser + 1; index < messages.length; index++) {
+      if (messages[index].isAssistant) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _applyParsedSession(ParsedSession parsed, {PendingRun? pending}) {
+    final existing = state.session;
+    final title = parsed.session.title.trim();
+    var messages = parsed.messages;
+    // While the server is still generating it may not expose the in-flight
+    // reply yet. Keep the locally rendered partial bubble so the screen does
+    // not jump back to the user's question until the final answer lands.
+    if (pending != null &&
+        parsed.isRunning &&
+        !_hasAnswerForLastUser(messages)) {
+      final partial = _pendingAssistantMessage(pending);
+      if (partial != null) {
+        messages = [...messages, partial];
+      }
+    }
+    state = state.copyWith(
+      session: parsed.session.copyWith(
+        id: parsed.session.id.isEmpty ? existing?.id : parsed.session.id,
+        title: title.isEmpty ? (existing?.title ?? '新对话') : title,
+      ),
+      messages: messages,
+      loading: false,
+      sending: false,
+      serverRunning: parsed.isRunning,
+    );
+  }
+
+  void _scheduleRecoveryPoll(String sessionId, int nextAttempt) {
+    _cancelRecovery();
+    _recoveryTimer = Timer(_recoveryPollInterval, () {
+      if (!mounted || _disposed || state.session?.id != sessionId) {
+        return;
+      }
+      unawaited(_recoverSession(sessionId: sessionId, attempt: nextAttempt));
+    });
+  }
+
+  /// Called after a cold start: shows the last unfinished answer and asks the
+  /// server for the complete turn.
+  Future<bool> restorePendingRun() async {
+    if (!mounted || _disposed) {
+      return false;
+    }
+    final pending = _pendingRun();
+    if (pending == null || state.sending) {
+      return false;
+    }
+    _cancelRecovery();
+    _cancelToken?.cancel();
+    _cancelToken = null;
+    _activeAssistantId = pending.assistantId;
+    _pendingUserText = pending.userText;
+    if (state.session?.id != pending.sessionId) {
+      state = state.copyWith(
+        session: ChatSession(
+          id: pending.sessionId,
+          title: '新对话',
+          updatedAt: pending.startedAt,
+        ),
+        messages: _messagesFromPending(pending),
+        loading: true,
+        clearError: true,
+        clearRunId: true,
+        stopped: false,
+        resumable: false,
+        interrupted: true,
+        runId: pending.runId,
+        recoveryPhase: ChatRecoveryPhase.coldStart,
+      );
+    } else {
+      state = state.copyWith(
+        messages: state.messages.isEmpty
+            ? _messagesFromPending(pending)
+            : state.messages,
+        loading: true,
+        interrupted: true,
+        runId: pending.runId,
+        recoveryPhase: ChatRecoveryPhase.coldStart,
+      );
+    }
+    await _recoverSession(sessionId: pending.sessionId);
+    return true;
+  }
+
+  /// Called when the app returns to the foreground.
+  Future<void> handleAppResumed() async {
+    if (!mounted || _disposed) {
+      return;
+    }
+    final backgroundedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    if (state.sending) {
+      // A short switch can keep the live socket; if the OS already tore it
+      // down, _consume sees the error and recovers automatically.
+      await _persistPending(force: true);
+      // A suspended socket can also stay silent instead of reporting a close.
+      // After a real absence, reconcile with the server if no frame arrives
+      // shortly after resuming.
+      if (backgroundedAt != null &&
+          DateTime.now().difference(backgroundedAt) >
+              const Duration(seconds: 3)) {
+        final resumedAt = DateTime.now();
+        _resumeWatchdog?.cancel();
+        _resumeWatchdog = Timer(const Duration(seconds: 8), () {
+          _resumeWatchdog = null;
+          if (!mounted || _disposed || !state.sending) {
+            return;
+          }
+          if (_lastEventAt.isAfter(resumedAt)) {
+            return;
+          }
+          // The stream stayed silent: cancel it so _consume falls back to the
+          // server history instead of leaving an unfinished reply on screen.
+          _cancelToken?.cancel();
+        });
+      }
+      return;
+    }
+    final pending = _pendingRun();
+    if (pending == null && !state.interrupted) {
+      return;
+    }
+    final sessionId = state.session?.id ?? pending?.sessionId;
+    if (sessionId == null || sessionId.isEmpty) {
+      return;
+    }
+    await _recoverFromInterruption();
+  }
+
+  /// Retries reconciling the current conversation with the server.
+  Future<void> retryRecovery() async {
+    final sessionId = state.session?.id ?? _pendingRun()?.sessionId;
+    if (sessionId == null || sessionId.isEmpty) {
+      return;
+    }
+    final runId = state.runId;
+    if (runId != null) {
+      _autoResumedRuns.remove(runId);
+    }
+    state = state.copyWith(clearError: true);
+    await _recoverFromInterruption();
+  }
+
+  Future<void> _persistPendingForSession(
+    String sessionId,
+    String assistantId, {
+    String? profileId,
+  }) async {
+    final ownerId = profileId ?? _turnProfileId ?? profile?.id;
+    if (ownerId == null) {
+      return;
+    }
+    final existing = _pendingStore.read(ownerId);
+    final sameSession = existing?.sessionId == sessionId;
+    final assistant = _messageById(assistantId);
+    final userMessage = _firstUserMessage;
+    await _pendingStore.write(
+      PendingRun(
+        profileId: ownerId,
+        sessionId: sessionId,
+        assistantId: assistantId,
+        runId: state.runId ?? (sameSession ? existing?.runId : null),
+        userText: _pendingUserText ??
+            (sameSession ? existing?.userText : null) ??
+            userMessage?.text ??
+            '',
+        text: assistant?.text ?? (sameSession ? existing?.text : null) ?? '',
+        reasoning: assistant?.reasoningText ??
+            (sameSession ? existing?.reasoning : null) ??
+            '',
+        startedAt: (sameSession ? existing?.startedAt : null) ??
+            userMessage?.createdAt ??
+            DateTime.now(),
+      ),
+    );
+  }
+
+  List<ChatMessage> _messagesFromPending(PendingRun pending) {
+    final messages = <ChatMessage>[];
+    if (pending.userText.trim().isNotEmpty) {
+      messages.add(
+        ChatMessage(
+          id: '${pending.assistantId}-user',
+          role: ChatRole.user,
+          parts: [TextPart(pending.userText)],
+          createdAt: pending.startedAt,
+          sessionId: pending.sessionId,
+        ),
+      );
+    }
+    final assistant = _pendingAssistantMessage(pending);
+    if (assistant != null) {
+      messages.add(assistant);
+    }
+    return messages;
+  }
+
+  ChatMessage? _pendingAssistantMessage(PendingRun pending) {
+    if (pending.text.isEmpty && pending.reasoning.isEmpty) {
+      return null;
+    }
+    return ChatMessage(
+      id: pending.assistantId,
+      role: ChatRole.assistant,
+      parts: [
+        if (pending.reasoning.isNotEmpty)
+          ReasoningPart(text: pending.reasoning),
+        if (pending.text.isNotEmpty) TextPart(pending.text),
+      ],
+      createdAt: pending.startedAt.add(const Duration(milliseconds: 1)),
+      sessionId: pending.sessionId,
+    );
+  }
+
   void _handleEvent(ChatStreamEvent event) {
+    _lastEventAt = DateTime.now();
+    if (event.type == ChatStreamEventType.reasoning) {
+      _reasoningStartedAt ??= DateTime.now();
+    } else {
+      _finishReasoningSegment();
+    }
+    if (state.recoveryPhase != ChatRecoveryPhase.none) {
+      _clearRecoveryHint();
+    }
     if (event.runId != null && event.runId!.isNotEmpty) {
       state = state.copyWith(runId: event.runId);
     }
@@ -433,6 +1146,12 @@ class ChatController extends StateNotifier<ChatState> {
 
     switch (event.type) {
       case ChatStreamEventType.text:
+        // AstrBot's `complete` frame pairs the final answer with the reasoning
+        // aggregate; apply both so the thinking lands in the activity group and
+        // the body keeps only the answer.
+        if (event.reasoning != null) {
+          _appendReasoning(event.reasoning!, isDelta: event.reasoningIsDelta);
+        }
         if (event.text != null) {
           _appendText(event.text!, isDelta: event.isDelta);
         }
@@ -449,8 +1168,8 @@ class ChatController extends StateNotifier<ChatState> {
           _upsertTool(event.toolCall!);
         }
       case ChatStreamEventType.error:
-        _failAssistant(event.error ?? '生成失败');
-        state = state.copyWith(error: event.error ?? '生成失败');
+        _streamError = event.error ?? '生成失败';
+        state = state.copyWith(error: _streamError);
       case ChatStreamEventType.done:
         break;
       case ChatStreamEventType.meta:
@@ -458,6 +1177,38 @@ class ChatController extends StateNotifier<ChatState> {
       case ChatStreamEventType.unknown:
         break;
     }
+    _scheduleSnapshot();
+  }
+
+  /// Stamps the duration of the reasoning segment that just ended, so the
+  /// collapsed summary can report how long the model actually thought.
+  void _finishReasoningSegment() {
+    final started = _reasoningStartedAt;
+    if (started == null) {
+      return;
+    }
+    _reasoningStartedAt = null;
+    final id = _activeAssistantId;
+    if (id == null) {
+      return;
+    }
+    final elapsed = DateTime.now().difference(started).inMilliseconds;
+    _updateAssistant(id, (message) {
+      final index = message.parts.lastIndexWhere((part) => part is ReasoningPart);
+      if (index == -1) {
+        return message;
+      }
+      final part = message.parts[index] as ReasoningPart;
+      if (part.durationMs != null) {
+        return message;
+      }
+      final parts = [...message.parts];
+      parts[index] = ReasoningPart(
+        text: part.text,
+        durationMs: elapsed < 0 ? 0 : elapsed,
+      );
+      return message.copyWith(parts: parts);
+    });
   }
 
   void _appendText(String text, {required bool isDelta}) {
@@ -486,14 +1237,14 @@ class ChatController extends StateNotifier<ChatState> {
     });
   }
 
+  /// Only a payload that contains everything already received can replace the
+  /// bubble. Shorter deltas are always appended: without sequence numbers a
+  /// prefix match cannot be distinguished from a legitimate token.
   bool _looksLikeFullText(String incoming, String existing) {
     if (existing.isEmpty) {
       return true;
     }
-    if (incoming.length >= existing.length && incoming.startsWith(existing)) {
-      return true;
-    }
-    return false;
+    return incoming.length >= existing.length && incoming.startsWith(existing);
   }
 
   void _upsertTool(ToolCallInfo call) {
@@ -589,8 +1340,9 @@ class ChatController extends StateNotifier<ChatState> {
   Future<void> stop() async {
     final sessionId = state.session?.id;
     final client = await _client();
-    _cancelToken?.cancel();
-    _cancelToken = null;
+    _cancelRecovery();
+    _clearRecoveryHint();
+    _finishReasoningSegment();
     final id = _activeAssistantId;
     if (id != null) {
       _updateAssistant(
@@ -598,12 +1350,17 @@ class ChatController extends StateNotifier<ChatState> {
         (message) => message.copyWith(streaming: false, stopped: true),
       );
     }
+    // Mark the turn as stopped before cancelling so the stream teardown never
+    // mistakes a user stop for an interruption to recover.
     state = state.copyWith(
       sending: false,
       stopped: true,
       resumable: false,
       clearError: true,
     );
+    _cancelToken?.cancel();
+    _cancelToken = null;
+    await _clearPending();
     if (sessionId != null &&
         !sessionId.startsWith('local-') &&
         client != null) {
@@ -615,15 +1372,19 @@ class ChatController extends StateNotifier<ChatState> {
     }
   }
 
-  Future<void> resumeRun() async {
+  /// Reattaches to a live run. Returns whether the attempt could start so an
+  /// automatic recovery can fall back to server history when it cannot.
+  Future<bool> resumeRun() async {
     final runId = state.runId;
     if (runId == null || state.sending) {
-      return;
+      return false;
     }
     final client = await _client();
     if (client == null) {
-      return;
+      return false;
     }
+    _cancelRecovery();
+    _turnProfileId ??= profile?.id;
     final assistant = state.lastAssistant;
     final assistantId = assistant?.id ??
         'local-assistant-${DateTime.now().microsecondsSinceEpoch}';
@@ -646,16 +1407,22 @@ class ChatController extends StateNotifier<ChatState> {
         (message) => message.copyWith(streaming: true, clearError: true),
       );
     }
+    _activeAssistantId = assistantId;
+    _pendingUserText = _pendingRun()?.userText ?? _pendingUserText;
     state = state.copyWith(
       sending: true,
       resumable: false,
       interrupted: false,
       clearError: true,
     );
+    await _persistPending(force: true);
     await _consume(
       client.resumeRun(runId, cancelToken: _cancelToken = CancelToken()),
       assistantId: assistantId,
+      isResume: true,
+      profileId: _turnProfileId,
     );
+    return true;
   }
 
   Future<void> regenerate(
@@ -675,9 +1442,21 @@ class ChatController extends StateNotifier<ChatState> {
     }
 
     _activeAssistantId = message.id;
+    _turnProfileId = profile?.id;
+    _cancelRecovery();
+    _clearRecoveryHint();
+    await _clearPending();
     _toolStartedAt.clear();
+    _reasoningStartedAt = null;
     final index = state.messages.indexWhere((item) => item.id == message.id);
     if (index != -1) {
+      for (var cursor = index - 1; cursor >= 0; cursor--) {
+        final candidate = state.messages[cursor];
+        if (candidate.isUser) {
+          _pendingUserText = candidate.text;
+          break;
+        }
+      }
       final messages = [...state.messages];
       messages[index] = message.copyWith(
         parts: const [TextPart('')],
@@ -692,19 +1471,24 @@ class ChatController extends StateNotifier<ChatState> {
         clearError: true,
         resumable: false,
         clearRunId: true,
+        serverRunning: false,
       );
     }
+    await _persistPending(force: true);
 
+    final settings = _ref.read(settingsControllerProvider);
     await _consume(
       client.regenerateMessage(
         sessionId: session.id,
         messageId: message.id,
         selectedProvider: selectedProvider,
         selectedModel: selectedModel,
-        enableStreaming: _ref.read(settingsControllerProvider).streamingEnabled,
+        enableStreaming: settings.streamingEnabled,
+        enableReasoning: settings.activityDisplay != ActivityDisplay.hidden,
         cancelToken: _cancelToken = CancelToken(),
       ),
       assistantId: message.id,
+      profileId: _turnProfileId,
     );
   }
 
@@ -774,6 +1558,15 @@ class ChatController extends StateNotifier<ChatState> {
 
   @override
   void dispose() {
+    _snapshotTimer?.cancel();
+    _recoveryTimer?.cancel();
+    _recoveryHintTimer?.cancel();
+    _resumeWatchdog?.cancel();
+    if (state.sending) {
+      // Flush the partial answer before the process goes away. The write is
+      // started synchronously; the server history remains the fallback.
+      unawaited(_persistPending(force: true));
+    }
     _disposed = true;
     _cancelToken?.cancel();
     super.dispose();

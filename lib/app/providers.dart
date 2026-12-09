@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oh_my_astrbot/core/auth/auth_service.dart';
+import 'package:oh_my_astrbot/core/models/activity_display.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/services/tts_service.dart';
@@ -145,7 +146,7 @@ class AppSettingsState {
   const AppSettingsState({
     required this.themeMode,
     required this.streamingEnabled,
-    required this.showReasoning,
+    required this.activityDisplay,
     required this.autoScroll,
     required this.saveDrafts,
     required this.haptics,
@@ -153,7 +154,7 @@ class AppSettingsState {
 
   final ThemeMode themeMode;
   final bool streamingEnabled;
-  final bool showReasoning;
+  final ActivityDisplay activityDisplay;
   final bool autoScroll;
   final bool saveDrafts;
   final bool haptics;
@@ -161,7 +162,7 @@ class AppSettingsState {
   AppSettingsState copyWith({
     ThemeMode? themeMode,
     bool? streamingEnabled,
-    bool? showReasoning,
+    ActivityDisplay? activityDisplay,
     bool? autoScroll,
     bool? saveDrafts,
     bool? haptics,
@@ -169,7 +170,7 @@ class AppSettingsState {
       AppSettingsState(
         themeMode: themeMode ?? this.themeMode,
         streamingEnabled: streamingEnabled ?? this.streamingEnabled,
-        showReasoning: showReasoning ?? this.showReasoning,
+        activityDisplay: activityDisplay ?? this.activityDisplay,
         autoScroll: autoScroll ?? this.autoScroll,
         saveDrafts: saveDrafts ?? this.saveDrafts,
         haptics: haptics ?? this.haptics,
@@ -191,7 +192,7 @@ class SettingsController extends StateNotifier<AppSettingsState> {
     return AppSettingsState(
       themeMode: themeMode,
       streamingEnabled: bootstrap.settings.loadStreaming(),
-      showReasoning: bootstrap.settings.loadShowReasoning(),
+      activityDisplay: bootstrap.settings.loadActivityDisplay(),
       autoScroll: bootstrap.settings.loadAutoScroll(),
       saveDrafts: bootstrap.settings.loadSaveDrafts(),
       haptics: bootstrap.settings.loadHaptics(),
@@ -208,9 +209,9 @@ class SettingsController extends StateNotifier<AppSettingsState> {
     await _bootstrap.settings.saveStreaming(value);
   }
 
-  Future<void> setShowReasoning(bool value) async {
-    state = state.copyWith(showReasoning: value);
-    await _bootstrap.settings.saveShowReasoning(value);
+  Future<void> setActivityDisplay(ActivityDisplay value) async {
+    state = state.copyWith(activityDisplay: value);
+    await _bootstrap.settings.saveActivityDisplay(value);
   }
 
   Future<void> setAutoScroll(bool value) async {

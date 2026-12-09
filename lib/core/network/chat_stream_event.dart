@@ -134,6 +134,9 @@ class ChatStreamEventMapper {
             map['event_type']?.toString() ??
             '')
         .toLowerCase();
+    // AstrBot marks reasoning and tool frames as `plain` and discriminates
+    // them with `chain_type`; `type` alone cannot tell them from the answer.
+    final chainType = map['chain_type']?.toString().toLowerCase();
 
     final runId = _firstString(map, const ['run_id', 'runId']);
     final sessionId =
@@ -169,17 +172,27 @@ class ChatStreamEventMapper {
       );
     }
 
-    final reasoning = _extractReasoning(map, eventName,
-        isReasoningEvent: eventName.contains('reason'));
-    final tool = _extractTool(map, eventName);
-    final text = _extractText(map, eventName);
+    final isReasoningFrame =
+        eventName.contains('reason') || chainType == 'reasoning';
+    final reasoning = _extractReasoning(
+      map,
+      eventName,
+      isReasoningEvent: isReasoningFrame,
+    );
+    final tool = _extractTool(map, eventName, chainType: chainType);
+    // A reasoning frame's `content`/`data` is its thinking text, never the
+    // answer; the same holds for AstrBot's reasoning/tool `chain_type` frames.
+    final text = (isReasoningFrame || _isActivityChain(chainType))
+        ? null
+        : _extractText(map, eventName);
 
     if (tool != null) {
       final isResult = eventName.contains('result') ||
           map['result'] != null ||
           map['tool_result'] != null ||
           map['status'] == 'success' ||
-          map['status'] == 'error';
+          map['status'] == 'error' ||
+          chainType == 'tool_call_result';
       return ChatStreamEvent(
         type: isResult
             ? ChatStreamEventType.toolResult
@@ -194,7 +207,30 @@ class ChatStreamEventMapper {
       );
     }
 
-    if (reasoning != null && reasoning.text.trim().isNotEmpty) {
+    final hasReasoning = reasoning != null && reasoning.text.trim().isNotEmpty;
+    final hasText = text != null && text.text.isNotEmpty;
+
+    // AstrBot's `complete` frame carries the accumulated answer in `data` and
+    // the reasoning aggregate in `reasoning`. Both must reach the controller;
+    // treating the frame as reasoning only would drop the final answer and
+    // leave the thinking rendered in the body instead of the activity group.
+    if (hasText && hasReasoning) {
+      return ChatStreamEvent(
+        type: ChatStreamEventType.text,
+        text: text.text,
+        isDelta: text.isDelta,
+        reasoning: reasoning.text,
+        reasoningIsDelta: reasoning.isDelta,
+        runId: runId,
+        sessionId: sessionId,
+        messageId: messageId,
+        savedMessageId: savedMessageId,
+        conversationId: conversationId,
+        raw: original,
+      );
+    }
+
+    if (hasReasoning) {
       return ChatStreamEvent(
         type: ChatStreamEventType.reasoning,
         reasoning: reasoning.text,
@@ -208,7 +244,7 @@ class ChatStreamEventMapper {
       );
     }
 
-    if (text != null && text.text.isNotEmpty) {
+    if (hasText) {
       return ChatStreamEvent(
         type: ChatStreamEventType.text,
         text: text.text,
@@ -323,10 +359,50 @@ class ChatStreamEventMapper {
     return null;
   }
 
+  static bool _isActivityChain(String? chainType) =>
+      chainType == 'reasoning' ||
+      chainType == 'tool_call' ||
+      chainType == 'tool_call_result';
+
   static ToolCallInfo? _extractTool(
     Map<String, dynamic> map,
-    String eventName,
-  ) {
+    String eventName, {
+    String? chainType,
+  }) {
+    if (chainType == 'tool_call' || chainType == 'tool_call_result') {
+      final decoded = _decodeJson(map['data']);
+      if (decoded is Map) {
+        final data = Map<String, dynamic>.from(decoded);
+        final name = _firstString(data, const ['name', 'tool_name']);
+        final id = _firstString(
+              data,
+              const ['id', 'tool_call_id', 'call_id'],
+            ) ??
+            name ??
+            '工具调用';
+        final arguments = data['arguments'] ??
+            data['args'] ??
+            data['input'] ??
+            data['params'];
+        final result = data['result'] ?? data['output'] ?? data['response'];
+        final error = data['error'];
+        final isResult = chainType == 'tool_call_result';
+        return ToolCallInfo(
+          id: id,
+          // A result frame only carries the call id and result; leaving the
+          // name empty lets the upsert keep the name from the start frame.
+          name: name ?? '',
+          argumentsText: _jsonText(arguments),
+          resultText: _jsonText(result),
+          status: isResult
+              ? (error != null ? ToolCallStatus.error : ToolCallStatus.success)
+              : ToolCallStatus.running,
+          durationMs: _intValue(data['duration_ms'] ?? data['elapsed_ms']),
+          error: error?.toString(),
+        );
+      }
+    }
+
     final rawTool = map['tool_call'] ??
         map['tool_result'] ??
         map['function_call'] ??
@@ -537,6 +613,17 @@ class ChatStreamEventMapper {
       }
     }
     return null;
+  }
+
+  static dynamic _decodeJson(dynamic value) {
+    if (value is String) {
+      try {
+        return jsonDecode(value);
+      } catch (_) {
+        return null;
+      }
+    }
+    return value;
   }
 
   static String? _jsonText(dynamic value) {

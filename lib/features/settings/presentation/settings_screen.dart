@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/core/models/activity_display.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
@@ -140,16 +141,11 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 _divider(colors),
-                _SettingsTile(
-                  icon: Icons.auto_awesome_rounded,
-                  title: '默认展示思考过程',
-                  subtitle: '输出结束后自动折叠',
-                  trailing: Switch(
-                    value: settings.showReasoning,
-                    onChanged: (value) => ref
-                        .read(settingsControllerProvider.notifier)
-                        .setShowReasoning(value),
-                  ),
+                _ActivityDisplayTile(
+                  value: settings.activityDisplay,
+                  onChanged: (value) => ref
+                      .read(settingsControllerProvider.notifier)
+                      .setActivityDisplay(value),
                 ),
                 _divider(colors),
                 _SettingsTile(
@@ -729,6 +725,127 @@ class _ThemeSegmented extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _ActivityDisplayTile extends StatelessWidget {
+  const _ActivityDisplayTile({required this.value, required this.onChanged});
+
+  final ActivityDisplay value;
+  final ValueChanged<ActivityDisplay> onChanged;
+
+  static const _labels = {
+    ActivityDisplay.autoCollapse: '自动折叠',
+    ActivityDisplay.alwaysExpand: '始终展开',
+    ActivityDisplay.hidden: '隐藏',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(13, 11, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: colors.surfaceSoft,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 16,
+                  color: colors.muted,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '过程展示',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink,
+                      ),
+                    ),
+                    Text(
+                      '思考与工具步骤的折叠方式',
+                      style: TextStyle(fontSize: 10.5, color: colors.subtle),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final mode in ActivityDisplay.values) ...[
+                if (mode != ActivityDisplay.values.first)
+                  const SizedBox(width: 6),
+                Expanded(
+                  child: _ActivityOption(
+                    label: _labels[mode]!,
+                    selected: mode == value,
+                    onTap: () => onChanged(mode),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityOption extends StatelessWidget {
+  const _ActivityOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? colors.accentFaint : colors.surfaceSoft,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: selected
+                ? colors.accent.withValues(alpha: 0.4)
+                : colors.line,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? colors.accent : colors.muted,
+          ),
+        ),
       ),
     );
   }

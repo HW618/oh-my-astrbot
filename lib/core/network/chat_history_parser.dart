@@ -3,10 +3,22 @@ import 'dart:convert';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 
 class ParsedSession {
-  const ParsedSession({required this.session, required this.messages});
+  const ParsedSession({
+    required this.session,
+    required this.messages,
+    this.isRunning = false,
+    this.activeRunIds = const [],
+  });
 
   final ChatSession session;
   final List<ChatMessage> messages;
+
+  /// Whether the server still has a generation running for this session.
+  final bool isRunning;
+
+  /// Run identifiers the server reports as active, used to resume or wait for
+  /// the saved answer after the client lost its stream.
+  final List<String> activeRunIds;
 }
 
 /// Tolerant parser for AstrBot session history payloads.
@@ -69,6 +81,20 @@ class ChatHistoryParser {
         ? messages.last.text.replaceAll(RegExp(r'\s+'), ' ').trim()
         : '';
 
+    final isRunning = _bool(
+          map['is_running'] ??
+              map['isRunning'] ??
+              sessionMap['is_running'] ??
+              sessionMap['isRunning'],
+        ) ??
+        false;
+    final activeRunIds = _runIds(
+      map['active_runs'] ??
+          map['activeRuns'] ??
+          sessionMap['active_runs'] ??
+          sessionMap['activeRuns'],
+    );
+
     final session = ChatSession(
       id: id,
       title: title,
@@ -79,7 +105,12 @@ class ChatHistoryParser {
       messageCount: messages.length,
     );
 
-    return ParsedSession(session: session, messages: messages);
+    return ParsedSession(
+      session: session,
+      messages: messages,
+      isRunning: isRunning,
+      activeRunIds: activeRunIds,
+    );
   }
 
   static ChatMessage? parseMessage(
@@ -90,13 +121,10 @@ class ChatHistoryParser {
     final content = raw['content'] ?? raw['message'];
     final contentType =
         content is Map ? content['type']?.toString().toLowerCase() : null;
-    final roleText = (raw['role'] ??
-            raw['sender'] ??
-            raw['author'] ??
-            contentType ??
-            '')
-        .toString()
-        .toLowerCase();
+    final roleText =
+        (raw['role'] ?? raw['sender'] ?? raw['author'] ?? contentType ?? '')
+            .toString()
+            .toLowerCase();
     final role = switch (roleText) {
       'user' || 'human' => ChatRole.user,
       'system' => ChatRole.system,
@@ -109,39 +137,26 @@ class ChatHistoryParser {
     final rawParts = raw['parts'];
     if (rawParts is List) {
       for (final part in rawParts) {
-        final parsed = _parseContentPart(part);
-        if (parsed != null) {
-          parts.add(parsed);
-        }
+        parts.addAll(_parseContentParts(part));
       }
     }
 
     if (content is Map && content['message'] is List) {
       for (final part in content['message'] as List) {
-        final parsed = _parseContentPart(part);
-        if (parsed != null) {
-          parts.add(parsed);
-        }
+        parts.addAll(_parseContentParts(part));
       }
       final contentReasoning = content['reasoning'];
-      if (contentReasoning is String &&
-          contentReasoning.trim().isNotEmpty) {
+      if (contentReasoning is String && contentReasoning.trim().isNotEmpty) {
         parts.removeWhere((part) => part is ReasoningPart);
         parts.insert(0, ReasoningPart(text: contentReasoning));
       }
     } else if (parts.isEmpty && content != null) {
       if (content is List) {
         for (final part in content) {
-          final parsed = _parseContentPart(part);
-          if (parsed != null) {
-            parts.add(parsed);
-          }
+          parts.addAll(_parseContentParts(part));
         }
       } else if (content is Map) {
-        final parsed = _parseContentPart(content);
-        if (parsed != null) {
-          parts.add(parsed);
-        }
+        parts.addAll(_parseContentParts(content));
       } else if (content.toString().isNotEmpty) {
         parts.add(TextPart(content.toString()));
       }
@@ -149,9 +164,7 @@ class ChatHistoryParser {
 
     final reasoning = raw['reasoning_content'] ?? raw['reasoning'];
     final hasReasoning = parts.any((part) => part is ReasoningPart);
-    if (!hasReasoning &&
-        reasoning is String &&
-        reasoning.trim().isNotEmpty) {
+    if (!hasReasoning && reasoning is String && reasoning.trim().isNotEmpty) {
       parts.insert(0, ReasoningPart(text: reasoning));
     } else if (!hasReasoning && reasoning is Map) {
       final text = reasoning['text'] ?? reasoning['content'];
@@ -224,15 +237,15 @@ class ChatHistoryParser {
     );
   }
 
-  static MessagePart? _parseContentPart(dynamic part) {
+  static List<MessagePart> _parseContentParts(dynamic part) {
     if (part == null) {
-      return null;
+      return const [];
     }
     if (part is String) {
-      return part.isEmpty ? null : TextPart(part);
+      return part.isEmpty ? const [] : [TextPart(part)];
     }
     if (part is! Map) {
-      return TextPart(part.toString());
+      return [TextPart(part.toString())];
     }
     final map = Map<String, dynamic>.from(part);
     final type =
@@ -244,77 +257,130 @@ class ChatHistoryParser {
       case 'markdown':
       case 'md':
         final text = map['text'] ?? map['content'] ?? map['data'];
-        return text == null ? null : TextPart(text.toString());
+        return text == null ? const [] : [TextPart(text.toString())];
       case 'reasoning':
       case 'thinking':
       case 'think':
-        final text = map['text'] ??
-            map['content'] ??
-            map['reasoning'] ??
-            map['think'];
+        final text =
+            map['text'] ?? map['content'] ?? map['reasoning'] ?? map['think'];
         final duration = map['duration_ms'] ?? map['elapsed_ms'];
-        return ReasoningPart(
-          text: text?.toString() ?? '',
-          durationMs: duration is num ? duration.toInt() : null,
-        );
+        return [
+          ReasoningPart(
+            text: text?.toString() ?? '',
+            durationMs: duration is num ? duration.toInt() : null,
+          ),
+        ];
       case 'tool':
       case 'tool_call':
       case 'tool_result':
       case 'function_call':
-        final raw = map['tool_call'] ?? map['tool'] ?? map['function'] ?? map;
-        if (raw is Map) {
-          final toolMap = Map<String, dynamic>.from(raw);
-          final fn = toolMap['function'];
-          final fnMap = fn is Map ? Map<String, dynamic>.from(fn) : toolMap;
-          final name = (fnMap['name'] ?? toolMap['name'] ?? 'tool').toString();
-          return ToolCallPart(
-            ToolCallInfo(
-              id: (toolMap['id'] ?? toolMap['tool_call_id'] ?? name).toString(),
-              name: name,
-              argumentsText:
-                  _jsonText(fnMap['arguments'] ?? toolMap['arguments']),
-              resultText: _jsonText(toolMap['result'] ?? toolMap['output']),
-              status: toolMap['result'] != null || toolMap['output'] != null
-                  ? ToolCallStatus.success
-                  : ToolCallStatus.running,
-              error: toolMap['error']?.toString(),
-            ),
-          );
-        }
-        return null;
+        return _parseToolParts(map);
       case 'image':
         final raw = map['attachment'] ?? map;
         if (raw is Map) {
-          return ImagePart(
-            AttachmentRef.fromJson(Map<String, dynamic>.from(raw)),
-          );
+          return [
+            ImagePart(
+              AttachmentRef.fromJson(Map<String, dynamic>.from(raw)),
+            ),
+          ];
         }
-        return null;
+        return const [];
       case 'artifact':
       case 'inline_genui':
         final raw = map['artifact'] ?? map;
         if (raw is Map) {
-          return ArtifactPart(
-            ArtifactDocument.fromJson(Map<String, dynamic>.from(raw)),
-          );
+          return [
+            ArtifactPart(
+              ArtifactDocument.fromJson(Map<String, dynamic>.from(raw)),
+            ),
+          ];
         }
-        return null;
+        return const [];
       case 'error':
-        return ErrorPart(map['message']?.toString() ?? '生成失败');
+        return [ErrorPart(map['message']?.toString() ?? '生成失败')];
       case 'at':
       case 'face':
       case 'reply':
-        return null;
+        return const [];
       default:
         final text = map['text'] ?? map['content'] ?? map['data'];
         if (text is String && text.isNotEmpty) {
-          return TextPart(text);
+          return [TextPart(text)];
         }
         if (type.isNotEmpty) {
-          return TextPart('[$type]');
+          return [TextPart('[$type]')];
         }
-        return null;
+        return const [];
     }
+  }
+
+  /// AstrBot stores tool activity as a single `tool_call` part carrying a
+  /// `tool_calls` list whose entries already hold `name`, `args`, `result`
+  /// and `finished_ts`. Flatten it into one [ToolCallPart] per call.
+  static List<MessagePart> _parseToolParts(Map<String, dynamic> map) {
+    final calls = map['tool_calls'];
+    if (calls is List) {
+      final parsed = <MessagePart>[];
+      for (final call in calls) {
+        if (call is Map) {
+          parsed.add(
+            ToolCallPart(_toolInfo(Map<String, dynamic>.from(call))),
+          );
+        }
+      }
+      if (parsed.isNotEmpty) {
+        return parsed;
+      }
+    }
+
+    final raw = map['tool_call'] ?? map['tool'] ?? map['function'];
+    if (raw is Map) {
+      return [ToolCallPart(_toolInfo(Map<String, dynamic>.from(raw)))];
+    }
+    return [ToolCallPart(_toolInfo(map))];
+  }
+
+  static ToolCallInfo _toolInfo(Map<String, dynamic> map) {
+    final function = map['function'];
+    final fnMap =
+        function is Map ? Map<String, dynamic>.from(function) : map;
+    final nameValue =
+        fnMap['name'] ?? map['name'] ?? map['tool_name'] ?? fnMap['tool_name'];
+    final name = (nameValue ?? 'tool').toString();
+    final id = (map['id'] ??
+            map['tool_call_id'] ??
+            map['call_id'] ??
+            nameValue ??
+            name)
+        .toString();
+    final arguments = fnMap['arguments'] ??
+        fnMap['arguments_json'] ??
+        map['arguments'] ??
+        map['args'] ??
+        map['input'] ??
+        map['params'];
+    final result = map['result'] ?? map['output'] ?? map['response'];
+    final error = map['error'];
+    final finished =
+        map['finished_ts'] != null || map['finished_at'] != null;
+    final status = error != null
+        ? ToolCallStatus.error
+        : (result != null || finished)
+            ? ToolCallStatus.success
+            : ToolCallStatus.running;
+    final duration = map['duration_ms'] ?? map['elapsed_ms'];
+
+    return ToolCallInfo(
+      id: id,
+      name: name,
+      argumentsText: _jsonText(arguments),
+      resultText: _jsonText(result),
+      status: status,
+      durationMs: duration is num
+          ? duration.toInt()
+          : (duration is String ? int.tryParse(duration) : null),
+      error: error?.toString(),
+    );
   }
 
   static Map<String, dynamic> _unwrapMap(dynamic body) {
@@ -370,6 +436,46 @@ class ChatHistoryParser {
       return DateTime.fromMillisecondsSinceEpoch(milliseconds.toInt());
     }
     return null;
+  }
+
+  static bool? _bool(dynamic value) {
+    if (value is bool) {
+      return value;
+    }
+    if (value is String) {
+      switch (value.toLowerCase()) {
+        case 'true':
+        case '1':
+        case 'yes':
+          return true;
+        case 'false':
+        case '0':
+        case 'no':
+          return false;
+      }
+    }
+    if (value is num) {
+      return value != 0;
+    }
+    return null;
+  }
+
+  static List<String> _runIds(dynamic value) {
+    if (value is! List) {
+      return const [];
+    }
+    final ids = <String>[];
+    for (final item in value) {
+      if (item is String && item.trim().isNotEmpty) {
+        ids.add(item.trim());
+      } else if (item is Map) {
+        final id = item['run_id'] ?? item['runId'] ?? item['id'];
+        if (id != null && id.toString().trim().isNotEmpty) {
+          ids.add(id.toString().trim());
+        }
+      }
+    }
+    return ids;
   }
 
   static String? _jsonText(dynamic value) {
