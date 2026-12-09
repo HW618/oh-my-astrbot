@@ -273,86 +273,80 @@ class _DashedBorderPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
-class LoadingDots extends StatefulWidget {
+class LoadingDots extends StatelessWidget {
   const LoadingDots({super.key, this.size = 5, this.color});
 
   final double size;
   final Color? color;
 
   @override
-  State<LoadingDots> createState() => _LoadingDotsState();
-}
-
-class _LoadingDotsState extends State<LoadingDots>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final color = widget.color ?? colors.accent;
-    final step = widget.size * 0.56;
-    final width = widget.size * 3 + step * 3;
-    return RepaintBoundary(
-      child: CustomPaint(
-        size: Size(width, widget.size),
-        painter: _LoadingDotsPainter(
-          animation: _controller,
-          size: widget.size,
-          color: color,
-        ),
-      ),
+    final resolved = color ?? colors.accent;
+    final gap = size * 0.56;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) SizedBox(width: gap),
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: resolved.withValues(alpha: i == 0 ? 1.0 : (i == 1 ? 0.65 : 0.35)),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
 
-class _LoadingDotsPainter extends CustomPainter {
-  _LoadingDotsPainter({
-    required this.animation,
-    required this.size,
-    required this.color,
-  }) : super(repaint: animation);
-
-  final Animation<double> animation;
-  final double size;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size canvasSize) {
-    final radius = size / 2;
-    final hPad = size * 0.28;
-    final paint = Paint();
-    final value = animation.value;
-    for (var index = 0; index < 3; index++) {
-      final phase = (value - index * 0.18) % 1;
-      final opacity =
-          0.25 + 0.75 * (1 - (phase - 0.5).abs() * 2).clamp(0.0, 1.0);
-      paint.color = color.withValues(alpha: opacity);
-      final cx = hPad + radius + index * (size + hPad * 2);
-      canvas.drawCircle(Offset(cx, radius), radius, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LoadingDotsPainter oldDelegate) =>
-      oldDelegate.size != size || oldDelegate.color != color;
+Future<T?> showInstantModalSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? backgroundColor,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+  bool? showDragHandle,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    builder: builder,
+    backgroundColor: backgroundColor,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    showDragHandle: showDragHandle,
+    sheetAnimationStyle: AnimationStyle.noAnimation,
+  );
 }
+
+Future<T?> showInstantDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  return showDialog<T>(
+    context: context,
+    builder: builder,
+    barrierDismissible: barrierDismissible,
+    animationStyle: AnimationStyle.noAnimation,
+  );
+}
+
+final ValueNotifier<double> appSnackBarBottomClearance = ValueNotifier<double>(0);
 
 void showAppSnack(BuildContext context, String message, {bool error = false}) {
   final colors = AppColors.of(context);
   final messenger = ScaffoldMessenger.of(context);
+  final clearance = appSnackBarBottomClearance.value;
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
+      margin: clearance > 0
+          ? EdgeInsets.fromLTRB(16, 0, 16, 12 + clearance)
+          : null,
       content: Row(
         children: [
           Icon(
@@ -367,5 +361,6 @@ void showAppSnack(BuildContext context, String message, {bool error = false}) {
         ],
       ),
     ),
+    snackBarAnimationStyle: AnimationStyle.noAnimation,
   );
 }

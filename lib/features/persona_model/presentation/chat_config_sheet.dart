@@ -19,7 +19,7 @@ class RegenerateChoice {
 }
 
 Future<void> showChatConfigSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showInstantModalSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -42,19 +42,15 @@ Future<RegenerateChoice?> showRegenerateSheet(
   BuildContext context,
   ChatMessage message,
 ) {
-  return showModalBottomSheet<RegenerateChoice>(
+  return showInstantModalSheet<RegenerateChoice>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
       final colors = AppColors.of(sheetContext);
-      final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: MediaQuery.sizeOf(sheetContext).height *
-            (keyboard > 0 ? 0.92 : 0.74),
+      return Container(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.86,
         decoration: BoxDecoration(
           color: colors.bg,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -245,19 +241,15 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   }
 
   Future<void> _pickModel() async {
-    final selected = await showModalBottomSheet<ModelInfo>(
+    final selected = await showInstantModalSheet<ModelInfo>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final colors = AppColors.of(sheetContext);
-        final keyboard = MediaQuery.viewInsetsOf(sheetContext).bottom;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          height: MediaQuery.sizeOf(sheetContext).height *
-              (keyboard > 0 ? 0.92 : 0.7),
+        return Container(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.86,
           decoration: BoxDecoration(
             color: colors.bg,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),

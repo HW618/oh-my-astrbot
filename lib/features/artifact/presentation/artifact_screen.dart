@@ -342,12 +342,14 @@ ${document.code}
             )
           else
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: CodeBlock(
-                  code: document.code,
-                  language: document.language,
-                  showHeader: false,
+              child: SelectionArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: CodeBlock(
+                    code: document.code,
+                    language: document.language,
+                    showHeader: false,
+                  ),
                 ),
               ),
             ),
@@ -416,8 +418,7 @@ class _Segmented extends StatelessWidget {
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: active ? colors.surface : Colors.transparent,

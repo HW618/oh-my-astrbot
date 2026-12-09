@@ -16,11 +16,13 @@ class CommandPalette extends ConsumerWidget {
     super.key,
     required this.query,
     required this.onSelect,
+    this.availableHeight,
   });
 
   /// Text typed after the leading `/`, without arguments.
   final String query;
   final ValueChanged<ChatCommand> onSelect;
+  final double? availableHeight;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,9 +69,14 @@ class CommandPalette extends ConsumerWidget {
 
     // Keep the panel short enough that the message list still has room while
     // the keyboard is open.
-    final viewport = MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom;
-    final maxHeight = (viewport - 220).clamp(120.0, 288.0);
+    final double maxHeight;
+    if (availableHeight != null) {
+      maxHeight = (availableHeight! - 16).clamp(120.0, 288.0);
+    } else {
+      final viewport = MediaQuery.sizeOf(context).height -
+          MediaQuery.viewInsetsOf(context).bottom;
+      maxHeight = (viewport - 220).clamp(120.0, 288.0);
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 2),
@@ -79,13 +86,6 @@ class CommandPalette extends ConsumerWidget {
           color: colors.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: colors.line),
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow,
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: loading

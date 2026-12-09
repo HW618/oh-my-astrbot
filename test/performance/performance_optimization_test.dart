@@ -405,7 +405,10 @@ void main() {
       ),
     );
 
-    final oldElementBefore = tester.element(find.byType(MessageView).first);
+    final oldMessageFinder = find.byWidgetPredicate(
+      (widget) => widget is MessageView && widget.message.id == 'm1',
+    );
+    final oldElementBefore = tester.element(oldMessageFinder);
     final oldWidgetBefore = oldElementBefore.widget;
 
     await tester.pumpWidget(
@@ -420,7 +423,7 @@ void main() {
       ),
     );
 
-    final oldElementAfter = tester.element(find.byType(MessageView).first);
+    final oldElementAfter = tester.element(oldMessageFinder);
     expect(identical(oldElementAfter.widget, oldWidgetBefore), isTrue);
     expect(find.text('流式第一段 + 第二段'), findsOneWidget);
   });

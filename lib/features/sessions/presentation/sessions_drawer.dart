@@ -46,7 +46,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
 
   Future<void> _rename(ChatSession session) async {
     final controller = TextEditingController(text: session.displayTitle);
-    final title = await showDialog<String>(
+    final title = await showInstantDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('重命名会话'),
@@ -77,7 +77,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
   }
 
   Future<void> _delete(ChatSession session) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除会话'),
@@ -108,7 +108,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
     if (selected == 0) {
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showInstantDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('批量删除'),
@@ -136,7 +136,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
 
   Future<void> _showSessionActions(ChatSession session) async {
     final colors = AppColors.of(context);
-    await showModalBottomSheet<void>(
+    await showInstantModalSheet<void>(
       context: context,
       backgroundColor: colors.bg,
       showDragHandle: true,
@@ -224,8 +224,10 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
           bottomRight: Radius.circular(28),
         ),
       ),
-      child: SafeArea(
-        child: Column(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
@@ -490,6 +492,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
               ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -619,8 +622,7 @@ class _SessionTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 if (selectionMode)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
+                  Container(
                     width: 19,
                     height: 19,
                     decoration: BoxDecoration(

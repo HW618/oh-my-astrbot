@@ -1,5 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 
@@ -167,7 +165,7 @@ abstract final class AppTheme {
       cardColor: colors.surface,
       dividerColor: colors.line,
       shadowColor: colors.shadow,
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: NoSplash.splashFactory,
       textTheme: textTheme,
       extensions: [colors],
       appBarTheme: AppBarTheme(
@@ -363,14 +361,10 @@ abstract final class AppTheme {
         ),
         textStyle: TextStyle(color: colors.codeFg, fontSize: 12),
       ),
-      pageTransitionsTheme: const PageTransitionsTheme(
+      pageTransitionsTheme: PageTransitionsTheme(
         builders: {
-          // Android runs next to a system IME that animates the whole window
-          // when it opens. A page slide on top of that reads as lag, so pages
-          // swap instantly. iOS keeps its native slide + edge-swipe gesture.
-          TargetPlatform.android: _NoPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+          for (final platform in TargetPlatform.values)
+            platform: const _NoPageTransitionsBuilder(),
         },
       ),
     );

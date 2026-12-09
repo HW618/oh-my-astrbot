@@ -88,7 +88,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
 
   Future<void> _openImSheet() async {
     final state = ref.read(opsControllerProvider);
-    final sent = await showModalBottomSheet<bool>(
+    final sent = await showInstantModalSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -496,8 +496,7 @@ class _TabBar extends StatelessWidget {
               Expanded(
                 child: GestureDetector(
                   onTap: () => onChanged(tab),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                  child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
                       color:

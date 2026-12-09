@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
 
 class CodeBlock extends StatelessWidget {
   const CodeBlock({
@@ -38,7 +39,7 @@ class CodeBlock extends StatelessWidget {
         dense ? 12 : 14,
         dense ? 12 : 14,
       ),
-      child: SelectableText(
+      child: Text(
         code,
         style: AppTheme.mono(
           size: dense ? 11.5 : 12.2,
@@ -120,24 +121,7 @@ class _CopyButton extends StatelessWidget {
       onTap: () async {
         await Clipboard.setData(ClipboardData(text: text));
         if (context.mounted) {
-          final colors = AppColors.of(context);
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 17,
-                      color: colors.success,
-                    ),
-                    const SizedBox(width: 8),
-                    const Text('已复制到剪贴板'),
-                  ],
-                ),
-              ),
-            );
+          showAppSnack(context, '已复制到剪贴板');
         }
       },
       borderRadius: BorderRadius.circular(6),

@@ -4,6 +4,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/shared/widgets/code_block.dart';
+import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class _StyleSheetKey {
@@ -378,9 +379,7 @@ class _MarkdownChunkState extends State<_MarkdownChunk> {
     }
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法打开该链接')),
-      );
+      showAppSnack(context, '无法打开该链接', error: true);
     }
   }
 

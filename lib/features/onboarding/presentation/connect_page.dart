@@ -305,7 +305,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
   }
 
   Future<String?> _showTotpDialog() {
-    return showDialog<String>(
+    return showInstantDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const TotpDialog(),
@@ -318,7 +318,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
     String? message,
   }) async {
     var trust = false;
-    final trusted = await showDialog<bool>(
+    final trusted = await showInstantDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -556,7 +556,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
         return;
       }
       if (_result == null || !_result!.reachable) {
-        final saveAnyway = await showDialog<bool>(
+        final saveAnyway = await showInstantDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('登录未完成'),
