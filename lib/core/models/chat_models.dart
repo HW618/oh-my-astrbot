@@ -482,7 +482,7 @@ class ChatMessage {
       final existing = updated[index] as ToolCallPart;
       updated[index] = existing.copyWith(
         call: existing.call.copyWith(
-          name: call.name,
+          name: call.name.trim().isEmpty ? null : call.name,
           argumentsText: _mergeToolArguments(
             existing.call.argumentsText,
             call.argumentsText,

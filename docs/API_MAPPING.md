@@ -16,7 +16,7 @@
 | :--- | :--- | :--- |
 | `POST /auth/login` | `data.token`、`data.username`、密码提示字段 | `auth_login.json` |
 | `GET /chat/sessions` | `data` 直接是数组；元素含 `session_id`、`platform_id`、`display_name`（可为 `null`）、`created_at`、`updated_at` | `sessions_list.json` |
-| `GET /chat/sessions/{id}` | `data.session` + `data.history[]`；历史消息在 `content.type`（`user`/`bot`）、`content.message[]`（`plain`/`think`）、`content.reasoning` | `session_detail.json` |
+| `GET /chat/sessions/{id}` | `data.session` + `data.history[]`；历史消息在 `content.type`（`user`/`bot`）、`content.message[]`（`plain`/`think`）、`content.reasoning`；`data.is_running`（bool）与 `data.active_runs[]` 表示服务端是否仍在生成，断线恢复以该历史为准 | `session_detail.json` |
 | `GET /chat/sessions/new` | `data.session_id` + `data.platform_id` | `chat_session_new.json` |
 | `GET /commands` | `data.items[]`；客户端只展示 `enabled && plugin_activated` | `commands.json` |
 | `GET /config-profiles` | 列表在 `data.info_list`，不是 `configs` / `profiles` | `config_profiles.json` |

@@ -63,6 +63,81 @@ void main() {
           parsed.messages.map((message) => message.text), ['hello', 'world']);
     });
 
+    test('parses AstrBot history tool_call parts with their result', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'session': {'session_id': 's-9', 'display_name': '工具调用'},
+          'history': [
+            {
+              'id': 'bot-1',
+              'content': {
+                'type': 'bot',
+                'message': [
+                  {'type': 'think', 'think': '先搜索再回答。'},
+                  {
+                    'type': 'tool_call',
+                    'tool_calls': [
+                      {
+                        'id': 'c1',
+                        'name': 'search',
+                        'args': {'q': 'astrbot'},
+                        'result': 'ok',
+                        'finished_ts': 2,
+                      },
+                    ],
+                  },
+                  {'type': 'plain', 'text': '搜索完成。'},
+                ],
+                'reasoning': '先搜索再回答。',
+              },
+            },
+          ],
+        },
+        fallbackSessionId: 's-9',
+      );
+
+      final message = parsed.messages.single;
+      expect(message.text, '搜索完成。');
+      expect(message.reasoningText, '先搜索再回答。');
+      expect(message.toolParts, hasLength(1));
+      final call = message.toolParts.single.call;
+      expect(call.id, 'c1');
+      expect(call.name, 'search');
+      expect(call.argumentsText, contains('astrbot'));
+      expect(call.resultText, 'ok');
+      expect(call.status, ToolCallStatus.success);
+    });
+
+    test('keeps an unfinished history tool call as running', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'history': [
+            {
+              'id': 'bot-1',
+              'content': {
+                'type': 'bot',
+                'message': [
+                  {
+                    'type': 'tool_call',
+                    'tool_calls': [
+                      {'id': 'c2', 'name': 'weather', 'phase': 'unknown'},
+                    ],
+                  },
+                  {'type': 'plain', 'text': '没有查到。'},
+                ],
+              },
+            },
+          ],
+        },
+        fallbackSessionId: 's-9',
+      );
+
+      final call = parsed.messages.single.toolParts.single.call;
+      expect(call.id, 'c2');
+      expect(call.name, 'weather');
+      expect(call.status, ToolCallStatus.running);
+    });
+
     test('drops malformed messages instead of throwing', () {
       final parsed = ChatHistoryParser.parseSession(
         {

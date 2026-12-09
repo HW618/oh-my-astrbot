@@ -47,7 +47,7 @@ class _DelayedChatController extends ChatController {
   final Completer<void> sessionRequest = Completer<void>();
 
   @override
-  Future<void> openSession(ChatSession session) async {
+  Future<void> openSession(ChatSession session, {bool force = false}) async {
     state = state.copyWith(
       session: session,
       messages: const [],

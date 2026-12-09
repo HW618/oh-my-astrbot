@@ -7,8 +7,8 @@
 | **代码基线** | `dev` 分支 `0dc4c35`（2026-12-07） |
 | **应用版本** | `0.1.0+1`（`pubspec.yaml`） |
 | **目标版本** | v1.0 稳定化（Android，面向本人与朋友） |
-| **验证结果** | `flutter analyze` 无告警；`flutter test` 86 项通过 |
-| **更新日期** | 2026-12-07 |
+| **验证结果** | `flutter analyze` 无告警；`flutter test` 124 项通过 |
+| **更新日期** | 2026-12-09 |
 
 图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
 
@@ -38,10 +38,11 @@
 | SSE 流式对话 | ✅ | `lib/core/network/api_client.dart`、`sse_parser.dart` | `POST /api/v1/chat`，逐事件解析 |
 | Markdown / GFM 表格 / 代码块 | ✅ | `lib/shared/widgets/markdown_message.dart`、`code_block.dart` | 代码块有语言标识、横向滚动、复制；**无语法高亮** |
 | LaTeX 公式 | ⏳ | — | 当前不解析 `$...$` / `$$...$$` |
-| Thinking 思考卡 | ✅ | `lib/features/chat/presentation/widgets/thinking_card.dart` | 生成中展开，结束后折叠 |
-| Tool Call / MCP 调用卡 | ✅ | 同上 | 状态、参数、结果、错误 |
+| 思考与工具活动组 | ✅ | `lib/features/chat/presentation/widgets/chat_activity.dart` | 流式中只展示当前步骤内容；结束后整组收成一行摘要（步数 / 耗时 / 失败数）；点击摘要展开步骤，点击步骤展开参数与结果；失败步骤默认展开 |
+| Tool Call / MCP 调用 | ✅ | 同上 | 状态、耗时、参数、结果、错误；随活动组折叠 |
 | 停止生成 | ✅ | `ChatController.stop` | `POST /chat/sessions/{id}/stop` |
-| 断线续接流 | 🟡 | `ChatController.resumeRun` | 依赖内存中的 `run_id`；应用进程存活时可续，杀进程后不可 |
+| 断线续接流 | ✅ | `ChatController._recoverFromInterruption`、`_recoverSession` | SSE 中断后先用 `GET /chat/runs/{run_id}/stream` 自动续流，续流失败自动以 `GET /chat/sessions/{id}` 的服务端历史为准；`is_running` 为 true 时每 2 秒轮询直至回答落盘；进程被杀后下次启动恢复未完成会话 |
+| 内联重连状态 | ✅ | `ChatRecoveryStatus`、`ChatState.recoveryPhase` | 5 秒内不出现连接相关文案；超过 5 秒在思考位显示“仍在生成，正在恢复…”；冷启动立即显示“正在恢复完整回答…”；传输层抖动不再占用顶部 banner |
 | 消息编辑重发 | ✅ | `ChatController.editMessage` | `PATCH /chat/sessions/{id}/messages/{mid}` |
 | 重新生成 | ✅ | `lib/features/persona_model/` | 支持临时覆盖 provider / model |
 | `/` 命令面板 | ✅ | `lib/features/chat/presentation/widgets/command_palette.dart` | `GET /api/v1/commands`；按名称/别名/描述/插件过滤 |
@@ -85,7 +86,7 @@
 | :--- | :--- | :--- | :--- |
 | 深浅色主题 / 跟随系统 | ✅ | `lib/app/theme/` | 暖纸浅色 + 暖炭黑暗色 |
 | 触觉反馈 / 键盘自适应 | ✅ | `ChatScreen`、`SettingsScreen` | 发送、切换、证书信任；键盘弹出保持最新回复可见 |
-| 设置项 | ✅ | `SettingsScreen` | 流式输出、思考折叠、自动滚动、草稿、触感、实例、证书、退出 |
+| 设置项 | ✅ | `SettingsScreen` | 流式输出、过程展示三态（自动折叠 / 始终展开 / 隐藏，旧开关自动迁移）、自动滚动、草稿、触感、实例、证书、退出 |
 | CI | ✅ | `.github/workflows/ci.yml` | push / PR 执行 analyze + test |
 | 真实契约 fixture | ✅ | `test/fixtures/` | raw 不入库；sanitized 回放；14 项真实接口契约测试 |
 | 应用锁 / 凭据审计 / 诊断导出 | ⏳ | — | v1.0 工作流 D/E |
@@ -133,7 +134,7 @@
 | :--- | :--- | :--- | :--- |
 | A 契约与兼容性 | 🟡 | 只读接口 fixture、脱敏工具、解析器硬化、契约测试 | 真实 SSE 抓取、版本/能力探测、写接口样本 |
 | B 性能与长会话 | ⏳ | — | 块级 Markdown、图片缓存、性能基线 |
-| C 可靠性 | ⏳ | 会话列表缓存、草稿缓存 | 流式状态持久化、消息离线缓存、错误分类、TOTP 过期 UX |
+| C 可靠性 | 🟡 | 会话列表缓存、草稿缓存、流式状态持久化与断线/杀进程恢复 | 消息离线缓存、错误分类、TOTP 过期 UX |
 | D 安全与凭据 | ⏳ | 安全存储、退出清理 | 应用锁、仅 JWT 模式、凭据审计、诊断脱敏 |
 | E 最小发布工程 | 🟡 | CI | 签名 APK、诊断导出、安装/升级文档、本地错误记录 |
 
@@ -142,7 +143,7 @@
 ## 4. 已知限制
 
 1. 当前 Android 包使用模板默认的 debug 签名，只能内部分发，不能上架或长期外部安装。
-2. 杀进程后无法恢复未完成的流式生成；`run_id` 只保存在内存。
+2. 断线恢复以服务端会话历史为准；若服务端尚未保存且未返回 `is_running`，客户端最多轮询约 2 分钟，超时后需手动刷新会话。
 3. 断网时只能读取会话列表缓存，不能阅读消息详情。
 4. 长消息流式输出期间会重建整条消息，尚未做块级缓存。
 5. 不支持 LaTeX、代码语法高亮、图片全屏缩放/保存相册、分片上传。
@@ -160,6 +161,6 @@ flutter analyze
 flutter test --reporter compact
 ```
 
-当前结果：`No issues found!`；`All tests passed!`（86 项）。
+当前结果：`No issues found!`；`All tests passed!`（124 项）。
 
 真实实例抓包与脱敏流程见 [test/fixtures/README.md](../test/fixtures/README.md)。

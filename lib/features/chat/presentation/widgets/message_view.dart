@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
+import 'package:oh_my_astrbot/core/models/activity_display.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/artifact_card.dart';
-import 'package:oh_my_astrbot/features/chat/presentation/widgets/thinking_card.dart';
+import 'package:oh_my_astrbot/features/chat/presentation/widgets/chat_activity.dart';
 import 'package:oh_my_astrbot/shared/utils/formatters.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 import 'package:oh_my_astrbot/shared/widgets/markdown_message.dart';
@@ -17,7 +19,9 @@ class MessageListView extends StatelessWidget {
     super.key,
     required this.messages,
     required this.scrollController,
-    required this.showReasoning,
+    required this.activityDisplay,
+    this.recoveryPhase = ChatRecoveryPhase.none,
+    this.serverRunning = false,
     this.imageHeaders,
     this.onRegenerate,
     this.onResume,
@@ -26,7 +30,9 @@ class MessageListView extends StatelessWidget {
 
   final List<ChatMessage> messages;
   final ScrollController scrollController;
-  final bool showReasoning;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
   final Map<String, String>? imageHeaders;
   final ValueChanged<ChatMessage>? onRegenerate;
   final ValueChanged<ChatMessage>? onResume;
@@ -49,6 +55,13 @@ class MessageListView extends StatelessWidget {
       items.add(message);
     }
 
+    // A recovery started before any assistant bubble exists (cold start with
+    // only the user message restored) still needs to show its status, so it
+    // gets a trailing row of its own instead of being attached to a message.
+    final standaloneRecovery = recoveryPhase != ChatRecoveryPhase.none &&
+        (items.isEmpty ||
+            (items.last is ChatMessage && (items.last as ChatMessage).isUser));
+
     return ListView.builder(
       controller: scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -56,8 +69,17 @@ class MessageListView extends StatelessWidget {
         parent: BouncingScrollPhysics(),
       ),
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-      itemCount: items.length,
+      itemCount: items.length + (standaloneRecovery ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index == items.length) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ChatRecoveryStatus(
+              phase: recoveryPhase,
+              serverRunning: serverRunning,
+            ),
+          );
+        }
         final item = items[index];
         if (item is DateTime) {
           return _DayDivider(date: item);
@@ -66,7 +88,9 @@ class MessageListView extends StatelessWidget {
         final isLast = index == items.length - 1;
         return MessageView(
           message: message,
-          showReasoning: showReasoning,
+          activityDisplay: activityDisplay,
+          recoveryPhase: recoveryPhase,
+          serverRunning: serverRunning,
           imageHeaders: imageHeaders,
           isLast: isLast,
           onRegenerate: onRegenerate,
@@ -113,7 +137,9 @@ class MessageView extends StatelessWidget {
   const MessageView({
     super.key,
     required this.message,
-    required this.showReasoning,
+    required this.activityDisplay,
+    this.recoveryPhase = ChatRecoveryPhase.none,
+    this.serverRunning = false,
     this.imageHeaders,
     this.isLast = false,
     this.onRegenerate,
@@ -122,7 +148,9 @@ class MessageView extends StatelessWidget {
   });
 
   final ChatMessage message;
-  final bool showReasoning;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
   final Map<String, String>? imageHeaders;
   final bool isLast;
   final ValueChanged<ChatMessage>? onRegenerate;
@@ -140,7 +168,9 @@ class MessageView extends StatelessWidget {
     }
     return _AssistantMessage(
       message: message,
-      showReasoning: showReasoning,
+      activityDisplay: activityDisplay,
+      recoveryPhase: recoveryPhase,
+      serverRunning: serverRunning,
       imageHeaders: imageHeaders,
       isLast: isLast,
       onRegenerate: onRegenerate,
@@ -262,7 +292,9 @@ class _UserMessage extends StatelessWidget {
 class _AssistantMessage extends StatelessWidget {
   const _AssistantMessage({
     required this.message,
-    required this.showReasoning,
+    required this.activityDisplay,
+    this.recoveryPhase = ChatRecoveryPhase.none,
+    this.serverRunning = false,
     this.imageHeaders,
     required this.isLast,
     this.onRegenerate,
@@ -270,11 +302,58 @@ class _AssistantMessage extends StatelessWidget {
   });
 
   final ChatMessage message;
-  final bool showReasoning;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
   final Map<String, String>? imageHeaders;
   final bool isLast;
   final ValueChanged<ChatMessage>? onRegenerate;
   final ValueChanged<ChatMessage>? onResume;
+
+  List<Object> _buildBlocks(List<MessagePart> parts) {
+    if (activityDisplay == ActivityDisplay.hidden) {
+      return [
+        for (final part in parts)
+          if (part is! ReasoningPart && part is! ToolCallPart) part,
+      ];
+    }
+    final blocks = <Object>[];
+    final steps = <ActivityStep>[];
+    void flush() {
+      if (steps.isEmpty) {
+        return;
+      }
+      blocks.add(ChatActivity(steps: List.unmodifiable(steps)));
+      steps.clear();
+    }
+
+    for (var index = 0; index < parts.length; index++) {
+      final part = parts[index];
+      if (part is ReasoningPart) {
+        steps.add(
+          ActivityStep.reasoning(
+            key: '${message.id}-r$index',
+            text: part.text,
+            durationMs: part.durationMs,
+          ),
+        );
+      } else if (part is ToolCallPart) {
+        steps.add(
+          ActivityStep.tool(
+            key: '${message.id}-t$index-${part.call.id}',
+            call: part.call,
+          ),
+        );
+      } else if (part is TextPart && part.text.trim().isEmpty) {
+        // An empty text part must not split the activity block.
+      } else {
+        flush();
+        blocks.add(part);
+      }
+    }
+    flush();
+    return blocks;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -282,10 +361,11 @@ class _AssistantMessage extends StatelessWidget {
     final parts = message.parts;
     final derivedArtifacts = message.artifacts;
     final hasEmbeddedArtifact = parts.any((part) => part is ArtifactPart);
+    final blocks = _buildBlocks(parts);
+    final hasVisibleActivity = blocks.any((block) => block is ChatActivity);
     final isThinkingEmpty = message.streaming &&
         message.text.trim().isEmpty &&
-        message.toolParts.isEmpty &&
-        (!showReasoning || message.reasoningText.isEmpty);
+        !hasVisibleActivity;
 
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 4 : 18, top: 2),
@@ -344,31 +424,31 @@ class _AssistantMessage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 11),
-          for (final part in parts) ...[
-            if (part is ReasoningPart && showReasoning)
-              ThinkingCard(
-                part: part,
+          for (final block in blocks)
+            if (block is ChatActivity)
+              ChatActivityGroup(
+                activity: block,
                 streaming: message.streaming,
-                toolCount: message.toolParts.length,
-              ),
-            if (part is TextPart && part.text.trim().isNotEmpty)
+                display: activityDisplay,
+              )
+            else if (block is TextPart && block.text.trim().isNotEmpty)
               MarkdownMessage(
-                data: part.text,
+                data: block.text,
                 selectable: true,
-              ),
-            if (part is ToolCallPart) ToolCallCard(call: part.call),
-            if (part is ImagePart)
+              )
+            else if (block is ImagePart)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: _AttachmentImage(
-                  attachment: part.attachment,
+                  attachment: block.attachment,
                   headers: imageHeaders,
                   large: true,
                 ),
-              ),
-            if (part is ArtifactPart) ArtifactCard(artifact: part.artifact),
-            if (part is ErrorPart) _ErrorBox(message: part.message),
-          ],
+              )
+            else if (block is ArtifactPart)
+              ArtifactCard(artifact: block.artifact)
+            else if (block is ErrorPart)
+              _ErrorBox(message: block.message),
           if (isThinkingEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 2),
@@ -377,9 +457,7 @@ class _AssistantMessage extends StatelessWidget {
                   const LoadingDots(),
                   const SizedBox(width: 8),
                   Text(
-                    showReasoning && message.reasoningText.isNotEmpty
-                        ? '思考中…'
-                        : '正在生成…',
+                    '正在生成…',
                     style: TextStyle(
                       fontSize: 12,
                       color: colors.muted,
@@ -387,6 +465,14 @@ class _AssistantMessage extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          if (isLast &&
+              recoveryPhase != ChatRecoveryPhase.none &&
+              (!message.streaming ||
+                  recoveryPhase == ChatRecoveryPhase.visible))
+            ChatRecoveryStatus(
+              phase: recoveryPhase,
+              serverRunning: serverRunning,
             ),
           if (!hasEmbeddedArtifact)
             for (final artifact in derivedArtifacts)

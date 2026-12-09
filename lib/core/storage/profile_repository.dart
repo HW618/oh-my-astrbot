@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:oh_my_astrbot/core/models/activity_display.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/storage/secure_storage.dart';
@@ -96,6 +98,7 @@ class SettingsRepository {
   static const _themeKey = 'app_theme_mode_v1';
   static const _streamingKey = 'chat_streaming_enabled_v1';
   static const _reasoningKey = 'chat_show_reasoning_v1';
+  static const _activityDisplayKey = 'chat_activity_display_v1';
   static const _autoScrollKey = 'chat_auto_scroll_v1';
   static const _draftsKey = 'chat_save_drafts_v1';
   static const _hapticsKey = 'app_haptics_v1';
@@ -110,10 +113,35 @@ class SettingsRepository {
   Future<void> saveStreaming(bool value) =>
       _preferences.setBool(_streamingKey, value);
 
-  bool loadShowReasoning() => _preferences.getBool(_reasoningKey) ?? true;
+  /// The three-state activity display setting, with a one-way migration from
+  /// the legacy reasoning switch. A completed migration is written back so the
+  /// legacy key can keep describing the same intent for older builds.
+  ActivityDisplay loadActivityDisplay() {
+    final stored = _preferences.getString(_activityDisplayKey);
+    for (final value in ActivityDisplay.values) {
+      if (value.name == stored) {
+        return value;
+      }
+    }
+    final legacy = _preferences.getBool(_reasoningKey);
+    final migrated = legacy == false
+        ? ActivityDisplay.hidden
+        : ActivityDisplay.autoCollapse;
+    if (legacy != null) {
+      unawaited(_preferences.setString(_activityDisplayKey, migrated.name));
+    }
+    return migrated;
+  }
 
-  Future<void> saveShowReasoning(bool value) =>
-      _preferences.setBool(_reasoningKey, value);
+  Future<void> saveActivityDisplay(ActivityDisplay value) async {
+    await _preferences.setString(_activityDisplayKey, value.name);
+    // Keep the legacy switch meaningful for a downgrade: hidden is the only
+    // state that must stop requesting reasoning.
+    await _preferences.setBool(
+      _reasoningKey,
+      value != ActivityDisplay.hidden,
+    );
+  }
 
   bool loadAutoScroll() => _preferences.getBool(_autoScrollKey) ?? true;
 

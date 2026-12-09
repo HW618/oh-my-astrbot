@@ -136,12 +136,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final chatNotifier = ref.read(chatControllerProvider.notifier);
+    if (state == AppLifecycleState.inactive) {
+      // A transient overlay (app switcher, permission dialog) only needs the
+      // partial answer flushed; it is not a background suspension.
+      unawaited(chatNotifier.persistStreamSnapshot());
+      return;
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      // Flush the partial answer while the process can still write.
+      unawaited(chatNotifier.handleAppPaused());
+      return;
+    }
     if (state == AppLifecycleState.resumed) {
-      final chat = ref.read(chatControllerProvider);
-      if (chat.interrupted && chat.resumable) {
-        ref.read(chatControllerProvider.notifier).resumeRun();
-      }
-      ref.read(sessionsControllerProvider.notifier).refresh(silent: true);
+      // A suspended socket may have died; reconcile with the server so the
+      // complete answer is never left only on the server.
+      unawaited(chatNotifier.handleAppResumed());
+      unawaited(
+        ref.read(sessionsControllerProvider.notifier).refresh(silent: true),
+      );
     }
   }
 
@@ -398,6 +412,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     } catch (_) {
       sessionId = null;
     }
+    final chatNotifier = ref.read(chatControllerProvider.notifier);
+    final pendingSessionId = chatNotifier.pendingSessionId;
     if (sessionId != null && sessionId.isNotEmpty) {
       final sessions = ref.read(sessionsControllerProvider).sessions;
       ChatSession? match;
@@ -413,7 +429,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             title: '对话',
             updatedAt: DateTime.now(),
           );
-      await ref.read(chatControllerProvider.notifier).openSession(session);
+      // If this conversation was interrupted by a process death, wait for the
+      // server to finish and show the saved turn instead of a partial reply.
+      final restored = pendingSessionId == sessionId
+          ? await chatNotifier.restorePendingRun()
+          : false;
+      if (!restored) {
+        await chatNotifier.openSession(session);
+      }
+    } else if (pendingSessionId != null) {
+      // Reopen the conversation with the unfinished generation, even when the
+      // app was killed while it was streaming.
+      await chatNotifier.restorePendingRun();
     }
     _loadDraftIfNeeded();
     _scheduleScroll(force: true, animate: false);
@@ -907,17 +934,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 }
               },
             ),
-            if (chat.error != null || (chat.interrupted && chat.resumable))
+            if (chat.error != null)
               _ChatStatusBanner(
-                message: chat.error ?? '连接中断，可继续接续本次生成。',
+                message: chat.error!,
                 actionLabel: chat.resumable ? '继续生成' : '重试',
                 onAction: () {
+                  final notifier = ref.read(chatControllerProvider.notifier);
                   if (chat.resumable) {
-                    ref.read(chatControllerProvider.notifier).resumeRun();
+                    notifier.resumeRun();
+                  } else if (chat.interrupted) {
+                    notifier.retryRecovery();
                   } else if (chat.session != null) {
-                    ref
-                        .read(chatControllerProvider.notifier)
-                        .reloadCurrentSession();
+                    notifier.reloadCurrentSession();
                   }
                 },
                 onDismiss: () {
@@ -951,7 +979,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     MessageListView(
                       messages: chat.messages,
                       scrollController: _scrollController,
-                      showReasoning: settings.showReasoning,
+                      activityDisplay: settings.activityDisplay,
+                      recoveryPhase: chat.recoveryPhase,
+                      serverRunning: chat.serverRunning,
                       imageHeaders: null,
                       onRegenerate: _regenerate,
                       onResume: _resume,

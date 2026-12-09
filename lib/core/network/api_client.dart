@@ -327,6 +327,7 @@ class AstrBotApiClient {
     String? selectedProvider,
     String? selectedModel,
     bool enableStreaming = true,
+    bool enableReasoning = true,
     CancelToken? cancelToken,
   }) {
     final body = <String, dynamic>{
@@ -335,7 +336,7 @@ class AstrBotApiClient {
       if (selectedModel != null) 'selected_model': selectedModel,
       'flags': <String, dynamic>{
         'enable_streaming': enableStreaming,
-        'enable_reasoning': true,
+        'enable_reasoning': enableReasoning,
         'enable_inline_genui': true,
       },
     };
