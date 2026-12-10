@@ -481,7 +481,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                       title: '设置',
                       subtitle: profile == null
                           ? '连接 AstrBot 实例'
-                          : '${profile.name} · v0.1.0',
+                          : '${profile.name} · v0.1.1',
                       onTap: () {
                         _close();
                         context.push('/settings');
