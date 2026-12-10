@@ -191,8 +191,7 @@ void main() {
     expect(adapter.requests, isEmpty);
   });
 
-  test('ensureSession silently logs in when the token has expired', () async {
-    final expiredToken = _jwt(
+  test('ensureSession silently logs in when the token has expired', () async {    final expiredToken = _jwt(
       expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
     );
     await repository.savePassword(profile.id, 'secret');
@@ -216,6 +215,37 @@ void main() {
     expect(adapter.requests, hasLength(1));
     expect(_body(adapter.requests.single)['password'], 'secret');
     expect(await repository.readToken(profile.id), freshToken);
+  });
+
+  test('concurrent refreshes share one login request', () async {
+    final expiredToken = _jwt(
+      expiresAt: DateTime.now().subtract(const Duration(minutes: 5)),
+    );
+    await repository.savePassword(profile.id, 'secret');
+    await repository.saveSession(
+      profile.id,
+      expiredToken,
+      DateTime.now().subtract(const Duration(minutes: 5)),
+    );
+
+    final freshToken = _jwt();
+    final adapter = _FakeAdapter((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return _json(200, {
+        'status': 'ok',
+        'data': {'token': freshToken, 'username': 'admin'},
+      });
+    });
+    final service = serviceWith(adapter);
+
+    // Startup fires several requests at once; an expired token must trigger a
+    // single dashboard login, not one per in-flight request.
+    final sessions = await Future.wait([
+      for (var i = 0; i < 5; i++) service.accessToken(forceRefresh: true),
+    ]);
+
+    expect(sessions, everyElement(freshToken));
+    expect(adapter.requests, hasLength(1));
   });
 
   test('login reports when TOTP is required', () async {
