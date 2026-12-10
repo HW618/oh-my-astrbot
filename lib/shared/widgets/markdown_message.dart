@@ -261,7 +261,7 @@ bool _startsWithListMarker(String trimmedLeft) {
   return false;
 }
 
-class MarkdownMessage extends StatelessWidget {
+class MarkdownMessage extends StatefulWidget {
   const MarkdownMessage({
     super.key,
     required this.data,
@@ -278,42 +278,95 @@ class MarkdownMessage extends StatelessWidget {
   final double? fontSize;
 
   @override
+  State<MarkdownMessage> createState() => _MarkdownMessageState();
+}
+
+class _MarkdownMessageState extends State<MarkdownMessage> {
+  /// Built widgets for every chunk except the live tail. Streaming only ever
+  /// rewrites the tail, so keeping these instances means the unchanged chunks
+  /// are skipped instead of rebuilt and diffed on every frame.
+  List<Widget> _prefixChildren = const [];
+  List<String> _prefixData = const [];
+  MarkdownStyleSheet? _prefixStyleSheet;
+  _CodeElementBuilder? _prefixCodeBuilder;
+  bool _prefixSelectable = true;
+
+  static bool _sameChunks(List<String> a, List<String> b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final bodyColor = color ?? colors.ink;
-    final size = fontSize ?? (compact ? 13.5 : 15.2);
-    final styleSheet = _styleSheetFor(colors, bodyColor, size, compact);
+    final bodyColor = widget.color ?? colors.ink;
+    final size = widget.fontSize ?? (widget.compact ? 13.5 : 15.2);
+    final styleSheet = _styleSheetFor(colors, bodyColor, size, widget.compact);
     final codeBuilder =
         _codeBuilderCache[colors] ??= _CodeElementBuilder(colors: colors);
 
-    final chunks = splitMarkdownBlocks(data);
+    final chunks = splitMarkdownBlocks(widget.data);
     if (chunks.length == 1) {
       return _MarkdownChunk(
         data: chunks.first,
-        selectable: selectable,
+        selectable: widget.selectable,
         styleSheet: styleSheet,
         codeBuilder: codeBuilder,
         colors: colors,
       );
     }
 
-    final gap = compact ? 8.0 : 11.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < chunks.length; index++) ...[
+    final tailIndex = chunks.length - 1;
+    final prefix = chunks.sublist(0, tailIndex);
+    if (!identical(styleSheet, _prefixStyleSheet) ||
+        !identical(codeBuilder, _prefixCodeBuilder) ||
+        widget.selectable != _prefixSelectable ||
+        !_sameChunks(prefix, _prefixData)) {
+      final gap = widget.compact ? 8.0 : 11.0;
+      _prefixStyleSheet = styleSheet;
+      _prefixCodeBuilder = codeBuilder;
+      _prefixSelectable = widget.selectable;
+      _prefixData = prefix;
+      _prefixChildren = [
+        for (var index = 0; index < prefix.length; index++) ...[
           if (index > 0) SizedBox(height: gap),
           RepaintBoundary(
             key: ValueKey<int>(index),
             child: _MarkdownChunk(
-              data: chunks[index],
-              selectable: selectable,
+              data: prefix[index],
+              selectable: widget.selectable,
               styleSheet: styleSheet,
               codeBuilder: codeBuilder,
               colors: colors,
             ),
           ),
         ],
+      ];
+    }
+
+    final gap = widget.compact ? 8.0 : 11.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ..._prefixChildren,
+        SizedBox(height: gap),
+        RepaintBoundary(
+          key: ValueKey<int>(tailIndex),
+          child: _MarkdownChunk(
+            data: chunks.last,
+            selectable: widget.selectable,
+            styleSheet: styleSheet,
+            codeBuilder: codeBuilder,
+            colors: colors,
+          ),
+        ),
       ],
     );
   }
