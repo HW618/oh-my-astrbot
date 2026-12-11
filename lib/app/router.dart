@@ -7,6 +7,8 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/artifact/presentation/artifact_screen.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/chat_screen.dart';
+import 'package:oh_my_astrbot/features/market/presentation/plugin_detail_screen.dart';
+import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.dart';
 import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart';
 import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
 import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
@@ -61,6 +63,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         name: 'settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/market',
+        name: 'market',
+        builder: (context, state) => const PluginMarketScreen(),
+      ),
+      GoRoute(
+        path: '/market/detail',
+        name: 'market-detail',
+        builder: (context, state) => PluginDetailScreen(
+          marketKey: state.uri.queryParameters['key'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/artifact',

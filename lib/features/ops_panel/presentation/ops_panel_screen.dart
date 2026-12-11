@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/ops_models.dart';
+import 'package:oh_my_astrbot/core/models/plugin_market_models.dart';
+import 'package:oh_my_astrbot/features/market/application/market_controller.dart';
 import 'package:oh_my_astrbot/features/ops_panel/application/ops_controller.dart';
 import 'package:oh_my_astrbot/shared/utils/formatters.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
@@ -31,6 +34,13 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
   }
 
   Future<void> _refresh() => ref.read(opsControllerProvider.notifier).load();
+
+  void _selectTab(_OpsTab tab) {
+    setState(() => _tab = tab);
+    if (tab == _OpsTab.plugin) {
+      ref.read(marketControllerProvider.notifier).load();
+    }
+  }
 
   bool _denied(String scope) {
     // Dashboard JWT sessions carry every scope. Stale API-key scope snapshots
@@ -185,7 +195,7 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
         children: [
           _TabBar(
             selected: _tab,
-            onChanged: (tab) => setState(() => _tab = tab),
+            onChanged: _selectTab,
           ),
           Expanded(
             child: RefreshIndicator(
@@ -413,7 +423,17 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
 
   List<Widget> _buildPlugins(OpsState state, List<String> denied) {
     final snapshot = state.snapshot;
+    final market = ref.watch(marketControllerProvider);
     return [
+      _MarketEntryCard(
+        installedCount: market.installedCount > 0
+            ? market.installedCount
+            : snapshot.plugins.length,
+        updateCount: market.updateCount,
+        unsupported: market.unsupported && market.catalog == null,
+        onTap: () => context.push('/market'),
+      ),
+      const SizedBox(height: 14),
       _SectionHeader(
         label: '插件',
         trailing:
@@ -422,13 +442,14 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
       if (denied.contains('plugin'))
         const _EmptyHint(text: '当前登录态缺少插件权限，无法启停插件。'),
       if (snapshot.plugins.isEmpty)
-        const _EmptyHint(text: '暂无插件数据。')
+        const _EmptyHint(text: '还没有插件，去插件市场看看。')
       else
         for (final plugin in snapshot.plugins)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _PluginCard(
               plugin: plugin,
+              link: market.linkFor(plugin),
               busy: state.isBusy('plugin-${plugin.id}'),
               canWrite: !denied.contains('plugin'),
               onToggle: (value) => _togglePlugin(plugin, value),
@@ -1044,6 +1065,7 @@ class _McpCard extends StatelessWidget {
 class _PluginCard extends StatelessWidget {
   const _PluginCard({
     required this.plugin,
+    this.link,
     required this.busy,
     required this.canWrite,
     required this.onToggle,
@@ -1051,6 +1073,7 @@ class _PluginCard extends StatelessWidget {
   });
 
   final PluginInfo plugin;
+  final InstalledMarketLink? link;
   final bool busy;
   final bool canWrite;
   final ValueChanged<bool> onToggle;
@@ -1113,6 +1136,15 @@ class _PluginCard extends StatelessWidget {
                         compact: true,
                       ),
                     ],
+                    if (link?.updateAvailable == true) ...[
+                      const SizedBox(width: 6),
+                      AppPill(
+                        label: '可更新',
+                        color: colors.accentDeep,
+                        background: colors.accentSoft,
+                        compact: true,
+                      ),
+                    ],
                   ],
                 ),
                 if (plugin.subtitle.isNotEmpty)
@@ -1149,6 +1181,111 @@ class _PluginCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _MarketEntryCard extends StatelessWidget {
+  const _MarketEntryCard({
+    required this.installedCount,
+    required this.updateCount,
+    required this.unsupported,
+    required this.onTap,
+  });
+
+  final int installedCount;
+  final int updateCount;
+  final bool unsupported;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(13, 13, 12, 13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colors.accentFaint, colors.surface],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.accentSoft),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.accent,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  Icons.storefront_rounded,
+                  size: 21,
+                  color: colors.onAccent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '发现更多插件',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
+                        ),
+                        if (updateCount > 0) ...[
+                          const SizedBox(width: 6),
+                          AppPill(
+                            label: '$updateCount 可更新',
+                            color: colors.accentDeep,
+                            background: colors.accentSoft,
+                            compact: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      unsupported
+                          ? '当前 AstrBot 版本不支持插件市场'
+                          : '浏览插件市场，安装后在这里启停与管理',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: colors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (installedCount > 0)
+                Text(
+                  '$installedCount 已安装',
+                  style: TextStyle(fontSize: 10.5, color: colors.muted),
+                ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: colors.accentDeep,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

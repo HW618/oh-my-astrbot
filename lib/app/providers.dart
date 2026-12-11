@@ -6,9 +6,14 @@ import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/services/tts_service.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
+import 'package:oh_my_astrbot/core/storage/plugin_market_cache.dart';
 
 final bootstrapProvider = Provider<AppBootstrap>((ref) {
   throw UnimplementedError('AppBootstrap must be overridden in main().');
+});
+
+final pluginMarketCacheProvider = Provider<PluginMarketCache>((ref) {
+  return PluginMarketCache();
 });
 
 class ProfilesState {

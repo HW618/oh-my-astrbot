@@ -48,6 +48,8 @@ index.html#dark         深色主题对话
 - 证书确认：`screenshots/certificate.png`
 - 空对话：`screenshots/empty.png`
 
+插件市场是独立原型 `plugin-market.html`（未并入 `index.html` 的深链接），设计说明见 [`docs/superpowers/specs/2026-12-11-plugin-market-design.md`](../superpowers/specs/2026-12-11-plugin-market-design.md)。它覆盖市场列表、搜索、详情、安装确认/进行中/成功、Ops 入口与深色已安装详情，截图前缀为 `screenshots/market-*.png`。
+
 ## 3. 设计令牌
 
 | 角色 | 浅色 | 深色 |
@@ -84,6 +86,15 @@ index.html#dark         深色主题对话
 | Artifact 预览 | `/artifact` | `ArtifactScreen`、`ArtifactCard` | 消息内代码块 / 历史 `inline_genui` 识别；本地预渲染，无独立文件接口 |
 | 轻运维 | `/ops` | `OpsPanelScreen`、`ImMessageSheet` | `GET /api/v1/bots`、`/mcp/servers`、`/plugins`、`/skills`、`POST /api/v1/im/messages` |
 | 设置 | `/settings` | `SettingsScreen` | 本地安全存储；实例切换、证书信任、偏好设置 |
+
+### 4.1 插件市场原型
+
+| 原型画面 | 建议的 Flutter 落点 | 关键接口 |
+| :--- | :--- | :--- |
+| 市场列表 / 搜索 | `lib/features/market/presentation/market_screen.dart` | `GET /api/v1/plugins/market` |
+| 插件详情 / 安装确认 | `market_detail_screen.dart`、`install_confirm_sheet.dart` | `POST /api/v1/plugins/install/github` |
+| 安装进行中 / 结果 | `install_progress_sheet.dart` | 同一安装请求；成功后 `GET /api/v1/plugins` 对账 |
+| 已安装详情 / 更新 / 卸载 | `lib/features/ops_panel/`（扩展现有插件详情） | `POST /plugins/{id}/update`、`DELETE /plugins/{id}`、`GET /plugins/{id}/readme` |
 
 ## 5. 关键交互状态
 

@@ -2,7 +2,7 @@
 
 > 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，并结合运行中实例的真实响应校准，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
 >
-> 最后更新：2026-12-07。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
+> 最后更新：2026-12-11。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
 
 ---
 
@@ -143,10 +143,22 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 | 查看与启停 Bot | `GET /api/v1/bots`, `GET /api/v1/bots/stats`<br>`PATCH /api/v1/bots/{bot_id}/enabled`<br>`POST /api/v1/bots/{bot_id}/test` | `bot` | `EnabledPatch` / `BotConfigRequest` |
 | 查看、启停与测试 MCP | `GET /api/v1/mcp/servers`<br>`PATCH /api/v1/mcp/servers/{server_name}/enabled`<br>`POST /api/v1/mcp/servers/{server_name}/test` | `mcp` | 支持 path 参数或 `/by-name`、`/enabled` 等路由 |
 | 查看、启停与重载插件 | `GET /api/v1/plugins`, `GET /api/v1/plugins/failed`<br>`PATCH /api/v1/plugins/{plugin_id}/enabled`<br>`POST /api/v1/plugins/{plugin_id}/reload` | `plugin` | 支持 path 参数与 `/by-id`、`/enabled` |
+| **插件市场浏览** | `GET /api/v1/plugins/market?force_refresh=&custom_registry=` | `plugin` | `data` 为对象：`$meta.categories[]` + `author/name` 条目；条目含 `display_name`/`version`/`repo`/`download_url`/`logo`/`tags`/`category`/`astrbot_version`/`astrbot_version_supported`/`astrbot_support_message`/`stars`/`download_count`/`updated_at`/`changelog_url` |
+| **插件市场安装** | `POST /api/v1/plugins/install/github` | `plugin` | Body: `repository`, `download_url`, `market_plugin_id`, `install_method: "market"`, 可选 `registry_url`；同步长请求，客户端单独使用 120s 超时 |
+| **插件更新** | `POST /api/v1/plugins/{name}/update` | `plugin` | `{name}` 用已安装插件的服务端 `name`（不是市场 key 或展示名） |
+| **插件卸载** | `DELETE /api/v1/plugins/{name}` | `plugin` | Body: `delete_config`, `delete_data`；客户端默认两者为 `false`（保留配置与数据） |
+| **已安装 README / 更新日志** | `GET /api/v1/plugins/{name}/readme`<br>`GET /api/v1/plugins/{name}/changelog` | `plugin` | 仅已安装插件；返回 `data.content` Markdown；市场条目只有 `changelog_url` 外链 |
 | 查看与启停 Skills | `GET /api/v1/skills`<br>`PATCH /api/v1/skills/{skill_name}` | `skill` | `SkillUpdateRequest`: `enabled`, `active` |
 | 查询 IM Bot 与主动推消息 | `GET /api/v1/im/bots`<br>`POST /api/v1/im/messages` | `im` | **注意路径为复数 `/im/messages`**；Body (`ImMessageRequest`): `umo`, `message`, `type` |
 
 > **真实响应字段提醒**：`/bots` 用 `enable`；`/mcp/servers` 用 `active` + `transport` + `connected`；`/plugins` 用 `activated` + `display_name`；`/skills` 用 `active`；`/im/bots` 返回 `data.bot_ids` 字符串数组；`/bots/stats` 返回 `platforms[]` 与 `summary`。客户端已按这些字段做兼容。
+
+**插件市场错误语义（2026-12-11）**：
+
+- `GET /plugins/market` 返回 `404` 时优先解释为“当前 AstrBot 版本不支持插件市场”，而不是插件不存在；客户端展示升级提示并保留缓存。
+- 业务失败可能以 HTTP 200 + `{"status":"error","message":...}` 返回；客户端只展示服务端 `message`，不自行推断安装结果。
+- 安装结果以安装成功后重新请求 `GET /plugins` 为准：`install_source.market_plugin_id` → 归一化 `repo` → `root_dir_name`（同名不唯一时不用）三级匹配，最多重试 2 次（800ms / 1.6s）；超时或断网显示“尚未收到服务器结果”，不本地标记成功。
+- `/plugins` 已安装条目用于关联的字段：`name`（API handle）、`display_name`（仅展示）、`repo`、`author`、`root_dir_name`、`marketplace_name`、`install_source.{market_plugin_id,install_method}`、`updates_enabled`、`update_disabled_reason`、`installed_at`。
 
 ---
 

@@ -224,6 +224,11 @@ void main() {
     expect(plugins.first.enabled, isTrue);
     expect(plugins.first.version, '<version>');
     expect(plugins.first.description, '<desc>');
+    expect(plugins.first.pluginName, '<name>');
+    expect(plugins.first.rootDirName, '<root_dir_name>');
+    expect(plugins.first.marketPluginId, '<marketplace_name>');
+    expect(plugins.first.installedAt, isNotNull);
+    expect(plugins.first.updatesEnabled, isFalse);
   });
 
   test('parses real skills using active', () async {

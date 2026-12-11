@@ -1,0 +1,81 @@
+{
+  "status": "ok",
+  "message": "",
+  "data": {
+    "$meta": {
+      "categories": [
+        {"id": "utility", "display_name": "实用工具"},
+        {"id": "media", "display_name": "媒体"}
+      ]
+    },
+    "anka/astrbot_plugin_meme_manager": {
+      "author": "anka",
+      "name": "astrbot_plugin_meme_manager",
+      "display_name": "表情包管理器",
+      "version": "v5.5.4",
+      "repo": "https://github.com/anka/astrbot_plugin_meme_manager.git",
+      "desc": "在聊天中发送与收集表情包，支持随机表情、关键词触发与本地图库管理。",
+      "download_url": "https://github.com/anka/astrbot_plugin_meme_manager/archive/refs/heads/main.zip",
+      "logo": "https://cdn.example.com/market/meme.png",
+      "tags": ["表情包", "媒体"],
+      "category": "media",
+      "astrbot_version": "4.24.2",
+      "astrbot_version_supported": true,
+      "stars": 120,
+      "download_count": 220116,
+      "updated_at": "2026-12-10T09:00:00Z",
+      "changelog_url": "https://github.com/anka/astrbot_plugin_meme_manager/blob/main/CHANGELOG.md"
+    },
+    "soulter/astrbot_plugin_livingmemory": {
+      "author": "soulter",
+      "name": "astrbot_plugin_livingmemory",
+      "display_name": "LivingMemory",
+      "version": "2.16.2",
+      "repo": "github.com/soulter/astrbot_plugin_livingmemory",
+      "desc": "长期记忆插件。",
+      "download_url": "https://github.com/soulter/astrbot_plugin_livingmemory/archive/refs/heads/main.zip",
+      "logo": null,
+      "tags": ["记忆"],
+      "category": "ai_context",
+      "astrbot_version": "4.20.0",
+      "astrbot_version_supported": true,
+      "stars": 30,
+      "download_count": 1800,
+      "updated_at": "2026-12-09T09:00:00Z"
+    },
+    "legacy/astrbot_plugin_old": {
+      "author": "legacy",
+      "name": "astrbot_plugin_old",
+      "display_name": "旧版插件",
+      "version": "1.0.0",
+      "repo": "https://github.com/legacy/astrbot_plugin_old",
+      "desc": "需要较新的 AstrBot。",
+      "download_count": 12,
+      "stars": 1,
+      "category": "utility",
+      "astrbot_version": "4.28.2",
+      "astrbot_version_supported": false,
+      "astrbot_support_message": "需要 AstrBot ≥ 4.28.2，请先升级实例。"
+    },
+    "dupe/helper": {
+      "author": "dupe",
+      "name": "helper",
+      "display_name": "重复插件",
+      "version": "1.0.0",
+      "repo": "https://github.com/dupe/helper",
+      "desc": "同名插件之一。",
+      "download_count": 3,
+      "category": "other"
+    },
+    "other/helper": {
+      "author": "other",
+      "name": "helper",
+      "display_name": "重复插件",
+      "version": "2.0.0",
+      "repo": "https://github.com/other/helper",
+      "desc": "同名插件之二。",
+      "download_count": 1,
+      "category": "other"
+    }
+  }
+}

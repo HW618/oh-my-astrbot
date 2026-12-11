@@ -90,18 +90,51 @@ class PluginInfo {
   const PluginInfo({
     required this.id,
     required this.name,
+    this.pluginName,
     this.version,
     this.enabled = true,
     this.failed = false,
     this.description,
+    this.repo,
+    this.author,
+    this.rootDirName,
+    this.marketPluginId,
+    this.installMethod,
+    this.updatesEnabled = false,
+    this.updateDisabledReason,
+    this.installedAt,
+    this.logoUrl,
+    this.supportPlatforms = const [],
+    this.astrbotVersion,
   });
 
   final String id;
   final String name;
+  final String? pluginName;
   final String? version;
   final bool enabled;
   final bool failed;
   final String? description;
+  final String? repo;
+  final String? author;
+  final String? rootDirName;
+  final String? marketPluginId;
+  final String? installMethod;
+  final bool updatesEnabled;
+  final String? updateDisabledReason;
+  final DateTime? installedAt;
+  final String? logoUrl;
+  final List<String> supportPlatforms;
+  final String? astrbotVersion;
+
+  /// Server-side plugin identifier used by update/uninstall/readme endpoints.
+  ///
+  /// [name] is the display name, which may be localised, so it must never be
+  /// used as an API path segment.
+  String get apiHandle {
+    final handle = pluginName;
+    return handle != null && handle.isNotEmpty ? handle : id;
+  }
 
   String get subtitle {
     final parts = <String>[];
@@ -117,13 +150,31 @@ class PluginInfo {
     return parts.isEmpty ? 'AstrBot 插件' : parts.join(' · ');
   }
 
-  PluginInfo copyWith({bool? enabled}) => PluginInfo(
+  PluginInfo copyWith({
+    bool? enabled,
+    bool? failed,
+    String? version,
+    String? description,
+  }) =>
+      PluginInfo(
         id: id,
         name: name,
-        version: version,
+        pluginName: pluginName,
+        version: version ?? this.version,
         enabled: enabled ?? this.enabled,
-        failed: failed,
-        description: description,
+        failed: failed ?? this.failed,
+        description: description ?? this.description,
+        repo: repo,
+        author: author,
+        rootDirName: rootDirName,
+        marketPluginId: marketPluginId,
+        installMethod: installMethod,
+        updatesEnabled: updatesEnabled,
+        updateDisabledReason: updateDisabledReason,
+        installedAt: installedAt,
+        logoUrl: logoUrl,
+        supportPlatforms: supportPlatforms,
+        astrbotVersion: astrbotVersion,
       );
 }
 

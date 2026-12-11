@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:oh_my_astrbot/core/auth/auth_models.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/ops_models.dart';
+import 'package:oh_my_astrbot/core/models/plugin_market_models.dart';
 import 'package:oh_my_astrbot/core/models/scope.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
@@ -30,6 +31,20 @@ class TlsProbeResult {
   final String? host;
   final String? error;
   final bool requiresTrust;
+}
+
+/// One freshly downloaded market snapshot together with its raw payload so it
+/// can be written to the per-instance cache without re-encoding.
+class MarketFetch {
+  const MarketFetch({
+    required this.catalog,
+    required this.bytes,
+    required this.fetchedAt,
+  });
+
+  final MarketCatalog catalog;
+  final Uint8List bytes;
+  final DateTime fetchedAt;
 }
 
 /// Thin, typed wrapper around the AstrBot OpenAPI v1.
@@ -788,19 +803,190 @@ class AstrBotApiClient {
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
       final displayName = map['display_name']?.toString().trim();
+      final installSource = map['install_source'];
+      final source =
+          installSource is Map ? Map<String, dynamic>.from(installSource) : null;
       return PluginInfo(
         id: (map['id'] ?? map['plugin_id'] ?? map['name'] ?? '').toString(),
         name: displayName != null && displayName.isNotEmpty
             ? displayName
             : (map['name'] ?? map['plugin_name'] ?? 'Plugin').toString(),
+        pluginName: map['name']?.toString(),
         version: map['version']?.toString(),
         enabled: (map['enabled'] ?? map['activated']) != false,
         failed: map['failed'] == true ||
             map['error'] != null ||
             (map['status'] ?? '').toString().toLowerCase() == 'failed',
         description: (map['description'] ?? map['desc'])?.toString(),
+        repo: map['repo']?.toString(),
+        author: map['author']?.toString(),
+        rootDirName: map['root_dir_name']?.toString(),
+        marketPluginId: source?['market_plugin_id']?.toString() ??
+            map['marketplace_name']?.toString(),
+        installMethod: source?['install_method']?.toString(),
+        updatesEnabled: map['updates_enabled'] == true,
+        updateDisabledReason: map['update_disabled_reason']?.toString(),
+        installedAt: _date(map['installed_at']),
+        logoUrl: _networkUrl(map['logo']),
+        supportPlatforms: _stringList(map['support_platforms']),
+        astrbotVersion: map['astrbot_version']?.toString(),
       );
     }).toList();
+  }
+
+  /// Downloads the market registry and parses it off the UI isolate.
+  ///
+  /// The production payload is ~3.6 MB, so JSON decoding must not run on the
+  /// main isolate. The raw bytes are returned for the per-instance cache.
+  Future<MarketFetch> fetchPluginMarket({
+    bool forceRefresh = false,
+    String? customRegistry,
+  }) async {
+    final Response<dynamic> response;
+    try {
+      response = await _dio.get<dynamic>(
+        '/plugins/market',
+        queryParameters: {
+          'force_refresh': forceRefresh ? 'true' : 'false',
+          if (customRegistry != null && customRegistry.trim().isNotEmpty)
+            'custom_registry': customRegistry.trim(),
+        },
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 30),
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDio(error);
+    }
+    final bytes = _bytesOf(response.data);
+    final result = await MarketCatalog.parseAsync(bytes);
+    final catalog = result.catalog;
+    if (catalog == null) {
+      throw ApiException(message: result.error ?? '获取插件市场失败。');
+    }
+    return MarketFetch(
+      catalog: catalog,
+      bytes: bytes,
+      fetchedAt: DateTime.now(),
+    );
+  }
+
+  /// Installs a market plugin on the instance.
+  ///
+  /// The server installs synchronously, so this call uses a 120 s timeout
+  /// instead of the client-wide receive timeout.
+  Future<void> installMarketPlugin(
+    MarketPlugin plugin, {
+    String? registryUrl,
+  }) async {
+    final repository = plugin.repo?.trim();
+    if (repository == null || repository.isEmpty) {
+      throw ApiException(message: '该插件没有可用的仓库地址，暂时无法安装。');
+    }
+    await _guard(
+      () => _dio.post<dynamic>(
+        '/plugins/install/github',
+        data: {
+          'repository': repository,
+          'download_url': plugin.downloadUrl ?? '',
+          'market_plugin_id': plugin.key,
+          'install_method': 'market',
+          if (registryUrl != null && registryUrl.trim().isNotEmpty)
+            'registry_url': registryUrl.trim(),
+        },
+        options: _longWriteOptions,
+      ),
+    );
+  }
+
+  Future<void> updatePlugin(String pluginName) async {
+    await _guard(
+      () => _dio.post<dynamic>(
+        '/plugins/${Uri.encodeComponent(pluginName)}/update',
+        options: _longWriteOptions,
+      ),
+    );
+  }
+
+  Future<void> uninstallPlugin(
+    String pluginName, {
+    bool deleteConfig = false,
+    bool deleteData = false,
+  }) async {
+    await _guard(
+      () => _dio.delete<dynamic>(
+        '/plugins/${Uri.encodeComponent(pluginName)}',
+        data: {
+          'delete_config': deleteConfig,
+          'delete_data': deleteData,
+        },
+      ),
+    );
+  }
+
+  Future<String?> fetchPluginReadme(String pluginName) =>
+      _fetchPluginText(pluginName, 'readme');
+
+  Future<String?> fetchPluginChangelog(String pluginName) =>
+      _fetchPluginText(pluginName, 'changelog');
+
+  Future<String?> _fetchPluginText(String pluginName, String kind) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/plugins/${Uri.encodeComponent(pluginName)}/$kind',
+      ),
+    );
+    final map = _extractMap(response.data);
+    if (map == null) {
+      return null;
+    }
+    for (final key in ['content', 'markdown', 'text', kind]) {
+      final value = map[key];
+      if (value is String && value.trim().isNotEmpty) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  static Options get _longWriteOptions => Options(
+        sendTimeout: const Duration(seconds: 120),
+        receiveTimeout: const Duration(seconds: 120),
+      );
+
+  static Uint8List _bytesOf(dynamic data) {
+    if (data is Uint8List) {
+      return data;
+    }
+    if (data is List<int>) {
+      return Uint8List.fromList(data);
+    }
+    if (data is String) {
+      return Uint8List.fromList(utf8.encode(data));
+    }
+    if (data is Map) {
+      return Uint8List.fromList(utf8.encode(jsonEncode(data)));
+    }
+    throw ApiException(message: '插件市场数据格式异常，请稍后重试。');
+  }
+
+  static String? _networkUrl(dynamic value) {
+    final text = value?.toString().trim();
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+    return text.startsWith('http') || text.startsWith('/') ? text : null;
+  }
+
+  static List<String> _stringList(dynamic value) {
+    if (value is! List) {
+      return const [];
+    }
+    return [
+      for (final item in value)
+        if (item?.toString().trim().isNotEmpty == true) item.toString().trim(),
+    ];
   }
 
   Future<List<SkillInfo>> fetchSkills() async {
