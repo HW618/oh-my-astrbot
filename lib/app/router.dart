@@ -57,7 +57,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/ops',
         name: 'ops',
-        builder: (context, state) => const OpsPanelScreen(),
+        builder: (context, state) => OpsPanelScreen(
+          initialTab: state.uri.queryParameters['tab'],
+        ),
       ),
       GoRoute(
         path: '/settings',

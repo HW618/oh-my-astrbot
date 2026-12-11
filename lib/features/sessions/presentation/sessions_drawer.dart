@@ -468,6 +468,16 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                 child: Column(
                   children: [
                     _FooterRow(
+                      icon: Icons.storefront_outlined,
+                      title: '插件市场',
+                      subtitle: '发现、安装与更新插件',
+                      accent: true,
+                      onTap: () {
+                        _close();
+                        context.push('/market');
+                      },
+                    ),
+                    _FooterRow(
                       icon: Icons.monitor_heart_outlined,
                       title: '轻运维',
                       subtitle: 'Bot · MCP · 插件 · Skill',
@@ -661,12 +671,14 @@ class _FooterRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.accent = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -681,10 +693,14 @@ class _FooterRow extends StatelessWidget {
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: colors.surfaceSoft,
+                color: accent ? colors.accentSoft : colors.surfaceSoft,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon, size: 16, color: colors.muted),
+              child: Icon(
+                icon,
+                size: 16,
+                color: accent ? colors.accentDeep : colors.muted,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(

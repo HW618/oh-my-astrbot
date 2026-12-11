@@ -14,22 +14,31 @@ import 'package:oh_my_astrbot/shared/widgets/common.dart';
 enum _OpsTab { overview, bot, mcp, plugin, skill }
 
 class OpsPanelScreen extends ConsumerStatefulWidget {
-  const OpsPanelScreen({super.key});
+  const OpsPanelScreen({super.key, this.initialTab});
+
+  final String? initialTab;
 
   @override
   ConsumerState<OpsPanelScreen> createState() => _OpsPanelScreenState();
 }
 
 class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
-  _OpsTab _tab = _OpsTab.overview;
+  late _OpsTab _tab;
   String? _lastError;
 
   @override
   void initState() {
     super.initState();
+    _tab = _OpsTab.values.firstWhere(
+      (tab) => tab.name == widget.initialTab,
+      orElse: () => _OpsTab.overview,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final hasCache = ref.read(opsControllerProvider).lastUpdated != null;
       ref.read(opsControllerProvider.notifier).load(silent: hasCache);
+      if (_tab == _OpsTab.plugin) {
+        ref.read(marketControllerProvider.notifier).load();
+      }
     });
   }
 

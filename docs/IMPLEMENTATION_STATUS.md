@@ -77,7 +77,7 @@
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
 | 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
-| 插件市场（P0） | ✅ | `lib/features/market/` | Ops 插件 Tab 入口；市场浏览/搜索/分类/排序、详情、安装/更新/卸载、已安装关联、README；市场 JSON 按实例文件缓存并 isolate 解析；安装以刷新 `/plugins` 对账，超时显示结果未知 |
+| 插件市场（P0） | ✅ | `lib/features/market/` | 会话抽屉底部独立菜单入口（位于轻运维上方）；Ops 插件 Tab 保留“发现更多插件”次级入口；市场浏览/搜索/分类/排序、详情、安装/更新/卸载、已安装关联、README；市场 JSON 按实例文件缓存并 isolate 解析；安装以刷新 `/plugins` 对账，超时显示结果未知 |
 | Skill 启停 | ✅ | 同上 | 兼容 `active` |
 | IM 主动消息 | ✅ | `ImMessageSheet` | `GET /im/bots` 返回 `bot_ids`；`POST /im/messages` |
 

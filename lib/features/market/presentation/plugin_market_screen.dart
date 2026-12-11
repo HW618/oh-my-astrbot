@@ -90,11 +90,24 @@ class _PluginMarketScreenState extends ConsumerState<PluginMarketScreen> {
     await showMarketSessionSheet(context);
   }
 
-  void _backToOps() {
+  void _back() {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/ops');
+      context.go('/chat');
+    }
+  }
+
+  void _openInstalledManagement() {
+    final inOps = GoRouter.of(context)
+        .routerDelegate
+        .currentConfiguration
+        .matches
+        .any((match) => match.matchedLocation == '/ops');
+    if (inOps) {
+      context.pop();
+    } else {
+      context.push('/ops?tab=plugin');
     }
   }
 
@@ -125,7 +138,7 @@ class _PluginMarketScreenState extends ConsumerState<PluginMarketScreen> {
       backgroundColor: colors.bg,
       appBar: AppBar(
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _back,
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
         ),
         title: Column(
@@ -208,11 +221,11 @@ class _PluginMarketScreenState extends ConsumerState<PluginMarketScreen> {
                 ref.read(marketControllerProvider.notifier).setCategory(value),
             onSort: (value) =>
                 ref.read(marketControllerProvider.notifier).setSort(value),
-            onOpenInstalled: _backToOps,
+            onOpenInstalled: _openInstalledManagement,
           ),
           Expanded(child: _buildBody(state, colors)),
           if (state.installedCount > 0)
-            _SummaryBar(state: state, onManage: _backToOps),
+            _SummaryBar(state: state, onManage: _openInstalledManagement),
         ],
       ),
     );

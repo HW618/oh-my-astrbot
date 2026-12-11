@@ -987,6 +987,41 @@
     .metriccard .ml { margin-top: 2px; font-size: 9.5px; color: var(--subtle); }
     .metriccard .mt { margin-top: 7px; font-size: 8.5px; color: var(--success); }
 
+    .market-body { padding: 4px 18px 0; }
+    .market-search {
+      display: flex; align-items: center; gap: 8px;
+      height: 40px; padding: 0 12px;
+      border: 1px solid var(--line); border-radius: 13px;
+      background: var(--surface-soft); color: var(--subtle); font-size: 12px;
+    }
+    .market-search .ic { color: var(--muted); }
+    .market-chips { margin-top: 12px; }
+    .market-sortrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 13px 0 12px; }
+    .market-sort { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; color: var(--ink-2); }
+    .market-installed {
+      height: 24px; padding: 0 9px;
+      display: inline-flex; align-items: center; gap: 4px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: var(--surface); color: var(--muted); font-size: 10px;
+    }
+    .market-list { display: flex; flex-direction: column; gap: 9px; }
+    .mcard {
+      width: 100%; display: flex; gap: 11px; padding: 12px;
+      border: 1px solid var(--line); border-radius: 16px;
+      background: var(--surface); box-shadow: var(--shadow-card); text-align: left;
+    }
+    .mcard .mlogo { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px; object-fit: cover; background: var(--surface-soft); border: 1px solid var(--line); }
+    .mcard .mfallback { display: grid; place-items: center; font-family: var(--font-display); font-size: 17px; color: var(--accent); background: var(--accent-faint); border-color: var(--accent-soft); }
+    .mcard .mmain { flex: 1; min-width: 0; display: block; }
+    .mcard .mtop { display: flex; align-items: center; gap: 6px; }
+    .mcard .mname { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mcard .mauthor { margin-top: 1px; font-size: 9.5px; color: var(--subtle); }
+    .mcard .mdesc { margin-top: 5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+    .mcard .mfoot { margin-top: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .mcard .mmeta { font-family: var(--font-mono); font-size: 8.5px; color: var(--subtle); }
+    .mcard .mbtn { height: 26px; padding: 0 11px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-deep); font-size: 10.5px; font-weight: 650; }
+    .market-note { margin: 14px 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-soft); font-size: 9.5px; line-height: 1.6; color: var(--muted); }
+
     .settings-section { padding: 18px 18px 4px; }
     .settings-section:first-of-type { padding-top: 8px; }
     .settings-card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
@@ -1153,15 +1188,20 @@
           <span class="navcopy"><span class="navtitle">Artifact 预览</span><span class="navdesc">沙箱渲染与源码切换</span></span>
           <span class="num">05</span>
         </button>
+        <button class="navitem" data-nav="market">
+          <svg class="ic"><use href="#i-plug"></use></svg>
+          <span class="navcopy"><span class="navtitle">插件市场</span><span class="navdesc">发现 / 安装 / 更新</span></span>
+          <span class="num">06</span>
+        </button>
         <button class="navitem" data-nav="ops">
           <svg class="ic"><use href="#i-activity"></use></svg>
           <span class="navcopy"><span class="navtitle">轻运维</span><span class="navdesc">Bot / MCP / 插件 / Skill</span></span>
-          <span class="num">06</span>
+          <span class="num">07</span>
         </button>
         <button class="navitem" data-nav="settings">
           <svg class="ic"><use href="#i-settings"></use></svg>
           <span class="navcopy"><span class="navtitle">设置</span><span class="navdesc">多实例、主题与安全</span></span>
-          <span class="num">07</span>
+          <span class="num">08</span>
         </button>
       </nav>
     </div>
@@ -1384,6 +1424,11 @@
                 </button>
               </div>
               <div class="drawer-foot">
+                <button class="footrow" onclick="closeDrawer(); go('market')">
+                  <span class="square-icon accent" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                  <span class="ft"><span class="ftt">插件市场</span><span class="fts">3,759 个插件 · 发现与安装</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
                 <button class="footrow" onclick="closeDrawer(); go('ops')">
                   <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
                   <span class="ft"><span class="ftt">轻运维</span><span class="fts">4 个服务在线 · 1 个告警</span></span>
@@ -1600,6 +1645,114 @@
                   <button class="primary" onclick="toast('已复制源码')"><svg class="ic sm"><use href="#i-copy"></use></svg>复制源码</button>
                   <button class="secondary" onclick="toast('已导出 HTML')"><svg class="ic sm"><use href="#i-download"></use></svg>导出文件</button>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="market" data-od-id="screen-market">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回对话" onclick="go('chat')"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">插件市场</span>
+                <span class="s">3,759 个插件 · 更新于 2 小时前</span>
+              </div>
+              <button class="iconbtn" aria-label="刷新市场" onclick="toast('市场已刷新')"><svg class="ic"><use href="#i-refresh"></use></svg></button>
+            </header>
+            <div class="screen-body">
+              <div class="market-body">
+                <div class="market-search">
+                  <svg class="ic sm"><use href="#i-search"></use></svg>
+                  搜索插件、作者或标签
+                </div>
+
+                <div class="market-chips hscroll">
+                  <div class="chips">
+                    <span class="chip active">全部</span>
+                    <span class="chip">实用工具</span>
+                    <span class="chip">AI 对话</span>
+                    <span class="chip">媒体</span>
+                    <span class="chip">外部集成</span>
+                    <span class="chip">娱乐</span>
+                  </div>
+                </div>
+
+                <div class="market-sortrow">
+                  <span class="market-sort">热门 <svg class="ic xs"><use href="#i-chevron-down"></use></svg></span>
+                  <button class="market-installed" onclick="toast('已安装插件在轻运维 · 插件 Tab 管理')">
+                    <svg class="ic xs"><use href="#i-plug"></use></svg>已安装 12
+                    <svg class="ic xs"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+
+                <div class="section-label"><span class="l">热门插件</span><span class="r">按下载量</span></div>
+                <div class="market-list">
+                  <button class="mcard" onclick="toast('打开插件详情：表情包管理器')">
+                    <img class="mlogo" src="assets/market/meme.png" alt="" />
+                    <span class="mmain">
+                      <span class="mtop"><span class="mname">表情包管理器</span><span class="pill ok">已安装</span></span>
+                      <span class="mauthor">anka</span>
+                      <span class="mdesc">为 AstrBot 提供 WebUI 表情包管理页面、资源广场和语义检索，支持官方及社区资源包。</span>
+                      <span class="mfoot">
+                        <span class="mmeta">22.0万 安装 · ★ 582</span>
+                        <span class="mbtn">详情</span>
+                      </span>
+                    </span>
+                  </button>
+
+                  <button class="mcard" onclick="toast('打开插件详情：主动消息')">
+                    <img class="mlogo" src="assets/market/proactive.png" alt="" />
+                    <span class="mmain">
+                      <span class="mtop"><span class="mname">主动消息 (Proactive Chat)</span></span>
+                      <span class="mauthor">DBJD-CR</span>
+                      <span class="mdesc">让 Bot 像真人一样主动找你聊天，支持定时问候、上下文触发与多平台推送。</span>
+                      <span class="mfoot">
+                        <span class="mmeta">8.6万 安装 · ★ 214</span>
+                        <span class="mbtn">安装</span>
+                      </span>
+                    </span>
+                  </button>
+
+                  <button class="mcard" onclick="toast('打开插件详情：LivingMemory')">
+                    <img class="mlogo" src="assets/market/livingmemory.png" alt="" />
+                    <span class="mmain">
+                      <span class="mtop"><span class="mname">LivingMemory</span><span class="pill warn">可更新</span></span>
+                      <span class="mauthor">lxfight</span>
+                      <span class="mdesc">长期记忆与人格演化，自动抽取对话中的事实、偏好与关系，构建可控的记忆库。</span>
+                      <span class="mfoot">
+                        <span class="mmeta">4.2万 安装 · ★ 168</span>
+                        <span class="mbtn">更新</span>
+                      </span>
+                    </span>
+                  </button>
+
+                  <button class="mcard" onclick="toast('打开插件详情：QQ资料管理')">
+                    <img class="mlogo" src="assets/market/qqprofile.png" alt="" />
+                    <span class="mmain">
+                      <span class="mtop"><span class="mname">QQ资料管理</span></span>
+                      <span class="mauthor">饰乐</span>
+                      <span class="mdesc">通过指令管理 Bot 的 QQ 头像、昵称与签名，支持定时轮换与群名片同步。</span>
+                      <span class="mfoot">
+                        <span class="mmeta">1.9万 安装 · ★ 96</span>
+                        <span class="mbtn">安装</span>
+                      </span>
+                    </span>
+                  </button>
+
+                  <button class="mcard" onclick="toast('打开插件详情：记忆日记')">
+                    <span class="mlogo mfallback">记</span>
+                    <span class="mmain">
+                      <span class="mtop"><span class="mname">记忆日记</span><span class="pill">不兼容</span></span>
+                      <span class="mauthor">mrzhsz3210</span>
+                      <span class="mdesc">把每日对话整理成日记并支持检索，当前版本要求 AstrBot 4.31+。</span>
+                      <span class="mfoot">
+                        <span class="mmeta">1.2万 安装 · ★ 74</span>
+                        <span class="mbtn">详情</span>
+                      </span>
+                    </span>
+                  </button>
+                </div>
+
+                <div class="market-note">市场条目来自 AstrBot 官方 registry。安装即在实例上执行第三方代码，请先确认来源与版本兼容性。</div>
               </div>
             </div>
           </section>
@@ -2532,7 +2685,7 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
     function applyHash() {
       const name = window.location.hash.slice(1);
-      if (["connect", "chat", "artifact", "ops", "settings"].includes(name)) {
+      if (["connect", "chat", "artifact", "market", "ops", "settings"].includes(name)) {
         go(name);
       } else if (name === "drawer") {
         go("chat");

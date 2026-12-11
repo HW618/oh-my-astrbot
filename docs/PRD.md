@@ -72,6 +72,7 @@ flowchart LR
     Chat <-->|"左滑 / 按钮"| Drawer["会话历史抽屉 (SessionsDrawer)"]
     Chat <-->|"顶部胶囊"| Selector["Config / Persona / 模型切换弹窗"]
     Chat -->|"点击 Artifact 卡片"| Artifact["Artifact 沙箱全屏预览"]
+    Drawer -->|"底部入口"| Market["插件市场 (MarketScreen)"]
     Drawer -->|"底部入口"| Ops["AstrBot 轻运维面板 (OpsPanel)"]
     Drawer -->|"底部入口"| Settings["设置与多实例管理 (SettingsScreen)"]
 ```
@@ -165,7 +166,7 @@ flowchart LR
   - **Bot 状态管理**（`scope=bot`）：`GET /api/v1/bots`、`GET /api/v1/bots/stats`、`PATCH /api/v1/bots/{bot_id}/enabled`、`POST /api/v1/bots/{bot_id}/test`。
   - **MCP Server 管理**（`scope=mcp`）：`GET /api/v1/mcp/servers`、`PATCH /api/v1/mcp/servers/{server_name}/enabled`、`POST /api/v1/mcp/servers/{server_name}/test`。
   - **Plugin 插件管理**（`scope=plugin`）：`GET /api/v1/plugins`、`GET /api/v1/plugins/failed`、`PATCH /api/v1/plugins/{plugin_id}/enabled`、`POST /api/v1/plugins/{plugin_id}/reload`。
-  - **插件市场（P0）**：Ops 插件 Tab 顶部入口；`GET /api/v1/plugins/market` 浏览、搜索、分类与排序，详情展示作者、下载量、仓库与兼容性；`POST /api/v1/plugins/install/github` 安装，成功后刷新 `/plugins` 对账（`market_plugin_id` → `repo` → `root_dir_name`，最多重试 2 次，禁止用展示名匹配）；已安装条目支持单插件更新、启停、README 与卸载（默认保留配置/数据）。市场 JSON 按实例落盘缓存并在 isolate 解析；安装为同步长请求，超时只显示“结果未知”，不本地标记成功。
+  - **插件市场（P0）**：会话抽屉底部独立菜单“插件市场”（位于“轻运维”上方）；`GET /api/v1/plugins/market` 浏览、搜索、分类与排序，详情展示作者、下载量、仓库与兼容性；`POST /api/v1/plugins/install/github` 安装，成功后刷新 `/plugins` 对账（`market_plugin_id` → `repo` → `root_dir_name`，最多重试 2 次，禁止用展示名匹配）；已安装条目支持单插件更新、启停、README 与卸载（默认保留配置/数据）。市场 JSON 按实例落盘缓存并在 isolate 解析；安装为同步长请求，超时只显示“结果未知”，不本地标记成功。Ops 插件 Tab 保留“发现更多插件”作为次级入口。
   - **Skill 管理**（`scope=skill`）：`GET /api/v1/skills`、`PATCH /api/v1/skills/{skill_name}`。
   - **主动 IM 消息推送**（`scope=im`）：调用 `GET /api/v1/im/bots` 选择机器人、填写目标 `umo` 与内容，通过 `POST /api/v1/im/messages` 主动发送 IM 消息。
 

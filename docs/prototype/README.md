@@ -26,6 +26,7 @@ index.html#drawer       会话抽屉
 index.html#selector     Config / Persona / Model 切换
 index.html#artifact     Artifact 预览
 index.html#source       Artifact 源码 Tab
+index.html#market       插件市场
 index.html#ops          轻运维
 index.html#settings     设置
 index.html#cert         自签名证书确认
@@ -42,13 +43,14 @@ index.html#dark         深色主题对话
 - 会话抽屉：`screenshots/sessions.png`
 - 配置切换：`screenshots/config.png`
 - Artifact 预览：`screenshots/artifact.png`
+- 插件市场：`screenshots/market.png`
 - 轻运维：`screenshots/ops.png`
 - 设置：`screenshots/settings.png`
 - 深色主题：`screenshots/dark.png`
 - 证书确认：`screenshots/certificate.png`
 - 空对话：`screenshots/empty.png`
 
-插件市场是独立原型 `plugin-market.html`（未并入 `index.html` 的深链接），设计说明见 [`docs/superpowers/specs/2026-12-11-plugin-market-design.md`](../superpowers/specs/2026-12-11-plugin-market-design.md)。它覆盖市场列表、搜索、详情、安装确认/进行中/成功、Ops 入口与深色已安装详情，截图前缀为 `screenshots/market-*.png`。
+插件市场在 `index.html` 中是独立页面（`#market`），入口位于会话抽屉底部菜单的“插件市场”，排在“轻运维”上方。完整设计板仍是 `plugin-market.html`，覆盖市场列表、搜索、详情、安装确认/进行中/成功、会话菜单入口与深色已安装详情，截图前缀为 `screenshots/market-*.png`。
 
 ## 3. 设计令牌
 
@@ -84,6 +86,7 @@ index.html#dark         深色主题对话
 | 会话抽屉 | Drawer / 页面内抽屉 | `SessionsDrawer` | `GET /api/v1/chat/sessions`、`PATCH/DELETE /api/v1/chat/sessions/{session_id}`、`POST /api/v1/chat/sessions/batch-delete` |
 | 配置切换 | BottomSheet | `ChatConfigSheet`、`RegenerateSheet` | `GET /api/v1/config-profiles`、`GET /api/v1/personas`、`GET /api/v1/providers`、`POST /api/v1/sessions/rules` |
 | Artifact 预览 | `/artifact` | `ArtifactScreen`、`ArtifactCard` | 消息内代码块 / 历史 `inline_genui` 识别；本地预渲染，无独立文件接口 |
+| 插件市场 | `/market` | `PluginMarketScreen`、`PluginDetailScreen` | `GET /api/v1/plugins/market`、`POST /api/v1/plugins/install/github`；入口在会话抽屉，位于轻运维上方 |
 | 轻运维 | `/ops` | `OpsPanelScreen`、`ImMessageSheet` | `GET /api/v1/bots`、`/mcp/servers`、`/plugins`、`/skills`、`POST /api/v1/im/messages` |
 | 设置 | `/settings` | `SettingsScreen` | 本地安全存储；实例切换、证书信任、偏好设置 |
 
@@ -102,7 +105,7 @@ index.html#dark         深色主题对话
 - 自签证书：默认拒绝；展示域名与 SHA-256 指纹，勾选信任后才允许保存该实例。
 - 对话流：默认显示思考卡折叠摘要、工具调用卡、代码块与 Artifact 卡；工具卡可展开参数与结果。
 - 生成中：输入区右侧为停止按钮；停止后显示“已停止生成 · 继续生成”。
-- 会话抽屉：支持本地搜索、分组、多选删除；选中态与批量操作栏是独立状态。
+- 会话抽屉：支持本地搜索、分组、多选删除；底部菜单依次为“插件市场 / 轻运维 / 设置”，选中态与批量操作栏是独立状态。
 - 配置切换：Config Profile、Persona、Model 分层展示；应用后更新对话顶部状态胶囊。
 - 轻运维：只读权限下保留状态查看与测试；写操作入口以锁/提示表达，不阻塞主对话。
 - 主题：浅色 / 深色 / 跟随系统；深色使用暖炭黑，不采用纯黑。

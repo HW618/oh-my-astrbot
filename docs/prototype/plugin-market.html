@@ -637,6 +637,40 @@
     .plugrow .n { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .plugrow .d { margin-top: 2px; font-size: 10.5px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+    .menu-scrim { position: absolute; inset: 0; z-index: 80; background: var(--scrim); }
+    .drawer {
+      position: absolute; z-index: 81; top: 0; bottom: 0; left: 0;
+      width: 318px; max-width: 86%;
+      display: flex; flex-direction: column;
+      border-radius: 0 26px 26px 0;
+      background: var(--bg);
+      box-shadow: 18px 0 48px rgba(0, 0, 0, 0.24);
+      overflow: hidden;
+    }
+    .drawer-head { padding: 20px 17px 10px; }
+    .drawer-head .r1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .drawer-head h2 { font-family: var(--font-display); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+    .drawer-head .r2 { margin-top: 5px; display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
+    .drawer-head .r2 .badge { margin-left: auto; }
+    .drawer-search { margin: 12px 17px 0; height: 38px; padding: 0 11px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--subtle); font-size: 12px; }
+    .drawer-new { margin: 10px 17px 0; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+    .drawer-list { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .drawer-group { padding: 10px 8px 5px; font-size: 9.5px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
+    .drawer-row { display: flex; align-items: center; gap: 9px; padding: 9px 8px; border-radius: 10px; text-align: left; }
+    .drawer-row .sq { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; border-radius: 8px; background: var(--surface-soft); color: var(--muted); }
+    .drawer-row .sm { flex: 1 1 auto; min-width: 0; }
+    .drawer-row .st { display: block; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-row .sp { display: block; margin-top: 1px; font-size: 9.5px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .drawer-row .stime { font-size: 9px; color: var(--subtle); }
+    .drawer-foot { padding: 8px 10px 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+    .footrow { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 11px; text-align: left; }
+    .footrow .sq { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-soft); color: var(--ink-2); }
+    .footrow .sq.accent { background: var(--accent-soft); color: var(--accent-deep); }
+    .footrow .ft { flex: 1 1 auto; display: block; }
+    .footrow .ftt { display: block; font-size: 12px; font-weight: 600; }
+    .footrow .fts { display: block; margin-top: 1px; font-size: 9.5px; color: var(--subtle); }
+    .footrow .chev { color: var(--subtle); }
+
     .manage { margin: 10px 18px 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 12px; }
     .manage .inforow:last-child { border-bottom: 0; }
     .dangerrow { margin: 14px 18px 0; height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--danger-soft); border-radius: 13px; background: var(--danger-soft); color: var(--danger); font-size: 12.5px; font-weight: 600; }
@@ -655,6 +689,8 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4M6.2 6.2l1.7 1.7M16.1 16.1l1.7 1.7M17.8 6.2l-1.7 1.7M7.9 16.1l-1.7 1.7"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 4.3 4.3"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 8.5A7.5 7.5 0 1 0 19.5 14"/><path d="M19 4.5v4h-4"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5 5.5-5"/></symbol>
@@ -1242,63 +1278,84 @@
           </span></div>
 
           <div class="appbar">
-            <button class="iconbtn plain"><svg class="ic"><use href="#i-back"/></svg></button>
+            <button class="iconbtn plain"><svg class="ic"><use href="#i-menu"/></svg></button>
             <div class="appbar-title">
-              <div class="t">轻运维</div>
-              <div class="s">xiaomi-nas · 管理权限可用</div>
+              <div class="t">服务器巡检</div>
+              <div class="s">Home NAS · Claude Sonnet 4.5</div>
             </div>
-            <div class="appbar-actions"><button class="iconbtn"><svg class="ic sm"><use href="#i-refresh"/></svg></button></div>
-          </div>
-          <div class="tabs">
-            <span class="tab">概览</span><span class="tab">Bot</span><span class="tab">MCP</span><span class="tab on">插件</span><span class="tab">Skill</span>
+            <div class="appbar-actions"><button class="iconbtn"><svg class="ic sm"><use href="#i-more"/></svg></button></div>
           </div>
 
           <div class="content">
-            <div class="scroll"><div class="scroll-inner" style="padding-top:12px">
-              <div class="discover">
-                <div class="orb"><svg class="ic sm"><use href="#i-spark"/></svg></div>
-                <div><div class="t">发现更多插件</div><div class="s">3,759 个插件，按下载量与分类挑选</div></div>
-                <svg class="ic sm chev"><use href="#i-right"/></svg>
+            <div class="scroll"><div class="scroll-inner" style="padding:16px 18px 0">
+              <div style="display:flex;justify-content:flex-end;margin-bottom:14px">
+                <div style="max-width:78%;padding:10px 13px;border-radius:16px 16px 4px 16px;background:var(--surface-muted);font-size:12.5px;line-height:1.55">帮我看看今天 Bot 的运行情况，顺便推荐几个插件。</div>
               </div>
-
-              <div class="section" style="padding-top:16px">
-                <span class="label">已安装 12</span>
-                <span class="action" style="color:var(--warning)">2 个可更新</span>
-              </div>
-
-              <div class="plugrow">
-                <img class="logo" src="assets/market/meme.png" alt="" />
-                <div class="m"><div class="n">表情包管理器</div><div class="d">v5.5.4 · 已启用 · anka</div></div>
-                <span class="badge warning">可更新</span>
-                <div class="switch on"></div>
-              </div>
-              <div class="plugrow">
-                <img class="logo" src="assets/market/proactive.png" alt="" />
-                <div class="m"><div class="n">主动消息 (Proactive Chat)</div><div class="d">v1.3.0-beta.2 · 已启用 · DBJD-CR</div></div>
-                <div class="switch on"></div>
-              </div>
-              <div class="plugrow">
-                <img class="logo" src="assets/market/livingmemory.png" alt="" />
-                <div class="m"><div class="n">LivingMemory</div><div class="d">v2.15.0 · 已停用 · lxfight</div></div>
-                <span class="badge warning">可更新</span>
-                <div class="switch"></div>
-              </div>
-              <div class="plugrow">
-                <img class="logo" src="assets/market/qqprofile.png" alt="" />
-                <div class="m"><div class="n">QQ资料管理</div><div class="d">v1.1.8 · 已启用 · 饰乐</div></div>
-                <div class="switch on"></div>
-              </div>
-              <div class="plugrow" style="opacity:.7">
-                <div class="logo logo-fallback">记</div>
-                <div class="m"><div class="n">记忆日记</div><div class="d">v1.4.2 · 已启用 · mrzhsz3210</div></div>
-                <div class="switch on"></div>
+              <div style="display:flex;gap:9px">
+                <div style="width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border-radius:8px;background:var(--accent-soft);color:var(--accent-deep)"><svg class="ic xs"><use href="#i-spark"/></svg></div>
+                <div style="font-size:12.5px;line-height:1.7;color:var(--ink-2)">今天共处理 128 条消息，browser MCP 在 10:42 超时一次，已自动恢复。表情包相关插件最近热度很高，可以在插件市场里看看。</div>
               </div>
             </div></div>
+            <div style="flex:0 0 auto;margin:14px 16px 18px;padding:11px 14px;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--subtle);font-size:12px">继续对话…</div>
           </div>
+
+          <div class="menu-scrim"></div>
+          <aside class="drawer" aria-label="会话菜单">
+            <div class="drawer-head">
+              <div class="r1">
+                <h2>会话</h2>
+                <button class="iconbtn plain"><svg class="ic sm"><use href="#i-x"/></svg></button>
+              </div>
+              <div class="r2"><span style="width:5px;height:5px;border-radius:50%;background:var(--success)"></span>Home NAS · 已连接<span class="badge neutral">12 个会话</span></div>
+            </div>
+            <div class="drawer-search"><svg class="ic sm"><use href="#i-search"/></svg>搜索会话</div>
+            <button class="drawer-new">+ 新建对话</button>
+            <div class="drawer-list">
+              <div class="drawer-group">今天</div>
+              <div class="drawer-row">
+                <span class="sq"><svg class="ic sm"><use href="#i-chat"/></svg></span>
+                <span class="sm"><span class="st">服务器巡检</span><span class="sp">今天共处理 128 条消息…</span></span>
+                <span class="stime">14:32</span>
+              </div>
+              <div class="drawer-row">
+                <span class="sq"><svg class="ic sm"><use href="#i-book"/></svg></span>
+                <span class="sm"><span class="st">Flutter 路由设计</span><span class="sp">GoRouter 与深链接的取舍</span></span>
+                <span class="stime">11:08</span>
+              </div>
+              <div class="drawer-group">7 天内</div>
+              <div class="drawer-row">
+                <span class="sq"><svg class="ic sm"><use href="#i-plug"/></svg></span>
+                <span class="sm"><span class="st">插件排障记录</span><span class="sp">websearch 失败日志分析</span></span>
+                <span class="stime">周一</span>
+              </div>
+              <div class="drawer-row">
+                <span class="sq"><svg class="ic sm"><use href="#i-star"/></svg></span>
+                <span class="sm"><span class="st">RAG 知识库整理</span><span class="sp">把文档分块并生成检索索引</span></span>
+                <span class="stime">11月28日</span>
+              </div>
+            </div>
+            <div class="drawer-foot">
+              <div class="footrow">
+                <span class="sq accent"><svg class="ic sm"><use href="#i-spark"/></svg></span>
+                <span class="ft"><span class="ftt">插件市场</span><span class="fts">3,759 个插件 · 发现与安装</span></span>
+                <svg class="ic xs chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="footrow">
+                <span class="sq"><svg class="ic sm"><use href="#i-shield"/></svg></span>
+                <span class="ft"><span class="ftt">轻运维</span><span class="fts">Bot · MCP · 插件 · Skill</span></span>
+                <svg class="ic xs chev"><use href="#i-right"/></svg>
+              </div>
+              <div class="footrow">
+                <span class="sq"><svg class="ic sm"><use href="#i-settings"/></svg></span>
+                <span class="ft"><span class="ftt">设置</span><span class="fts">Home NAS · v1.0.0</span></span>
+                <svg class="ic xs chev"><use href="#i-right"/></svg>
+              </div>
+            </div>
+          </aside>
           <div class="gesture"></div>
         </div>
       </div>
-      <div class="stage-caption"><b>G</b><span>入口 · 市场与已安装管理在同一条动线上</span></div>
+      <div class="stage-caption"><b>G</b><span>入口 · 插件市场独立成菜单，位于轻运维上方</span></div>
     </section>
 
     <!-- H 深色已安装详情 -->
