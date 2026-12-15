@@ -36,23 +36,30 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
   final Ref _ref;
   String? _loadedProfileId;
   Future<void>? _inFlight;
+  String? _inFlightProfileId;
 
   String? get _profileId => _ref.read(profilesControllerProvider).active?.id;
 
   /// Fetches personas for the active profile.
   ///
   /// When [force] is false and the list is already loaded, keeps it painted
-  /// while a background refresh runs.
+  /// while a background refresh runs. An in-flight load is only reused for the
+  /// same profile id; a profile switch starts a new fetch.
   Future<void> load({bool force = false}) {
+    final profileId = _profileId;
     final existing = _inFlight;
-    if (existing != null && !force) {
+    if (existing != null &&
+        !force &&
+        _inFlightProfileId == profileId) {
       return existing;
     }
     final future = _load(force: force);
     _inFlight = future;
+    _inFlightProfileId = profileId;
     return future.whenComplete(() {
       if (identical(_inFlight, future)) {
         _inFlight = null;
+        _inFlightProfileId = null;
       }
     });
   }

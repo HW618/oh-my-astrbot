@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,9 +21,10 @@ class _TokenProvider implements AccessTokenProvider {
 class _FakePersonaClient extends AstrBotApiClient {
   _FakePersonaClient({
     this.personas = const [],
+    this.profileId = 'p1',
   }) : super(
-          profile: const ServerProfile(
-            id: 'p1',
+          profile: ServerProfile(
+            id: profileId,
             name: 'Home',
             baseUrl: 'http://127.0.0.1:6185',
             username: 'admin',
@@ -30,13 +32,19 @@ class _FakePersonaClient extends AstrBotApiClient {
           tokenProvider: _TokenProvider(),
         );
 
+  final String profileId;
   List<PersonaInfo> personas;
   Object? throwOnFetch;
   int fetchCount = 0;
+  Completer<void>? gate;
 
   @override
   Future<List<PersonaInfo>> fetchPersonas() async {
     fetchCount += 1;
+    final hold = gate;
+    if (hold != null) {
+      await hold.future;
+    }
     final error = throwOnFetch;
     if (error != null) {
       throw error;
@@ -187,5 +195,59 @@ void main() {
     expect(state.personas, isEmpty);
     expect(state.loading, isFalse);
     expect(state.error, '尚未配置可用的实例。');
+  });
+
+  test('profile switch during in-flight load starts a new fetch', () async {
+    const profile2 = ServerProfile(
+      id: 'p2',
+      name: 'Work',
+      baseUrl: 'http://127.0.0.1:6186',
+      username: 'admin',
+    );
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson(), profile2.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    bootstrap = await AppBootstrap.load();
+
+    final gate = Completer<void>();
+    final client = _FakePersonaClient(
+      personas: [
+        PersonaInfo.fromJson({
+          'persona_id': 'from-p1',
+          'name': 'P1',
+          'system_prompt': 'a',
+        }),
+      ],
+    )..gate = gate;
+
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+
+    final catalog = container.read(personaCatalogProvider.notifier);
+    final first = catalog.load();
+    await Future<void>.delayed(Duration.zero);
+    expect(client.fetchCount, 1);
+
+    await container.read(profilesControllerProvider.notifier).setActive('p2');
+    client.personas = [
+      PersonaInfo.fromJson({
+        'persona_id': 'from-p2',
+        'name': 'P2',
+        'system_prompt': 'b',
+      }),
+    ];
+    final second = catalog.load();
+    for (var i = 0; i < 20 && client.fetchCount < 2; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(client.fetchCount, 2);
+
+    gate.complete();
+    await Future.wait([first, second]);
+
+    final state = container.read(personaCatalogProvider);
+    expect(state.loading, isFalse);
+    expect(state.personas.single.id, 'from-p2');
   });
 }
