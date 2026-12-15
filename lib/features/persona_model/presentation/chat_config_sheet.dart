@@ -7,6 +7,7 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
 import 'package:oh_my_astrbot/features/persona_model/application/model_search.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 
@@ -64,12 +65,10 @@ Future<RegenerateChoice?> showRegenerateSheet(
 class _ChatConfigCacheEntry {
   const _ChatConfigCacheEntry({
     required this.configs,
-    required this.personas,
     required this.models,
   });
 
   final List<ChatConfigProfile> configs;
-  final List<PersonaInfo> personas;
   final List<ModelInfo> models;
 }
 
@@ -100,7 +99,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   bool _loading = true;
   String? _error;
   List<ChatConfigProfile> _configs = const [];
-  List<PersonaInfo> _personas = const [];
   List<ModelInfo> _models = const [];
   List<String> _warnings = const [];
 
@@ -119,26 +117,31 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     _personaId = selection.personaId;
     _personaName = selection.personaName;
 
-    // Render cached config/persona/models immediately when revisiting the sheet,
-    // while silently refreshing in the background.
+    // Expando still caches configs/models. Personas come from
+    // personaCatalogProvider (watched in build).
     final cachedClient = ref.read(apiClientProvider).valueOrNull;
     final cached = cachedClient == null ? null : _chatConfigCache[cachedClient];
+    final catalogHasPersonas = ref.read(personaCatalogProvider).hasPersonas;
     if (cached != null) {
       _loading = false;
       _applyLoadedData(
         configs: cached.configs,
-        personas: cached.personas,
         models: cached.models,
         warnings: const [],
         selection: selection,
       );
+    } else if (catalogHasPersonas) {
+      // Skip full-sheet spinner so cached chips paint on first frame.
+      _loading = false;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(personaCatalogProvider.notifier).load();
+      _load();
+    });
   }
 
   void _applyLoadedData({
     required List<ChatConfigProfile> configs,
-    required List<PersonaInfo> personas,
     required List<ModelInfo> models,
     required List<String> warnings,
     required ChatSelection selection,
@@ -166,7 +169,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       }
     }
     _configs = configs;
-    _personas = personas;
     _models = models;
     _warnings = warnings;
     _configId = selected?.id ?? selection.configId;
@@ -190,20 +192,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     }
     final warnings = <String>[];
 
-    // Fetch config profiles, personas, and models concurrently instead of
-    // three sequential network round-trips.
     final results = await Future.wait([
       client.fetchConfigProfiles().catchError((Object error) {
         if (error is ApiException) {
           warnings.add('配置方案：${error.message}');
         }
         return <ChatConfigProfile>[];
-      }),
-      client.fetchPersonas().catchError((Object error) {
-        if (error is ApiException) {
-          warnings.add('人格：${error.message}');
-        }
-        return <PersonaInfo>[];
       }),
       _loadAllModels(client).catchError((Object error) {
         if (error is ApiException) {
@@ -219,11 +213,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       return;
     }
     final configs = results[0] as List<ChatConfigProfile>;
-    final personas = results[1] as List<PersonaInfo>;
-    final models = results[2] as List<ModelInfo>;
+    final models = results[1] as List<ModelInfo>;
     _chatConfigCache[client] = _ChatConfigCacheEntry(
       configs: configs,
-      personas: personas,
       models: models,
     );
 
@@ -232,7 +224,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       _loading = false;
       _applyLoadedData(
         configs: configs,
-        personas: personas,
         models: models,
         warnings: warnings,
         selection: selection,
@@ -297,6 +288,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     final colors = AppColors.of(context);
     final profile = ref.watch(activeProfileProvider);
     final selection = ref.watch(chatControllerProvider).selection;
+    final catalog = ref.watch(personaCatalogProvider);
+    final personas = catalog.personas;
+    final warnings = [
+      ..._warnings,
+      if (catalog.error != null) '人格：${catalog.error}',
+    ];
     final displayModel = _model?.name ??
         (selection.modelName?.isNotEmpty == true
             ? selection.modelName
@@ -418,9 +415,11 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                         ),
                       ),
                     ),
-                    if (_personas.isEmpty)
+                    if (personas.isEmpty)
                       Text(
-                        '当前 Scope 无法读取人格列表。',
+                        catalog.loading
+                            ? '正在加载人格列表…'
+                            : '当前 Scope 无法读取人格列表。',
                         style: TextStyle(fontSize: 11.5, color: colors.subtle),
                       )
                     else
@@ -428,7 +427,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                         spacing: 7,
                         runSpacing: 7,
                         children: [
-                          for (final persona in _personas)
+                          for (final persona in personas)
                             _PersonaChip(
                               label: persona.name,
                               selected: persona.id == _personaId ||
@@ -535,9 +534,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                       background: colors.accentFaint,
                       accent: colors.accent,
                     ),
-                    if (_warnings.isNotEmpty) ...[
+                    if (warnings.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      for (final warning in _warnings)
+                      for (final warning in warnings)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Text(
