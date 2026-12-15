@@ -1,0 +1,16 @@
+ts	phase	decision	why	evidence	result
+2026-12-15T09:56:03Z	start	persona P0-A run begin; exit=PR1-3 ready PRs; PR4 gated on Task0	user asked implement design plan then report	plan:docs/superpowers/plans/2026-12-15-persona-management-plan.md	open
+2026-12-15T09:56:03Z	checkpoint	serialize PR1->PR2->PR3; one catalog owner; no parallel file writes	shared persona list state; plan dependency graph	plan PR landing order	open
+2026-12-15T09:56:16Z	architect	PersonaInfo keeps full systemPrompt; id from persona_id first; promptPreview derived	design locks wire identity; avoid second detail type	docs/superpowers/specs/2026-12-15-persona-management-design.md	chosen
+2026-12-15T10:03:37Z	pr1	PR1 commits landed; unit tests green (+5)	sequence verifiable units	6ee7713,3f14a12; flutter test persona_models_test	tests green
+2026-12-15T10:04:44Z	pr1-review	PR1 approved by task reviewer; start PR2 branch	spec met quality approved	feat/persona-pr2 from 3f14a12	open
+2026-12-15T10:13:05Z	pr2	PersonaCatalog owns list; sheet watches provider; Expando personas removed	single owner for persona list	bb4ea7d; flutter +11	tests green
+2026-12-15T10:14:47Z	pr2-fix	restart catalog load on profile change mid-flight	reviewer Important finding	cee4450	tests green
+2026-12-15T10:14:54Z	pr2-review	PR2 Important fixed; PR3 branch cut	inFlight profile id gate	cee4450	tests green
+2026-12-15T10:27:22Z	pr3	P0-A list detail apply shipped; 22 focused tests green	plan PR3	1f46dd1	tests green
+2026-12-15T10:27:22Z	task0	PR4 No-Go; no instance credentials for probe matrix	design hard gate before write CRUD	docs/superpowers/plans/2026-12-15-persona-api-probe-results.md	No-Go
+2026-12-15T10:28:10Z	prs	opened stacked PR7 PR8 PR9 for P0-A	plan landing order	https://github.com/HW618/oh-my-astrbot/pull/7	open
+2026-12-15T10:33:51Z	audit	committed Task0 No-Go plus superseded plan and interrogations on pr3	trail review found broken links and untracked gate file	feat/persona-pr3 push after 1f46dd1	open
+2026-12-15T10:33:51Z	waive	live and perf boxes for PR2/PR3 deferred; no device/instance in this run	interaction review still required per plan	plan PR2/PR3 live/perf checkboxes	waived-local-only
+2026-12-15T10:33:51Z	prs	stack is PR7 base dev, PR8 base pr1, PR9 base pr2	landing order from plan	https://github.com/HW618/oh-my-astrbot/pull/7 https://github.com/HW618/oh-my-astrbot/pull/8 https://github.com/HW618/oh-my-astrbot/pull/9	open
+2026-12-15T10:46:54Z	bugfix	pending/flush/rollback apply; catalog clears on profile switch	trail review runtime bugs	85a249a; flutter +23	tests green

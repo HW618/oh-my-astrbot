@@ -1,0 +1,1501 @@
+BASE=cee44500089c11b4e0d1f1fab69436a92c25eadd HEAD=1f46dd190024e7529cfe495a0b22bab2726200a8
+1f46dd1 feat(persona): ship P0-A list, detail, and honest apply errors
+---STAT---
+ docs/API_MAPPING.md                                |   5 +
+ docs/IMPLEMENTATION_STATUS.md                      |   3 +-
+ lib/app/router.dart                                |  14 +
+ lib/features/chat/application/chat_controller.dart |  37 ++-
+ .../presentation/persona_detail_screen.dart        | 271 +++++++++++++++
+ .../presentation/persona_list_screen.dart          | 369 +++++++++++++++++++++
+ .../presentation/chat_config_sheet.dart            |  43 ++-
+ .../sessions/presentation/sessions_drawer.dart     |  72 ++--
+ test/features/chat_config_sheet_catalog_test.dart  | 133 ++++++++
+ test/features/persona_manager_screens_test.dart    | 340 +++++++++++++++++++
+ test/features/sessions_drawer_menu_test.dart       |  14 +-
+ 11 files changed, 1245 insertions(+), 56 deletions(-)
+---DIFF---
+diff --git a/docs/API_MAPPING.md b/docs/API_MAPPING.md
+index 780d893..4f9e9dd 100644
+--- a/docs/API_MAPPING.md
++++ b/docs/API_MAPPING.md
+@@ -135,6 +135,11 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不
+    - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
+    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
+    - **重生成/子线程临时换模型**：直接传 `selected_provider` 与 `selected_model`（`scope=chat`）。
++3. **客户端 `applyPersona` 合同（当前 live 代码）**：
++   - 有 `conversationId`（或会话 `session.id`）时：`PATCH /conversations/{id}`，body `{persona_id}`，**不**附带 `?user_id=`（待 Task 0 证明后再加）。
++   - 仅有 `umo` 时：`POST /sessions/rules`（`umo` + `rule_key=persona_id` + `rule_value`）。
++   - 两者皆无：抛出 `ApiException`（文案：当前会话尚未建立…）。UI 必须展示失败，不得只 snack「配置已应用」。
++   - `ChatController.applySelection` 返回 `Future<String?>`：`null` 成功，非空为可直接展示的错误。
+ 
+ ### 2.5 轻运维面板（M3）
+ 
+diff --git a/docs/IMPLEMENTATION_STATUS.md b/docs/IMPLEMENTATION_STATUS.md
+index 093c4ca..958f984 100644
+--- a/docs/IMPLEMENTATION_STATUS.md
++++ b/docs/IMPLEMENTATION_STATUS.md
+@@ -72,7 +72,8 @@
+ | 能力 | 状态 | 代码位置 | 说明 |
+ | :--- | :--- | :--- | :--- |
+ | Config Profile 切换 | ✅ | `ChatConfigSheet` | 读取 `data.info_list`，发送时带 `config_id` |
+-| Persona 切换 | ✅ | `ChatConfigSheet` | 兼容 `persona_id` + `system_prompt` |
++| Persona 切换 | ✅ | `ChatConfigSheet` | 兼容 `persona_id` + `system_prompt`；`applySelection` 返回错误串，失败不伪造成功 |
++| Persona 管理（P0-A） | ✅ | `lib/features/persona_manager/` | 抽屉「人格管理」+ 列表/详情路由；本地搜索；详情展示完整 `system_prompt`；应用走现有 `applyPersona`；无写 FAB/编辑 |
+ | Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
+ | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
+ | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
+diff --git a/lib/app/router.dart b/lib/app/router.dart
+index 2d192dd..d272cf9 100644
+--- a/lib/app/router.dart
++++ b/lib/app/router.dart
+@@ -11,6 +11,8 @@ import 'package:oh_my_astrbot/features/market/presentation/plugin_detail_screen.
+ import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.dart';
+ import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart';
+ import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
++import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
++import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
+ import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
+ 
+ /// The conversation surface owns the IME. A page slide would compete with the
+@@ -78,6 +80,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
+           marketKey: state.uri.queryParameters['key'] ?? '',
+         ),
+       ),
++      GoRoute(
++        path: '/personas',
++        name: 'personas',
++        builder: (context, state) => const PersonaListScreen(),
++      ),
++      GoRoute(
++        path: '/personas/detail',
++        name: 'personas-detail',
++        builder: (context, state) => PersonaDetailScreen(
++          personaId: state.uri.queryParameters['id'] ?? '',
++        ),
++      ),
+       GoRoute(
+         path: '/artifact',
+         name: 'artifact',
+diff --git a/lib/features/chat/application/chat_controller.dart b/lib/features/chat/application/chat_controller.dart
+index 1af2e10..8633bb7 100644
+--- a/lib/features/chat/application/chat_controller.dart
++++ b/lib/features/chat/application/chat_controller.dart
+@@ -1737,11 +1737,13 @@ class ChatController extends StateNotifier<ChatState> {
+     }
+   }
+ 
+-  Future<void> applySelection(ChatSelection selection) async {
++  /// Applies [selection] to local state and, when a persona is set, to the
++  /// server. Returns `null` on success, or a user-facing error string.
++  Future<String?> applySelection(ChatSelection selection) async {
+     state = state.copyWith(selection: selection, clearError: true);
+     final currentProfile = profile;
+     if (currentProfile == null) {
+-      return;
++      return selection.personaId == null ? null : '尚未配置可用的实例。';
+     }
+     await _ref.read(profilesControllerProvider.notifier).updateProfile(
+           currentProfile.copyWith(
+@@ -1751,19 +1753,24 @@ class ChatController extends StateNotifier<ChatState> {
+           ),
+         );
+ 
+-    if (selection.personaId != null) {
+-      final client = await _client();
+-      if (client == null) {
+-        return;
+-      }
+-      try {
+-        await client.applyPersona(
+-          personaId: selection.personaId!,
+-          conversationId: state.conversationId ?? state.session?.id,
+-        );
+-      } on ApiException catch (error) {
+-        state = state.copyWith(error: '人格已选中，但应用失败：${error.message}');
+-      }
++    final personaId = selection.personaId;
++    if (personaId == null) {
++      return null;
++    }
++    final client = await _client();
++    if (client == null) {
++      return '尚未配置可用的实例。';
++    }
++    try {
++      await client.applyPersona(
++        personaId: personaId,
++        conversationId: state.conversationId ?? state.session?.id,
++      );
++      return null;
++    } on ApiException catch (error) {
++      final message = '人格已选中，但应用失败：${error.message}';
++      state = state.copyWith(error: message);
++      return message;
+     }
+   }
+ 
+diff --git a/lib/features/persona_manager/presentation/persona_detail_screen.dart b/lib/features/persona_manager/presentation/persona_detail_screen.dart
+new file mode 100644
+index 0000000..72a1e07
+--- /dev/null
++++ b/lib/features/persona_manager/presentation/persona_detail_screen.dart
+@@ -0,0 +1,271 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:go_router/go_router.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:oh_my_astrbot/app/theme/app_colors.dart';
++import 'package:oh_my_astrbot/app/theme/app_theme.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
++import 'package:oh_my_astrbot/shared/widgets/common.dart';
++
++class PersonaDetailScreen extends ConsumerStatefulWidget {
++  const PersonaDetailScreen({super.key, required this.personaId});
++
++  final String personaId;
++
++  @override
++  ConsumerState<PersonaDetailScreen> createState() =>
++      _PersonaDetailScreenState();
++}
++
++class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
++  bool _applying = false;
++
++  @override
++  void initState() {
++    super.initState();
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      final catalog = ref.read(personaCatalogProvider);
++      if (!catalog.hasPersonas && !catalog.loading) {
++        ref.read(personaCatalogProvider.notifier).load();
++      }
++    });
++  }
++
++  PersonaInfo? _find(PersonaCatalogState catalog) {
++    final id = widget.personaId;
++    for (final persona in catalog.personas) {
++      if (persona.id == id) {
++        return persona;
++      }
++    }
++    return null;
++  }
++
++  Future<void> _apply(PersonaInfo persona) async {
++    if (_applying) {
++      return;
++    }
++    setState(() => _applying = true);
++    final current = ref.read(chatControllerProvider).selection;
++    final selection = ChatSelection(
++      configId: current.configId,
++      configName: current.configName,
++      personaId: persona.id,
++      personaName: persona.name,
++      providerId: current.providerId,
++      providerName: current.providerName,
++      modelId: current.modelId,
++      modelName: current.modelName,
++    );
++    final error =
++        await ref.read(chatControllerProvider.notifier).applySelection(
++              selection,
++            );
++    if (!mounted) {
++      return;
++    }
++    setState(() => _applying = false);
++    if (error != null) {
++      showAppSnack(context, error, error: true);
++      return;
++    }
++    showAppSnack(context, '配置已应用');
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final colors = AppColors.of(context);
++    final catalog = ref.watch(personaCatalogProvider);
++    final persona = _find(catalog);
++
++    if (persona == null) {
++      return Scaffold(
++        backgroundColor: colors.bg,
++        appBar: _appBar(context, null),
++        body: Center(
++          child: catalog.loading
++              ? CircularProgressIndicator(
++                  strokeWidth: 2,
++                  color: colors.accent,
++                )
++              : Padding(
++                  padding: const EdgeInsets.all(32),
++                  child: Column(
++                    mainAxisSize: MainAxisSize.min,
++                    children: [
++                      Icon(
++                        Icons.psychology_outlined,
++                        size: 40,
++                        color: colors.subtle,
++                      ),
++                      const SizedBox(height: 14),
++                      Text(
++                        '找不到该人格',
++                        style: TextStyle(
++                          fontSize: 15,
++                          fontWeight: FontWeight.w600,
++                          color: colors.ink,
++                        ),
++                      ),
++                      const SizedBox(height: 6),
++                      Text(
++                        catalog.error ?? '列表可能已更新，返回后重新选择。',
++                        textAlign: TextAlign.center,
++                        style: TextStyle(fontSize: 12, color: colors.muted),
++                      ),
++                      const SizedBox(height: 18),
++                      OutlinedButton(
++                        onPressed: () => context.pop(),
++                        child: const Text('返回列表'),
++                      ),
++                    ],
++                  ),
++                ),
++        ),
++      );
++    }
++
++    final prompt = persona.systemPrompt?.trim() ?? '';
++
++    return Scaffold(
++      backgroundColor: colors.bg,
++      appBar: _appBar(context, persona),
++      body: ListView(
++        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
++        children: [
++          Text(
++            persona.name,
++            style: AppTheme.serif(
++              size: 26,
++              color: colors.ink,
++              letterSpacing: -0.3,
++            ),
++          ),
++          const SizedBox(height: 6),
++          Text(
++            persona.id,
++            style: AppTheme.mono(
++              size: 11,
++              color: colors.subtle,
++            ),
++          ),
++          if (persona.description?.trim().isNotEmpty == true) ...[
++            const SizedBox(height: 12),
++            Text(
++              persona.description!.trim(),
++              style: TextStyle(
++                fontSize: 13,
++                height: 1.5,
++                color: colors.muted,
++              ),
++            ),
++          ],
++          const SizedBox(height: 22),
++          const SectionLabel(label: '系统提示词'),
++          Container(
++            width: double.infinity,
++            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
++            decoration: BoxDecoration(
++              color: colors.surface,
++              borderRadius: BorderRadius.circular(14),
++              border: Border.all(color: colors.line),
++            ),
++            child: SelectableText(
++              prompt.isEmpty ? '（空）' : prompt,
++              style: TextStyle(
++                fontSize: 13,
++                height: 1.55,
++                color: prompt.isEmpty ? colors.subtle : colors.ink,
++              ),
++            ),
++          ),
++          if (persona.beginDialogs.isNotEmpty) ...[
++            const SizedBox(height: 18),
++            SectionLabel(
++              label: '开场对话',
++              trailing: Text(
++                '${persona.beginDialogs.length} 条',
++                style: TextStyle(fontSize: 10.5, color: colors.accent),
++              ),
++            ),
++            for (var i = 0; i < persona.beginDialogs.length; i++)
++              Padding(
++                padding: const EdgeInsets.only(bottom: 6),
++                child: Text(
++                  '${i.isEven ? '用户' : '助手'}：${persona.beginDialogs[i]}',
++                  style: TextStyle(
++                    fontSize: 12.5,
++                    height: 1.45,
++                    color: colors.muted,
++                  ),
++                ),
++              ),
++          ],
++          if (persona.tools?.isNotEmpty == true) ...[
++            const SizedBox(height: 14),
++            const SectionLabel(label: '工具'),
++            Wrap(
++              spacing: 6,
++              runSpacing: 6,
++              children: [
++                for (final tool in persona.tools!)
++                  AppPill(
++                    label: tool,
++                    color: colors.muted,
++                    background: colors.surfaceSoft,
++                  ),
++              ],
++            ),
++          ],
++          if (persona.skills?.isNotEmpty == true) ...[
++            const SizedBox(height: 14),
++            const SectionLabel(label: 'Skills'),
++            Wrap(
++              spacing: 6,
++              runSpacing: 6,
++              children: [
++                for (final skill in persona.skills!)
++                  AppPill(
++                    label: skill,
++                    color: colors.muted,
++                    background: colors.surfaceSoft,
++                  ),
++              ],
++            ),
++          ],
++        ],
++      ),
++      bottomNavigationBar: SafeArea(
++        child: Padding(
++          padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
++          child: FilledButton(
++            onPressed: _applying ? null : () => _apply(persona),
++            child: Text(_applying ? '应用中…' : '应用到当前对话'),
++          ),
++        ),
++      ),
++    );
++  }
++
++  PreferredSizeWidget _appBar(BuildContext context, PersonaInfo? persona) {
++    final colors = AppColors.of(context);
++    return AppBar(
++      leading: IconButton(
++        onPressed: () {
++          if (context.canPop()) {
++            context.pop();
++          } else {
++            context.go('/personas');
++          }
++        },
++        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
++      ),
++      title: Text(persona?.name ?? '人格详情'),
++      bottom: PreferredSize(
++        preferredSize: const Size.fromHeight(1),
++        child: Container(height: 1, color: colors.line),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/persona_manager/presentation/persona_list_screen.dart b/lib/features/persona_manager/presentation/persona_list_screen.dart
+new file mode 100644
+index 0000000..dec2723
+--- /dev/null
++++ b/lib/features/persona_manager/presentation/persona_list_screen.dart
+@@ -0,0 +1,369 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:go_router/go_router.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:oh_my_astrbot/app/theme/app_colors.dart';
++import 'package:oh_my_astrbot/app/theme/app_theme.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
++
++class PersonaListScreen extends ConsumerStatefulWidget {
++  const PersonaListScreen({super.key});
++
++  @override
++  ConsumerState<PersonaListScreen> createState() => _PersonaListScreenState();
++}
++
++class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
++  final _searchController = TextEditingController();
++  String _query = '';
++
++  @override
++  void initState() {
++    super.initState();
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      ref.read(personaCatalogProvider.notifier).load();
++    });
++  }
++
++  @override
++  void dispose() {
++    _searchController.dispose();
++    super.dispose();
++  }
++
++  void _back() {
++    if (context.canPop()) {
++      context.pop();
++    } else {
++      context.go('/chat');
++    }
++  }
++
++  List<PersonaInfo> _filtered(List<PersonaInfo> personas) {
++    final q = _query.trim().toLowerCase();
++    if (q.isEmpty) {
++      return personas;
++    }
++    return [
++      for (final persona in personas)
++        if (persona.name.toLowerCase().contains(q) ||
++            persona.id.toLowerCase().contains(q) ||
++            (persona.systemPrompt?.toLowerCase().contains(q) ?? false) ||
++            (persona.description?.toLowerCase().contains(q) ?? false))
++          persona,
++    ];
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final colors = AppColors.of(context);
++    final catalog = ref.watch(personaCatalogProvider);
++    final personas = _filtered(catalog.personas);
++
++    return Scaffold(
++      backgroundColor: colors.bg,
++      appBar: AppBar(
++        leading: IconButton(
++          onPressed: _back,
++          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
++        ),
++        title: Column(
++          children: [
++            const Text('人格管理'),
++            Text(
++              catalog.loading && !catalog.hasPersonas
++                  ? '加载中'
++                  : '${catalog.personas.length} 个人格',
++              style: TextStyle(
++                fontSize: 10,
++                fontWeight: FontWeight.w400,
++                color: colors.muted,
++              ),
++            ),
++          ],
++        ),
++        bottom: PreferredSize(
++          preferredSize: const Size.fromHeight(1),
++          child: Container(height: 1, color: colors.line),
++        ),
++      ),
++      body: Column(
++        children: [
++          Padding(
++            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
++            child: TextField(
++              controller: _searchController,
++              onChanged: (value) => setState(() => _query = value),
++              style: TextStyle(fontSize: 13.5, color: colors.ink),
++              decoration: InputDecoration(
++                hintText: '搜索人格',
++                prefixIcon: Icon(
++                  Icons.search_rounded,
++                  size: 18,
++                  color: colors.subtle,
++                ),
++                prefixIconConstraints:
++                    const BoxConstraints(minWidth: 42, minHeight: 20),
++                suffixIcon: _query.isEmpty
++                    ? null
++                    : IconButton(
++                        onPressed: () {
++                          _searchController.clear();
++                          setState(() => _query = '');
++                        },
++                        icon: Icon(
++                          Icons.close_rounded,
++                          size: 18,
++                          color: colors.subtle,
++                        ),
++                      ),
++                contentPadding:
++                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
++                fillColor: colors.surface,
++                enabledBorder: OutlineInputBorder(
++                  borderRadius: BorderRadius.circular(13),
++                  borderSide: BorderSide(color: colors.line),
++                ),
++                focusedBorder: OutlineInputBorder(
++                  borderRadius: BorderRadius.circular(13),
++                  borderSide: BorderSide(color: colors.lineStrong),
++                ),
++              ),
++            ),
++          ),
++          if (catalog.error != null)
++            Padding(
++              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
++              child: Container(
++                width: double.infinity,
++                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
++                decoration: BoxDecoration(
++                  color: colors.dangerSoft,
++                  borderRadius: BorderRadius.circular(10),
++                ),
++                child: Row(
++                  children: [
++                    Icon(
++                      Icons.error_outline_rounded,
++                      size: 16,
++                      color: colors.danger,
++                    ),
++                    const SizedBox(width: 8),
++                    Expanded(
++                      child: Text(
++                        catalog.error!,
++                        style: TextStyle(
++                          color: colors.danger,
++                          fontSize: 12,
++                          height: 1.4,
++                        ),
++                      ),
++                    ),
++                    TextButton(
++                      onPressed: () =>
++                          ref.read(personaCatalogProvider.notifier).load(
++                                force: true,
++                              ),
++                      child: Text(
++                        '重试',
++                        style: TextStyle(color: colors.danger, fontSize: 12),
++                      ),
++                    ),
++                  ],
++                ),
++              ),
++            ),
++          Expanded(
++            child: catalog.loading && !catalog.hasPersonas
++                ? const Center(child: CircularProgressIndicator())
++                : personas.isEmpty
++                    ? _EmptyPersonas(
++                        searching: _query.trim().isNotEmpty,
++                        hasError: catalog.error != null,
++                        onRetry: () => ref
++                            .read(personaCatalogProvider.notifier)
++                            .load(force: true),
++                      )
++                    : RefreshIndicator(
++                        color: colors.accent,
++                        backgroundColor: colors.surface,
++                        onRefresh: () => ref
++                            .read(personaCatalogProvider.notifier)
++                            .load(force: true),
++                        child: ListView.builder(
++                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
++                          itemCount: personas.length,
++                          itemBuilder: (context, index) {
++                            final persona = personas[index];
++                            return Padding(
++                              padding: const EdgeInsets.only(bottom: 8),
++                              child: _PersonaTile(
++                                persona: persona,
++                                onTap: () => context.push(
++                                  '/personas/detail?id=${Uri.encodeComponent(persona.id)}',
++                                ),
++                              ),
++                            );
++                          },
++                        ),
++                      ),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++class _PersonaTile extends StatelessWidget {
++  const _PersonaTile({
++    required this.persona,
++    required this.onTap,
++  });
++
++  final PersonaInfo persona;
++  final VoidCallback onTap;
++
++  @override
++  Widget build(BuildContext context) {
++    final colors = AppColors.of(context);
++    final preview = persona.promptPreview;
++    return Material(
++      color: colors.surface,
++      borderRadius: BorderRadius.circular(14),
++      child: InkWell(
++        onTap: onTap,
++        borderRadius: BorderRadius.circular(14),
++        child: Container(
++          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
++          decoration: BoxDecoration(
++            borderRadius: BorderRadius.circular(14),
++            border: Border.all(color: colors.line),
++          ),
++          child: Row(
++            children: [
++              Container(
++                width: 38,
++                height: 38,
++                decoration: BoxDecoration(
++                  color: colors.accentSoft,
++                  borderRadius: BorderRadius.circular(11),
++                ),
++                child: Center(
++                  child: Text(
++                    (persona.emoji?.trim().isNotEmpty == true)
++                        ? persona.emoji!.trim()
++                        : persona.name.trim().isEmpty
++                            ? '人'
++                            : persona.name.trim().substring(0, 1),
++                    style: AppTheme.serif(
++                      size: persona.emoji?.trim().isNotEmpty == true ? 16 : 15,
++                      color: colors.accentDeep,
++                    ),
++                  ),
++                ),
++              ),
++              const SizedBox(width: 11),
++              Expanded(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    Text(
++                      persona.name,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style: TextStyle(
++                        fontSize: 14,
++                        fontWeight: FontWeight.w600,
++                        color: colors.ink,
++                      ),
++                    ),
++                    const SizedBox(height: 2),
++                    Text(
++                      preview.isEmpty
++                          ? (persona.description?.trim().isNotEmpty == true
++                              ? persona.description!.trim()
++                              : persona.id)
++                          : preview,
++                      maxLines: 2,
++                      overflow: TextOverflow.ellipsis,
++                      style: TextStyle(
++                        fontSize: 11.5,
++                        height: 1.35,
++                        color: colors.muted,
++                      ),
++                    ),
++                  ],
++                ),
++              ),
++              Icon(
++                Icons.chevron_right_rounded,
++                size: 18,
++                color: colors.subtle,
++              ),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++}
++
++class _EmptyPersonas extends StatelessWidget {
++  const _EmptyPersonas({
++    required this.searching,
++    required this.hasError,
++    required this.onRetry,
++  });
++
++  final bool searching;
++  final bool hasError;
++  final VoidCallback onRetry;
++
++  @override
++  Widget build(BuildContext context) {
++    final colors = AppColors.of(context);
++    final title = searching
++        ? '没有匹配的人格'
++        : hasError
++            ? '无法加载人格'
++            : '还没有人格';
++    final subtitle = searching
++        ? '试试其他关键词。'
++        : hasError
++            ? '检查实例连接或权限后重试。'
++            : '当前实例没有返回可用人格。';
++    return Center(
++      child: Padding(
++        padding: const EdgeInsets.all(32),
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Icon(
++              Icons.psychology_outlined,
++              size: 40,
++              color: colors.subtle,
++            ),
++            const SizedBox(height: 12),
++            Text(
++              title,
++              style: AppTheme.serif(size: 20, color: colors.ink),
++            ),
++            const SizedBox(height: 6),
++            Text(
++              subtitle,
++              textAlign: TextAlign.center,
++              style: TextStyle(fontSize: 12, color: colors.muted),
++            ),
++            if (hasError && !searching) ...[
++              const SizedBox(height: 16),
++              OutlinedButton(
++                onPressed: onRetry,
++                child: const Text('重试'),
++              ),
++            ],
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/persona_model/presentation/chat_config_sheet.dart b/lib/features/persona_model/presentation/chat_config_sheet.dart
+index 1814fbf..db70387 100644
+--- a/lib/features/persona_model/presentation/chat_config_sheet.dart
++++ b/lib/features/persona_model/presentation/chat_config_sheet.dart
+@@ -1,5 +1,6 @@
+ import 'package:material_ui/material_ui.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:go_router/go_router.dart';
+ import 'package:oh_my_astrbot/app/providers.dart';
+ import 'package:oh_my_astrbot/app/theme/app_colors.dart';
+ import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+@@ -276,11 +277,24 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+       modelId: model?.id,
+       modelName: model?.name,
+     );
+-    await ref.read(chatControllerProvider.notifier).applySelection(selection);
+-    if (mounted) {
+-      showAppSnack(context, '配置已应用');
+-      Navigator.pop(context);
++    final error =
++        await ref.read(chatControllerProvider.notifier).applySelection(
++              selection,
++            );
++    if (!mounted) {
++      return;
++    }
++    if (error != null) {
++      showAppSnack(context, error, error: true);
++      return;
+     }
++    showAppSnack(context, '配置已应用');
++    Navigator.pop(context);
++  }
++
++  void _openPersonaManager() {
++    Navigator.pop(context);
++    context.push('/personas');
+   }
+ 
+   @override
+@@ -406,12 +420,21 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+                     const SizedBox(height: 12),
+                     SectionLabel(
+                       label: '人格',
+-                      trailing: Text(
+-                        'PERSONA',
+-                        style: AppTheme.mono(
+-                          size: 9,
+-                          letterSpacing: 0.8,
+-                          color: colors.accent,
++                      trailing: TextButton(
++                        onPressed: _openPersonaManager,
++                        style: TextButton.styleFrom(
++                          visualDensity: VisualDensity.compact,
++                          padding: EdgeInsets.zero,
++                          minimumSize: Size.zero,
++                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
++                        ),
++                        child: Text(
++                          '管理',
++                          style: TextStyle(
++                            color: colors.accent,
++                            fontSize: 12,
++                            fontWeight: FontWeight.w600,
++                          ),
+                         ),
+                       ),
+                     ),
+diff --git a/lib/features/sessions/presentation/sessions_drawer.dart b/lib/features/sessions/presentation/sessions_drawer.dart
+index a89255c..5b751a4 100644
+--- a/lib/features/sessions/presentation/sessions_drawer.dart
++++ b/lib/features/sessions/presentation/sessions_drawer.dart
+@@ -467,6 +467,15 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
+                 ),
+                 child: Column(
+                   children: [
++                    _FooterRow(
++                      icon: Icons.psychology_outlined,
++                      title: '人格管理',
++                      subtitle: '浏览、查看与应用人格',
++                      onTap: () {
++                        _close();
++                        context.push('/personas');
++                      },
++                    ),
+                     _FooterRow(
+                       icon: Icons.storefront_outlined,
+                       title: '插件市场',
+@@ -738,35 +747,44 @@ class _EmptySessions extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) {
+     final colors = AppColors.of(context);
+-    return Center(
+-      child: Padding(
+-        padding: const EdgeInsets.all(28),
+-        child: Column(
+-          mainAxisSize: MainAxisSize.min,
+-          children: [
+-            Icon(Icons.forum_outlined, size: 34, color: colors.subtle),
+-            const SizedBox(height: 10),
+-            Text(
+-              '还没有会话',
+-              style: AppTheme.serif(size: 19, color: colors.ink),
+-            ),
+-            const SizedBox(height: 4),
+-            Text(
+-              '发送第一条消息后，会话会出现在这里。',
+-              textAlign: TextAlign.center,
+-              style: TextStyle(fontSize: 11.5, color: colors.muted),
+-            ),
+-            const SizedBox(height: 14),
+-            OutlinedButton(
+-              onPressed: onNewChat,
+-              style: OutlinedButton.styleFrom(
+-                minimumSize: const Size(120, 40),
++    return LayoutBuilder(
++      builder: (context, constraints) {
++        return SingleChildScrollView(
++          child: ConstrainedBox(
++            constraints: BoxConstraints(minHeight: constraints.maxHeight),
++            child: Center(
++              child: Padding(
++                padding: const EdgeInsets.all(28),
++                child: Column(
++                  mainAxisSize: MainAxisSize.min,
++                  children: [
++                    Icon(Icons.forum_outlined, size: 34, color: colors.subtle),
++                    const SizedBox(height: 10),
++                    Text(
++                      '还没有会话',
++                      style: AppTheme.serif(size: 19, color: colors.ink),
++                    ),
++                    const SizedBox(height: 4),
++                    Text(
++                      '发送第一条消息后，会话会出现在这里。',
++                      textAlign: TextAlign.center,
++                      style: TextStyle(fontSize: 11.5, color: colors.muted),
++                    ),
++                    const SizedBox(height: 14),
++                    OutlinedButton(
++                      onPressed: onNewChat,
++                      style: OutlinedButton.styleFrom(
++                        minimumSize: const Size(120, 40),
++                      ),
++                      child: const Text('新建对话'),
++                    ),
++                  ],
++                ),
+               ),
+-              child: const Text('新建对话'),
+             ),
+-          ],
+-        ),
+-      ),
++          ),
++        );
++      },
+     );
+   }
+ }
+diff --git a/test/features/chat_config_sheet_catalog_test.dart b/test/features/chat_config_sheet_catalog_test.dart
+index 44be1f8..47a1b8e 100644
+--- a/test/features/chat_config_sheet_catalog_test.dart
++++ b/test/features/chat_config_sheet_catalog_test.dart
+@@ -3,6 +3,7 @@ import 'dart:convert';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:flutter_test/flutter_test.dart';
++import 'package:go_router/go_router.dart';
+ import 'package:oh_my_astrbot/app/providers.dart';
+ import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+ import 'package:oh_my_astrbot/core/auth/auth_models.dart';
+@@ -10,6 +11,7 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
+ import 'package:oh_my_astrbot/core/models/server_profile.dart';
+ import 'package:oh_my_astrbot/core/network/api_client.dart';
+ import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
++import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+ import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
+ import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+@@ -55,6 +57,16 @@ class _SeededCatalog extends PersonaCatalog {
+   Future<void> load({bool force = false}) async {}
+ }
+ 
++class _FailingApplyChat extends ChatController {
++  _FailingApplyChat(super.ref, super.bootstrap);
++
++  @override
++  Future<String?> applySelection(ChatSelection selection) async {
++    state = state.copyWith(selection: selection);
++    return '人格已选中，但应用失败：当前会话尚未建立，请先发送一条消息后再切换人格。';
++  }
++}
++
+ void main() {
+   const profile = ServerProfile(
+     id: 'p1',
+@@ -108,4 +120,125 @@ void main() {
+     expect(find.text('Writer Chip'), findsOneWidget);
+     expect(client.fetchPersonasCalls, 0);
+   });
++
++  testWidgets('sheet apply failure snacks error and stays open', (tester) async {
++    SharedPreferences.setMockInitialValues({
++      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
++      'astrbot_active_profile_v1': 'p1',
++    });
++    final bootstrap = await AppBootstrap.load();
++    final client = _SheetClient();
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          apiClientProvider.overrideWith((ref) async => client),
++          chatControllerProvider.overrideWith(
++            (ref) => _FailingApplyChat(ref, bootstrap),
++          ),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              const [
++                PersonaInfo(
++                  id: 'writer',
++                  name: 'Writer Chip',
++                  systemPrompt: 'write',
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: MaterialApp(
++          theme: AppTheme.light,
++          home: const Scaffold(body: ChatConfigSheet()),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.text('Writer Chip'));
++    await tester.pump();
++    await tester.tap(find.text('应用配置'));
++    await tester.pumpAndSettle();
++
++    expect(find.textContaining('当前会话尚未建立'), findsOneWidget);
++    expect(find.text('配置已应用'), findsNothing);
++    expect(find.text('应用配置'), findsOneWidget);
++  });
++
++  testWidgets('sheet 管理 pops then opens /personas', (tester) async {
++    SharedPreferences.setMockInitialValues({
++      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
++      'astrbot_active_profile_v1': 'p1',
++    });
++    final bootstrap = await AppBootstrap.load();
++    final client = _SheetClient();
++    final router = GoRouter(
++      initialLocation: '/chat',
++      routes: [
++        GoRoute(
++          path: '/chat',
++          builder: (context, state) => Scaffold(
++            body: Center(
++              child: TextButton(
++                onPressed: () => showModalBottomSheet<void>(
++                  context: context,
++                  isScrollControlled: true,
++                  builder: (_) => const SizedBox(
++                    height: 480,
++                    child: ChatConfigSheet(),
++                  ),
++                ),
++                child: const Text('打开配置'),
++              ),
++            ),
++          ),
++        ),
++        GoRoute(
++          path: '/personas',
++          builder: (context, state) => const Scaffold(
++            body: Text('personas-stub'),
++          ),
++        ),
++      ],
++    );
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          apiClientProvider.overrideWith((ref) async => client),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              const [
++                PersonaInfo(
++                  id: 'writer',
++                  name: 'Writer Chip',
++                  systemPrompt: 'write',
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: MaterialApp.router(
++          theme: AppTheme.light,
++          routerConfig: router,
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.text('打开配置'));
++    await tester.pumpAndSettle();
++    expect(find.text('管理'), findsOneWidget);
++
++    await tester.tap(find.text('管理'));
++    await tester.pumpAndSettle();
++
++    expect(find.text('personas-stub'), findsOneWidget);
++    expect(find.text('对话配置'), findsNothing);
++  });
+ }
+diff --git a/test/features/persona_manager_screens_test.dart b/test/features/persona_manager_screens_test.dart
+new file mode 100644
+index 0000000..7f17d05
+--- /dev/null
++++ b/test/features/persona_manager_screens_test.dart
+@@ -0,0 +1,340 @@
++import 'dart:convert';
++
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:go_router/go_router.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:oh_my_astrbot/app/providers.dart';
++import 'package:oh_my_astrbot/app/theme/app_theme.dart';
++import 'package:oh_my_astrbot/core/auth/auth_models.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/core/models/server_profile.dart';
++import 'package:oh_my_astrbot/core/network/api_client.dart';
++import 'package:oh_my_astrbot/core/network/api_exception.dart';
++import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
++import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
++import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
++import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++class _TokenProvider implements AccessTokenProvider {
++  @override
++  Future<String> accessToken({bool forceRefresh = false}) async => 'test-token';
++}
++
++class _ApplyClient extends AstrBotApiClient {
++  _ApplyClient({this.applyError})
++      : super(
++          profile: const ServerProfile(
++            id: 'p1',
++            name: 'Home',
++            baseUrl: 'http://127.0.0.1:6185',
++            username: 'admin',
++          ),
++          tokenProvider: _TokenProvider(),
++        );
++
++  final String? applyError;
++  int applyCalls = 0;
++  String? lastConversationId;
++
++  @override
++  Future<void> applyPersona({
++    required String personaId,
++    String? conversationId,
++    String? umo,
++    String? profileId,
++  }) async {
++    applyCalls += 1;
++    lastConversationId = conversationId;
++    final error = applyError;
++    if (error != null) {
++      throw ApiException(message: error);
++    }
++  }
++}
++
++class _SeededCatalog extends PersonaCatalog {
++  _SeededCatalog(
++    super.ref, {
++    List<PersonaInfo> personas = const [],
++    String? error,
++    bool loading = false,
++  }) {
++    state = PersonaCatalogState(
++      personas: personas,
++      error: error,
++      loading: loading,
++    );
++  }
++
++  @override
++  Future<void> load({bool force = false}) async {}
++}
++
++const _profile = ServerProfile(
++  id: 'p1',
++  name: 'Home',
++  baseUrl: 'http://127.0.0.1:6185',
++  username: 'admin',
++);
++
++const _fullPrompt = 'You are a careful reviewer. Never truncate this prompt.';
++
++Future<AppBootstrap> _bootstrap() async {
++  SharedPreferences.setMockInitialValues({
++    'astrbot_profiles_v1': jsonEncode([_profile.toJson()]),
++    'astrbot_active_profile_v1': _profile.id,
++  });
++  return AppBootstrap.load();
++}
++
++void main() {
++  testWidgets('persona list shows empty state', (tester) async {
++    final bootstrap = await _bootstrap();
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(ref),
++          ),
++        ],
++        child: MaterialApp(
++          theme: AppTheme.light,
++          home: const PersonaListScreen(),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    expect(find.text('还没有人格'), findsOneWidget);
++    expect(find.text('当前实例没有返回可用人格。'), findsOneWidget);
++  });
++
++  testWidgets('persona list shows catalog error', (tester) async {
++    final bootstrap = await _bootstrap();
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              error: 'Scope persona 不可用',
++            ),
++          ),
++        ],
++        child: MaterialApp(
++          theme: AppTheme.light,
++          home: const PersonaListScreen(),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    expect(find.text('Scope persona 不可用'), findsOneWidget);
++    expect(find.text('无法加载人格'), findsOneWidget);
++  });
++
++  testWidgets('persona detail shows full system prompt from catalog',
++      (tester) async {
++    final bootstrap = await _bootstrap();
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              personas: const [
++                PersonaInfo(
++                  id: 'reviewer',
++                  name: 'Reviewer',
++                  systemPrompt: _fullPrompt,
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: const MaterialApp(
++          home: PersonaDetailScreen(personaId: 'reviewer'),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    expect(find.text('Reviewer'), findsWidgets);
++    expect(find.text(_fullPrompt), findsOneWidget);
++    expect(find.text('应用到当前对话'), findsOneWidget);
++    expect(find.text('创建'), findsNothing);
++    expect(find.byType(FloatingActionButton), findsNothing);
++  });
++
++  testWidgets('detail apply failure snacks error not success', (tester) async {
++    final bootstrap = await _bootstrap();
++    final client = _ApplyClient(
++      applyError: '当前会话尚未建立，请先发送一条消息后再切换人格。',
++    );
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          apiClientProvider.overrideWith((ref) async => client),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              personas: const [
++                PersonaInfo(
++                  id: 'reviewer',
++                  name: 'Reviewer',
++                  systemPrompt: _fullPrompt,
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: MaterialApp(
++          theme: AppTheme.light,
++          home: const Scaffold(
++            body: PersonaDetailScreen(personaId: 'reviewer'),
++          ),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.text('应用到当前对话'));
++    await tester.pumpAndSettle();
++
++    expect(client.applyCalls, 1);
++    expect(
++      find.textContaining('当前会话尚未建立'),
++      findsOneWidget,
++    );
++    expect(find.text('配置已应用'), findsNothing);
++  });
++
++  test('applySelection returns error when persona bind fails', () async {
++    final bootstrap = await _bootstrap();
++    final client = _ApplyClient(
++      applyError: '当前会话尚未建立，请先发送一条消息后再切换人格。',
++    );
++    final container = ProviderContainer(
++      overrides: [
++        bootstrapProvider.overrideWithValue(bootstrap),
++        apiClientProvider.overrideWith((ref) async => client),
++      ],
++    );
++    addTearDown(container.dispose);
++
++    final error = await container.read(chatControllerProvider.notifier).applySelection(
++          const ChatSelection(
++            personaId: 'reviewer',
++            personaName: 'Reviewer',
++          ),
++        );
++
++    expect(error, contains('当前会话尚未建立'));
++    expect(client.applyCalls, 1);
++    expect(
++      container.read(chatControllerProvider).error,
++      contains('当前会话尚未建立'),
++    );
++  });
++
++  test('applySelection succeeds when conversation exists', () async {
++    final bootstrap = await _bootstrap();
++    final client = _ApplyClient();
++    final container = ProviderContainer(
++      overrides: [
++        bootstrapProvider.overrideWithValue(bootstrap),
++        apiClientProvider.overrideWith((ref) async => client),
++      ],
++    );
++    addTearDown(container.dispose);
++
++    final controller = container.read(chatControllerProvider.notifier);
++    controller.state = controller.state.copyWith(conversationId: 'conv-1');
++
++    final error = await controller.applySelection(
++      const ChatSelection(
++        personaId: 'reviewer',
++        personaName: 'Reviewer',
++      ),
++    );
++
++    expect(error, isNull);
++    expect(client.applyCalls, 1);
++    expect(client.lastConversationId, 'conv-1');
++  });
++
++  testWidgets('list search filters locally and opens detail route',
++      (tester) async {
++    final bootstrap = await _bootstrap();
++    final router = GoRouter(
++      initialLocation: '/personas',
++      routes: [
++        GoRoute(
++          path: '/personas',
++          builder: (context, state) => const PersonaListScreen(),
++        ),
++        GoRoute(
++          path: '/personas/detail',
++          builder: (context, state) => PersonaDetailScreen(
++            personaId: state.uri.queryParameters['id'] ?? '',
++          ),
++        ),
++      ],
++    );
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              personas: const [
++                PersonaInfo(
++                  id: 'writer',
++                  name: 'Writer',
++                  systemPrompt: 'write carefully',
++                ),
++                PersonaInfo(
++                  id: 'coder',
++                  name: 'Coder',
++                  systemPrompt: 'ship small diffs',
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: MaterialApp.router(
++          theme: AppTheme.light,
++          routerConfig: router,
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++
++    expect(find.text('Writer'), findsOneWidget);
++    expect(find.text('Coder'), findsOneWidget);
++
++    await tester.enterText(find.byType(TextField), 'coder');
++    await tester.pumpAndSettle();
++
++    expect(find.text('Coder'), findsOneWidget);
++    expect(find.text('Writer'), findsNothing);
++
++    await tester.tap(find.text('Coder'));
++    await tester.pumpAndSettle();
++
++    expect(find.text('ship small diffs'), findsOneWidget);
++  });
++}
+diff --git a/test/features/sessions_drawer_menu_test.dart b/test/features/sessions_drawer_menu_test.dart
+index 20ee5d2..0c01e92 100644
+--- a/test/features/sessions_drawer_menu_test.dart
++++ b/test/features/sessions_drawer_menu_test.dart
+@@ -22,7 +22,7 @@ class _SilentSessionsController extends SessionsController {
+ }
+ 
+ void main() {
+-  testWidgets('drawer shows plugin market above ops and opens market',
++  testWidgets('drawer shows persona manager above market and opens it',
+       (tester) async {
+     const profile = ServerProfile(
+       id: 'profile-menu',
+@@ -59,6 +59,12 @@ void main() {
+             ),
+           ),
+         ),
++        GoRoute(
++          path: '/personas',
++          builder: (context, state) => const Scaffold(
++            body: Text('personas-stub'),
++          ),
++        ),
+         GoRoute(
+           path: '/market',
+           builder: (context, state) => const Scaffold(
+@@ -93,13 +99,15 @@ void main() {
+     await tester.tap(find.text('打开抽屉'));
+     await tester.pumpAndSettle();
+ 
++    final personaY = tester.getTopLeft(find.text('人格管理')).dy;
+     final marketY = tester.getTopLeft(find.text('插件市场')).dy;
+     final opsY = tester.getTopLeft(find.text('轻运维')).dy;
++    expect(personaY, lessThan(marketY));
+     expect(marketY, lessThan(opsY));
+ 
+-    await tester.tap(find.text('插件市场'));
++    await tester.tap(find.text('人格管理'));
+     await tester.pumpAndSettle();
+ 
+-    expect(find.text('market-stub'), findsOneWidget);
++    expect(find.text('personas-stub'), findsOneWidget);
+   });
+ }
