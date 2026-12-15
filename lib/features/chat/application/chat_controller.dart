@@ -1737,11 +1737,13 @@ class ChatController extends StateNotifier<ChatState> {
     }
   }
 
-  Future<void> applySelection(ChatSelection selection) async {
+  /// Applies [selection] to local state and, when a persona is set, to the
+  /// server. Returns `null` on success, or a user-facing error string.
+  Future<String?> applySelection(ChatSelection selection) async {
     state = state.copyWith(selection: selection, clearError: true);
     final currentProfile = profile;
     if (currentProfile == null) {
-      return;
+      return selection.personaId == null ? null : '尚未配置可用的实例。';
     }
     await _ref.read(profilesControllerProvider.notifier).updateProfile(
           currentProfile.copyWith(
@@ -1751,19 +1753,24 @@ class ChatController extends StateNotifier<ChatState> {
           ),
         );
 
-    if (selection.personaId != null) {
-      final client = await _client();
-      if (client == null) {
-        return;
-      }
-      try {
-        await client.applyPersona(
-          personaId: selection.personaId!,
-          conversationId: state.conversationId ?? state.session?.id,
-        );
-      } on ApiException catch (error) {
-        state = state.copyWith(error: '人格已选中，但应用失败：${error.message}');
-      }
+    final personaId = selection.personaId;
+    if (personaId == null) {
+      return null;
+    }
+    final client = await _client();
+    if (client == null) {
+      return '尚未配置可用的实例。';
+    }
+    try {
+      await client.applyPersona(
+        personaId: personaId,
+        conversationId: state.conversationId ?? state.session?.id,
+      );
+      return null;
+    } on ApiException catch (error) {
+      final message = '人格已选中，但应用失败：${error.message}';
+      state = state.copyWith(error: message);
+      return message;
     }
   }
 

@@ -11,6 +11,8 @@ import 'package:oh_my_astrbot/features/market/presentation/plugin_detail_screen.
 import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.dart';
 import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart';
 import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
 import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
 
 /// The conversation surface owns the IME. A page slide would compete with the
@@ -76,6 +78,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'market-detail',
         builder: (context, state) => PluginDetailScreen(
           marketKey: state.uri.queryParameters['key'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/personas',
+        name: 'personas',
+        builder: (context, state) => const PersonaListScreen(),
+      ),
+      GoRoute(
+        path: '/personas/detail',
+        name: 'personas-detail',
+        builder: (context, state) => PersonaDetailScreen(
+          personaId: state.uri.queryParameters['id'] ?? '',
         ),
       ),
       GoRoute(

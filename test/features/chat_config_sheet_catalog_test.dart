@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/auth/auth_models.dart';
@@ -10,6 +11,7 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
+import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
 import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,6 +55,16 @@ class _SeededCatalog extends PersonaCatalog {
 
   @override
   Future<void> load({bool force = false}) async {}
+}
+
+class _FailingApplyChat extends ChatController {
+  _FailingApplyChat(super.ref, super.bootstrap);
+
+  @override
+  Future<String?> applySelection(ChatSelection selection) async {
+    state = state.copyWith(selection: selection);
+    return '人格已选中，但应用失败：当前会话尚未建立，请先发送一条消息后再切换人格。';
+  }
 }
 
 void main() {
@@ -107,5 +119,126 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Writer Chip'), findsOneWidget);
     expect(client.fetchPersonasCalls, 0);
+  });
+
+  testWidgets('sheet apply failure snacks error and stays open', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    final bootstrap = await AppBootstrap.load();
+    final client = _SheetClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          chatControllerProvider.overrideWith(
+            (ref) => _FailingApplyChat(ref, bootstrap),
+          ),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              const [
+                PersonaInfo(
+                  id: 'writer',
+                  name: 'Writer Chip',
+                  systemPrompt: 'write',
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: ChatConfigSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Writer Chip'));
+    await tester.pump();
+    await tester.tap(find.text('应用配置'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('当前会话尚未建立'), findsOneWidget);
+    expect(find.text('配置已应用'), findsNothing);
+    expect(find.text('应用配置'), findsOneWidget);
+  });
+
+  testWidgets('sheet 管理 pops then opens /personas', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    final bootstrap = await AppBootstrap.load();
+    final client = _SheetClient();
+    final router = GoRouter(
+      initialLocation: '/chat',
+      routes: [
+        GoRoute(
+          path: '/chat',
+          builder: (context, state) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => const SizedBox(
+                    height: 480,
+                    child: ChatConfigSheet(),
+                  ),
+                ),
+                child: const Text('打开配置'),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/personas',
+          builder: (context, state) => const Scaffold(
+            body: Text('personas-stub'),
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              const [
+                PersonaInfo(
+                  id: 'writer',
+                  name: 'Writer Chip',
+                  systemPrompt: 'write',
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.light,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('打开配置'));
+    await tester.pumpAndSettle();
+    expect(find.text('管理'), findsOneWidget);
+
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('personas-stub'), findsOneWidget);
+    expect(find.text('对话配置'), findsNothing);
   });
 }

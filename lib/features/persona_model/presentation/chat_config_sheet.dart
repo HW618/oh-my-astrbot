@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
@@ -276,11 +277,24 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       modelId: model?.id,
       modelName: model?.name,
     );
-    await ref.read(chatControllerProvider.notifier).applySelection(selection);
-    if (mounted) {
-      showAppSnack(context, '配置已应用');
-      Navigator.pop(context);
+    final error =
+        await ref.read(chatControllerProvider.notifier).applySelection(
+              selection,
+            );
+    if (!mounted) {
+      return;
     }
+    if (error != null) {
+      showAppSnack(context, error, error: true);
+      return;
+    }
+    showAppSnack(context, '配置已应用');
+    Navigator.pop(context);
+  }
+
+  void _openPersonaManager() {
+    Navigator.pop(context);
+    context.push('/personas');
   }
 
   @override
@@ -406,12 +420,21 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                     const SizedBox(height: 12),
                     SectionLabel(
                       label: '人格',
-                      trailing: Text(
-                        'PERSONA',
-                        style: AppTheme.mono(
-                          size: 9,
-                          letterSpacing: 0.8,
-                          color: colors.accent,
+                      trailing: TextButton(
+                        onPressed: _openPersonaManager,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          '管理',
+                          style: TextStyle(
+                            color: colors.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
