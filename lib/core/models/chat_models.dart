@@ -442,7 +442,8 @@ class ChatMessage {
   List<ImagePart> get imageParts =>
       _cachedImageParts ??= parts.whereType<ImagePart>().toList();
 
-  List<ArtifactDocument> get artifacts => _cachedArtifacts ??= _computeArtifacts();
+  List<ArtifactDocument> get artifacts =>
+      _cachedArtifacts ??= _computeArtifacts();
 
   List<ArtifactDocument> _computeArtifacts() {
     final embedded = <ArtifactDocument>[];
@@ -847,38 +848,97 @@ class PersonaInfo {
   const PersonaInfo({
     required this.id,
     required this.name,
+    this.systemPrompt,
     this.description,
+    this.beginDialogs = const [],
+    this.tools,
+    this.skills,
+    this.folderId,
     this.emoji,
+    this.sortOrder,
+    this.createdAt,
+    this.updatedAt,
   });
 
   final String id;
   final String name;
+  final String? systemPrompt;
   final String? description;
+  final List<String> beginDialogs;
+  final List<String>? tools;
+  final List<String>? skills;
+  final String? folderId;
   final String? emoji;
+  final int? sortOrder;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   static final RegExp _personaWhitespace = RegExp(r'\s+');
 
+  String get promptPreview {
+    final source =
+        (systemPrompt ?? '').replaceAll(_personaWhitespace, ' ').trim();
+    if (source.isEmpty) {
+      return '';
+    }
+    if (source.length <= 80) {
+      return source;
+    }
+    return '${source.substring(0, 79)}…';
+  }
+
   factory PersonaInfo.fromJson(Map<String, dynamic> json) {
-    final description = (json['description'] ??
-            json['desc'] ??
-            json['system_prompt'])
-        ?.toString()
-        .replaceAll(_personaWhitespace, ' ')
-        .trim();
+    final rawPrompt = json['system_prompt']?.toString();
+    final systemPrompt =
+        rawPrompt == null || rawPrompt.isEmpty ? null : rawPrompt;
+
+    final rawDescription =
+        (json['description'] ?? json['desc'])?.toString().trim();
+    final description = rawDescription == null || rawDescription.isEmpty
+        ? null
+        : rawDescription;
+
     return PersonaInfo(
-      id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
-      name: (json['name'] ??
-              json['persona_name'] ??
-              json['persona_id'] ??
-              '人格')
+      id: (json['persona_id'] ?? json['id'] ?? json['name'] ?? '').toString(),
+      name: (json['name'] ?? json['persona_name'] ?? json['persona_id'] ?? '人格')
           .toString(),
-      description: description == null || description.isEmpty
-          ? null
-          : (description.length > 80
-              ? '${description.substring(0, 80)}…'
-              : description),
+      systemPrompt: systemPrompt,
+      description: description,
+      beginDialogs: _stringList(json['begin_dialogs']) ?? const [],
+      tools: _nullableStringList(json['tools']),
+      skills: _nullableStringList(json['skills']),
+      folderId: json['folder_id']?.toString(),
       emoji: json['emoji']?.toString(),
+      sortOrder: json['sort_order'] is num
+          ? (json['sort_order'] as num).toInt()
+          : int.tryParse(json['sort_order']?.toString() ?? ''),
+      createdAt: _parseDate(json['created_at']),
+      updatedAt: _parseDate(json['updated_at']),
     );
+  }
+
+  static List<String>? _stringList(dynamic value) {
+    if (value is! List) {
+      return null;
+    }
+    return [
+      for (final item in value)
+        if (item != null) item.toString(),
+    ];
+  }
+
+  static List<String>? _nullableStringList(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+    return _stringList(value) ?? const [];
+  }
+
+  static DateTime? _parseDate(dynamic value) {
+    if (value is String && value.isNotEmpty) {
+      return DateTime.tryParse(value);
+    }
+    return null;
   }
 }
 
@@ -962,12 +1022,11 @@ class ProviderInfo {
     return ProviderInfo(
       id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '').toString(),
       name: name.isEmpty ? 'Provider' : name,
-      sourceId: (json['provider_source_id'] ?? json['provider_id'] ?? '')
-          .toString(),
+      sourceId:
+          (json['provider_source_id'] ?? json['provider_id'] ?? '').toString(),
       models: (json['models'] as List? ?? const [])
           .whereType<Map>()
-          .map(
-              (model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
+          .map((model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
           .toList(),
     );
   }

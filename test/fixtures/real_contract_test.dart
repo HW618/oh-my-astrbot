@@ -181,7 +181,9 @@ void main() {
     expect(personas, hasLength(1));
     expect(personas.single.id, '<persona_id>-38');
     expect(personas.single.name, '<persona_id>-38');
-    expect(personas.single.description, '<system_prompt>');
+    expect(personas.single.systemPrompt, '<system_prompt>');
+    expect(personas.single.description, isNull);
+    expect(personas.single.promptPreview, '<system_prompt>');
   });
 
   test('parses real providers with provider and model fields', () async {
@@ -248,8 +250,7 @@ void main() {
     expect(bots.first.name, '<bot_ids>');
   });
 
-  test('applies platform running status and reads the stats summary',
-      () async {
+  test('applies platform running status and reads the stats summary', () async {
     final bots = await client.fetchBots();
     final stats = await client.fetchBotStats();
     final withStatus = applyPlatformStatus(bots, stats);
