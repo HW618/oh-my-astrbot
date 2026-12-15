@@ -149,7 +149,8 @@ flowchart LR
 - **顶部状态胶囊**：显示当前生效的 Config Profile / Persona / 模型状态，点击弹出 BottomSheet。
 - **多层级切换能力**：
   - **Config Profile 切换**（`GET /api/v1/config-profiles` / `GET /api/v1/chat/configs`）：发送对话时通过 `config_id` / `config_name` 切换整套配置组合（最原生、零副作用）。
-  - **Persona 与会话规则调整**：拉取 `GET /api/v1/personas`（`scope=persona`），通过 `PATCH /api/v1/conversations/{conversation_id}`（`persona_id`）或 `POST /api/v1/sessions/rules`（`scope=data`）应用到当前会话。
+  - **Persona 浏览与应用（P0-A）**：拉取 `GET /api/v1/personas`（`scope=persona`），在人格管理中查看详情（完整 `system_prompt`，不以截断写入 description），通过 `PATCH /api/v1/conversations/{conversation_id}`（`persona_id`）或 `POST /api/v1/sessions/rules`（`scope=data`）应用到当前会话。无会话时须显式失败或标记 pending，不得伪造成功。
+  - **Persona 写操作（P0-B，能力门控）**：创建 / 编辑 / 复制 / 删除仅在实例探测证明写 API 可用后开放；未探测或探测为只读时隐藏写入口。
   - **单次重生成换模型**：在“重新生成”菜单中拉取 `GET /api/v1/providers` 与 `GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`），直接传入 `selected_provider` 与 `selected_model` 对比不同模型回答。
 
 ### FR-07：轻量 Artifact 沙箱预览（M2）
