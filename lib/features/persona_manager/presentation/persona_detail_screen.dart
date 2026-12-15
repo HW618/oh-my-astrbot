@@ -58,7 +58,7 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
       modelId: current.modelId,
       modelName: current.modelName,
     );
-    final error =
+    final result =
         await ref.read(chatControllerProvider.notifier).applySelection(
               selection,
             );
@@ -66,8 +66,12 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
       return;
     }
     setState(() => _applying = false);
-    if (error != null) {
-      showAppSnack(context, error, error: true);
+    if (result.isFailure) {
+      showAppSnack(context, result.message ?? '配置应用失败', error: true);
+      return;
+    }
+    if (result.isPending) {
+      showAppSnack(context, result.message ?? '人格已本地选中');
       return;
     }
     showAppSnack(context, '配置已应用');

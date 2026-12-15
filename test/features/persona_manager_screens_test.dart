@@ -61,11 +61,13 @@ class _SeededCatalog extends PersonaCatalog {
     List<PersonaInfo> personas = const [],
     String? error,
     bool loading = false,
+    String? loadedProfileId = 'p1',
   }) {
     state = PersonaCatalogState(
       personas: personas,
       error: error,
       loading: loading,
+      loadedProfileId: personas.isEmpty ? null : loadedProfileId,
     );
   }
 
@@ -175,11 +177,10 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
-  testWidgets('detail apply failure snacks error not success', (tester) async {
+  testWidgets('detail apply without conversation snacks pending not success',
+      (tester) async {
     final bootstrap = await _bootstrap();
-    final client = _ApplyClient(
-      applyError: '当前会话尚未建立，请先发送一条消息后再切换人格。',
-    );
+    final client = _ApplyClient();
 
     await tester.pumpWidget(
       ProviderScope(
@@ -212,19 +213,15 @@ void main() {
     await tester.tap(find.text('应用到当前对话'));
     await tester.pumpAndSettle();
 
-    expect(client.applyCalls, 1);
-    expect(
-      find.textContaining('当前会话尚未建立'),
-      findsOneWidget,
-    );
+    expect(client.applyCalls, 0);
+    expect(find.textContaining('发送首条消息'), findsOneWidget);
     expect(find.text('配置已应用'), findsNothing);
   });
 
-  test('applySelection returns error when persona bind fails', () async {
+  test('applySelection is pending without conversation and keeps persona',
+      () async {
     final bootstrap = await _bootstrap();
-    final client = _ApplyClient(
-      applyError: '当前会话尚未建立，请先发送一条消息后再切换人格。',
-    );
+    final client = _ApplyClient();
     final container = ProviderContainer(
       overrides: [
         bootstrapProvider.overrideWithValue(bootstrap),
@@ -233,19 +230,55 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final error = await container.read(chatControllerProvider.notifier).applySelection(
-          const ChatSelection(
-            personaId: 'reviewer',
-            personaName: 'Reviewer',
-          ),
-        );
+    final result =
+        await container.read(chatControllerProvider.notifier).applySelection(
+              const ChatSelection(
+                personaId: 'reviewer',
+                personaName: 'Reviewer',
+              ),
+            );
 
-    expect(error, contains('当前会话尚未建立'));
-    expect(client.applyCalls, 1);
+    expect(result.isPending, isTrue);
+    expect(result.message, contains('发送首条消息'));
+    expect(client.applyCalls, 0);
     expect(
-      container.read(chatControllerProvider).error,
-      contains('当前会话尚未建立'),
+      container.read(chatControllerProvider).selection.personaId,
+      'reviewer',
     );
+  });
+
+  test('applySelection rolls back persona when conversation bind fails',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient(applyError: '服务器拒绝');
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'conv-1',
+      selection: const ChatSelection(
+        personaId: 'old',
+        personaName: 'Old',
+      ),
+    );
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+
+    expect(result.isFailure, isTrue);
+    expect(result.message, contains('服务器拒绝'));
+    expect(client.applyCalls, 1);
+    expect(controller.state.selection.personaId, 'old');
   });
 
   test('applySelection succeeds when conversation exists', () async {
@@ -262,14 +295,14 @@ void main() {
     final controller = container.read(chatControllerProvider.notifier);
     controller.state = controller.state.copyWith(conversationId: 'conv-1');
 
-    final error = await controller.applySelection(
+    final result = await controller.applySelection(
       const ChatSelection(
         personaId: 'reviewer',
         personaName: 'Reviewer',
       ),
     );
 
-    expect(error, isNull);
+    expect(result.kind, ApplySelectionKind.success);
     expect(client.applyCalls, 1);
     expect(client.lastConversationId, 'conv-1');
   });

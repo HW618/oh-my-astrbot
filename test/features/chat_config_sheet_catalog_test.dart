@@ -49,8 +49,11 @@ class _SheetClient extends AstrBotApiClient {
 }
 
 class _SeededCatalog extends PersonaCatalog {
-  _SeededCatalog(super.ref, List<PersonaInfo> seed) {
-    state = PersonaCatalogState(personas: seed);
+  _SeededCatalog(super.ref, List<PersonaInfo> seed, {String? profileId}) {
+    state = PersonaCatalogState(
+      personas: seed,
+      loadedProfileId: profileId ?? 'p1',
+    );
   }
 
   @override
@@ -61,9 +64,9 @@ class _FailingApplyChat extends ChatController {
   _FailingApplyChat(super.ref, super.bootstrap);
 
   @override
-  Future<String?> applySelection(ChatSelection selection) async {
+  Future<ApplySelectionResult> applySelection(ChatSelection selection) async {
     state = state.copyWith(selection: selection);
-    return '人格已选中，但应用失败：当前会话尚未建立，请先发送一条消息后再切换人格。';
+    return const ApplySelectionResult.failure('人格应用失败：服务器拒绝');
   }
 }
 
@@ -163,7 +166,7 @@ void main() {
     await tester.tap(find.text('应用配置'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('当前会话尚未建立'), findsOneWidget);
+    expect(find.textContaining('服务器拒绝'), findsOneWidget);
     expect(find.text('配置已应用'), findsNothing);
     expect(find.text('应用配置'), findsOneWidget);
   });

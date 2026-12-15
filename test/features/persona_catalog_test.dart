@@ -197,6 +197,66 @@ void main() {
     expect(state.error, '尚未配置可用的实例。');
   });
 
+  test('active profile change clears stale personas immediately', () async {
+    const profile2 = ServerProfile(
+      id: 'p2',
+      name: 'Work',
+      baseUrl: 'http://127.0.0.1:6186',
+      username: 'admin',
+    );
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson(), profile2.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    bootstrap = await AppBootstrap.load();
+
+    final client = _FakePersonaClient(
+      personas: [
+        PersonaInfo.fromJson({
+          'persona_id': 'from-p1',
+          'name': 'P1',
+          'system_prompt': 'a',
+        }),
+      ],
+    );
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+
+    await container.read(personaCatalogProvider.notifier).load();
+    expect(
+      container.read(personaCatalogProvider).personas.single.id,
+      'from-p1',
+    );
+
+    final gate = Completer<void>();
+    client
+      ..gate = gate
+      ..personas = [
+        PersonaInfo.fromJson({
+          'persona_id': 'from-p2',
+          'name': 'P2',
+          'system_prompt': 'b',
+        }),
+      ];
+
+    await container.read(profilesControllerProvider.notifier).setActive('p2');
+    await Future<void>.delayed(Duration.zero);
+
+    final mid = container.read(personaCatalogProvider);
+    expect(mid.personas, isEmpty);
+    expect(mid.loading, isTrue);
+    expect(mid.loadedProfileId, isNull);
+
+    gate.complete();
+    for (var i = 0; i < 40 && container.read(personaCatalogProvider).loading; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    final after = container.read(personaCatalogProvider);
+    expect(after.personas.single.id, 'from-p2');
+    expect(after.loadedProfileId, 'p2');
+  });
+
   test('profile switch during in-flight load starts a new fetch', () async {
     const profile2 = ServerProfile(
       id: 'p2',

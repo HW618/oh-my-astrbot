@@ -135,11 +135,12 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
    - **重生成/子线程临时换模型**：直接传 `selected_provider` 与 `selected_model`（`scope=chat`）。
-3. **客户端 `applyPersona` 合同（当前 live 代码）**：
+3. **客户端 `applyPersona` / `applySelection` 合同（当前 live 代码）**：
    - 有 `conversationId`（或会话 `session.id`）时：`PATCH /conversations/{id}`，body `{persona_id}`，**不**附带 `?user_id=`（待 Task 0 证明后再加）。
-   - 仅有 `umo` 时：`POST /sessions/rules`（`umo` + `rule_key=persona_id` + `rule_value`）。
-   - 两者皆无：抛出 `ApiException`（文案：当前会话尚未建立…）。UI 必须展示失败，不得只 snack「配置已应用」。
-   - `ChatController.applySelection` 返回 `Future<String?>`：`null` 成功，非空为可直接展示的错误。
+   - 仅有 `umo` 时：`POST /sessions/rules`（`umo` + `rule_key=persona_id` + `rule_value`）。Chat 状态目前没有 `umo`，所以 UI apply 不会走这条路径。
+   - 两者皆无：`applySelection` 返回 **pending**（本地保留人格，文案：将在发送首条消息后生效），**不**调用网络。`send()` 在 `createSession` 之后用新会话 id 再 `applyPersona`。
+   - 有会话但 PATCH 失败：回滚本地 persona 到应用前，返回 **failure**。不得只 snack「配置已应用」。
+   - `ChatController.applySelection` 返回 `ApplySelectionResult`：`success` / `pending` / `failure`。
 
 ### 2.5 轻运维面板（M3）
 

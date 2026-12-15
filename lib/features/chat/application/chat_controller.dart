@@ -14,6 +14,37 @@ import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 import 'package:oh_my_astrbot/core/storage/pending_run_store.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
 
+/// Outcome of [ChatController.applySelection].
+enum ApplySelectionKind {
+  /// Server bind succeeded, or no persona was requested.
+  success,
+
+  /// Persona kept locally; bind waits until a conversation exists.
+  pending,
+
+  /// Bind failed; persona selection was rolled back when a conversation existed.
+  failure,
+}
+
+class ApplySelectionResult {
+  const ApplySelectionResult._(this.kind, this.message);
+
+  const ApplySelectionResult.success()
+      : this._(ApplySelectionKind.success, null);
+
+  const ApplySelectionResult.pending(String message)
+      : this._(ApplySelectionKind.pending, message);
+
+  const ApplySelectionResult.failure(String message)
+      : this._(ApplySelectionKind.failure, message);
+
+  final ApplySelectionKind kind;
+  final String? message;
+
+  bool get isFailure => kind == ApplySelectionKind.failure;
+  bool get isPending => kind == ApplySelectionKind.pending;
+}
+
 /// How the UI should present an in-flight recovery.
 enum ChatRecoveryPhase {
   /// No recovery is running.
@@ -556,8 +587,17 @@ class ChatController extends StateNotifier<ChatState> {
         return;
       }
       session = created.copyWith(title: '新对话', updatedAt: DateTime.now());
-      state = state.copyWith(session: session, clearError: true);
+      state = state.copyWith(
+        session: session,
+        conversationId: session.id,
+        clearError: true,
+      );
       _ref.read(sessionsControllerProvider.notifier).upsertSession(session);
+    }
+
+    // Flush a pending local persona bind now that a conversation id exists.
+    if (!await _flushPendingPersona(client, session.id)) {
+      return;
     }
 
     final now = DateTime.now();
@@ -1738,12 +1778,19 @@ class ChatController extends StateNotifier<ChatState> {
   }
 
   /// Applies [selection] to local state and, when a persona is set, to the
-  /// server. Returns `null` on success, or a user-facing error string.
-  Future<String?> applySelection(ChatSelection selection) async {
+  /// server. Pending means the persona is kept locally until first send.
+  Future<ApplySelectionResult> applySelection(ChatSelection selection) async {
+    final previous = state.selection;
     state = state.copyWith(selection: selection, clearError: true);
     final currentProfile = profile;
     if (currentProfile == null) {
-      return selection.personaId == null ? null : '尚未配置可用的实例。';
+      if (selection.personaId == null) {
+        return const ApplySelectionResult.success();
+      }
+      state = state.copyWith(
+        selection: _selectionKeepingPersona(selection, previous),
+      );
+      return const ApplySelectionResult.failure('尚未配置可用的实例。');
     }
     await _ref.read(profilesControllerProvider.notifier).updateProfile(
           currentProfile.copyWith(
@@ -1755,22 +1802,72 @@ class ChatController extends StateNotifier<ChatState> {
 
     final personaId = selection.personaId;
     if (personaId == null) {
-      return null;
+      return const ApplySelectionResult.success();
     }
+
+    final conversationId = state.conversationId ?? state.session?.id;
+    if (conversationId == null || conversationId.isEmpty) {
+      // Explicit local pending bind; flushed in [send] after createSession.
+      return const ApplySelectionResult.pending(
+        '人格已本地选中，将在发送首条消息后生效。',
+      );
+    }
+
     final client = await _client();
     if (client == null) {
-      return '尚未配置可用的实例。';
+      state = state.copyWith(
+        selection: _selectionKeepingPersona(selection, previous),
+      );
+      return const ApplySelectionResult.failure('尚未配置可用的实例。');
     }
     try {
       await client.applyPersona(
         personaId: personaId,
-        conversationId: state.conversationId ?? state.session?.id,
+        conversationId: conversationId,
       );
-      return null;
+      return const ApplySelectionResult.success();
     } on ApiException catch (error) {
-      final message = '人格已选中，但应用失败：${error.message}';
-      state = state.copyWith(error: message);
-      return message;
+      final message = '人格应用失败：${error.message}';
+      state = state.copyWith(
+        selection: _selectionKeepingPersona(selection, previous),
+        error: message,
+      );
+      return ApplySelectionResult.failure(message);
+    }
+  }
+
+  ChatSelection _selectionKeepingPersona(
+    ChatSelection next,
+    ChatSelection previous,
+  ) =>
+      ChatSelection(
+        configId: next.configId,
+        configName: next.configName,
+        personaId: previous.personaId,
+        personaName: previous.personaName,
+        providerId: next.providerId,
+        providerName: next.providerName,
+        modelId: next.modelId,
+        modelName: next.modelName,
+      );
+
+  Future<bool> _flushPendingPersona(
+    AstrBotApiClient client,
+    String conversationId,
+  ) async {
+    final personaId = state.selection.personaId;
+    if (personaId == null || personaId.isEmpty) {
+      return true;
+    }
+    try {
+      await client.applyPersona(
+        personaId: personaId,
+        conversationId: conversationId,
+      );
+      return true;
+    } on ApiException catch (error) {
+      state = state.copyWith(error: '人格应用失败：${error.message}');
+      return false;
     }
   }
 

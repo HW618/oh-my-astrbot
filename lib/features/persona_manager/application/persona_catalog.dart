@@ -8,24 +8,36 @@ class PersonaCatalogState {
     this.personas = const [],
     this.loading = false,
     this.error,
+    this.loadedProfileId,
   });
 
   final List<PersonaInfo> personas;
   final bool loading;
   final String? error;
 
+  /// Profile id the [personas] list was loaded for. Null while empty/cleared.
+  final String? loadedProfileId;
+
   bool get hasPersonas => personas.isNotEmpty;
+
+  bool isFreshFor(String? profileId) =>
+      profileId != null && loadedProfileId == profileId && hasPersonas;
 
   PersonaCatalogState copyWith({
     List<PersonaInfo>? personas,
     bool? loading,
     String? error,
     bool clearError = false,
+    String? loadedProfileId,
+    bool clearLoadedProfileId = false,
   }) =>
       PersonaCatalogState(
         personas: personas ?? this.personas,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
+        loadedProfileId: clearLoadedProfileId
+            ? null
+            : (loadedProfileId ?? this.loadedProfileId),
       );
 }
 
@@ -64,6 +76,27 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
     });
   }
 
+  /// Clears stale chips immediately when the active profile changes.
+  void onActiveProfileChanged(String? profileId) {
+    if (profileId == _loadedProfileId &&
+        profileId != null &&
+        state.isFreshFor(profileId)) {
+      return;
+    }
+    _inFlight = null;
+    _inFlightProfileId = null;
+    if (profileId == null) {
+      _loadedProfileId = null;
+      state = const PersonaCatalogState(error: '尚未配置可用的实例。');
+      return;
+    }
+    if (_loadedProfileId != profileId) {
+      _loadedProfileId = null;
+      state = const PersonaCatalogState(loading: true);
+      load(force: true);
+    }
+  }
+
   Future<void> _load({required bool force}) async {
     final profileId = _profileId;
     if (profileId == null) {
@@ -95,22 +128,28 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
       if (_profileId != profileId) {
         return;
       }
-      state = PersonaCatalogState(personas: personas);
+      _loadedProfileId = profileId;
+      state = PersonaCatalogState(
+        personas: personas,
+        loadedProfileId: profileId,
+      );
     } on ApiException catch (error) {
       if (_profileId != profileId) {
         return;
       }
       state = PersonaCatalogState(
-        personas: state.personas,
+        personas: profileChanged ? const [] : state.personas,
         error: error.message,
+        loadedProfileId: profileChanged ? null : state.loadedProfileId,
       );
     } catch (error) {
       if (_profileId != profileId) {
         return;
       }
       state = PersonaCatalogState(
-        personas: state.personas,
+        personas: profileChanged ? const [] : state.personas,
         error: error.toString(),
+        loadedProfileId: profileChanged ? null : state.loadedProfileId,
       );
     }
   }
@@ -118,5 +157,14 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
 
 final personaCatalogProvider =
     StateNotifierProvider<PersonaCatalog, PersonaCatalogState>((ref) {
-  return PersonaCatalog(ref);
+  final catalog = PersonaCatalog(ref);
+  ref.listen<String?>(
+    profilesControllerProvider.select((state) => state.active?.id),
+    (previous, next) {
+      if (previous != next) {
+        catalog.onActiveProfileChanged(next);
+      }
+    },
+  );
+  return catalog;
 });

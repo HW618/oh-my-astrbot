@@ -122,7 +122,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     // personaCatalogProvider (watched in build).
     final cachedClient = ref.read(apiClientProvider).valueOrNull;
     final cached = cachedClient == null ? null : _chatConfigCache[cachedClient];
-    final catalogHasPersonas = ref.read(personaCatalogProvider).hasPersonas;
+    final catalog = ref.read(personaCatalogProvider);
+    final activeProfileId = ref.read(activeProfileProvider)?.id;
+    final catalogFresh = catalog.isFreshFor(activeProfileId);
     if (cached != null) {
       _loading = false;
       _applyLoadedData(
@@ -131,7 +133,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
         warnings: const [],
         selection: selection,
       );
-    } else if (catalogHasPersonas) {
+    } else if (catalogFresh) {
       // Skip full-sheet spinner so cached chips paint on first frame.
       _loading = false;
     }
@@ -277,15 +279,20 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       modelId: model?.id,
       modelName: model?.name,
     );
-    final error =
+    final result =
         await ref.read(chatControllerProvider.notifier).applySelection(
               selection,
             );
     if (!mounted) {
       return;
     }
-    if (error != null) {
-      showAppSnack(context, error, error: true);
+    if (result.isFailure) {
+      showAppSnack(context, result.message ?? '配置应用失败', error: true);
+      return;
+    }
+    if (result.isPending) {
+      showAppSnack(context, result.message ?? '人格已本地选中');
+      Navigator.pop(context);
       return;
     }
     showAppSnack(context, '配置已应用');
