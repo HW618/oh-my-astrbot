@@ -22,7 +22,7 @@ class _SilentSessionsController extends SessionsController {
 }
 
 void main() {
-  testWidgets('drawer shows plugin market above ops and opens market',
+  testWidgets('drawer shows persona manager above market and opens it',
       (tester) async {
     const profile = ServerProfile(
       id: 'profile-menu',
@@ -60,6 +60,12 @@ void main() {
           ),
         ),
         GoRoute(
+          path: '/personas',
+          builder: (context, state) => const Scaffold(
+            body: Text('personas-stub'),
+          ),
+        ),
+        GoRoute(
           path: '/market',
           builder: (context, state) => const Scaffold(
             body: Text('market-stub'),
@@ -93,13 +99,15 @@ void main() {
     await tester.tap(find.text('打开抽屉'));
     await tester.pumpAndSettle();
 
+    final personaY = tester.getTopLeft(find.text('人格管理')).dy;
     final marketY = tester.getTopLeft(find.text('插件市场')).dy;
     final opsY = tester.getTopLeft(find.text('轻运维')).dy;
+    expect(personaY, lessThan(marketY));
     expect(marketY, lessThan(opsY));
 
-    await tester.tap(find.text('插件市场'));
+    await tester.tap(find.text('人格管理'));
     await tester.pumpAndSettle();
 
-    expect(find.text('market-stub'), findsOneWidget);
+    expect(find.text('personas-stub'), findsOneWidget);
   });
 }
