@@ -1,0 +1,407 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oh_my_astrbot/app/providers.dart';
+import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/core/auth/auth_models.dart';
+import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/models/server_profile.dart';
+import 'package:oh_my_astrbot/core/network/api_client.dart';
+import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
+import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _TokenProvider implements AccessTokenProvider {
+  @override
+  Future<String> accessToken({bool forceRefresh = false}) async => 'test-token';
+}
+
+class _ApplyClient extends AstrBotApiClient {
+  _ApplyClient({this.applyError})
+      : super(
+          profile: const ServerProfile(
+            id: 'p1',
+            name: 'Home',
+            baseUrl: 'http://127.0.0.1:6185',
+            username: 'admin',
+          ),
+          tokenProvider: _TokenProvider(),
+        );
+
+  final String? applyError;
+  int applyCalls = 0;
+  String? lastConversationId;
+
+  @override
+  Future<void> applyPersona({
+    required String personaId,
+    String? conversationId,
+    String? umo,
+    String? profileId,
+  }) async {
+    applyCalls += 1;
+    lastConversationId = conversationId;
+    final error = applyError;
+    if (error != null) {
+      throw ApiException(message: error);
+    }
+  }
+}
+
+class _SeededCatalog extends PersonaCatalog {
+  _SeededCatalog(
+    super.ref, {
+    List<PersonaInfo> personas = const [],
+    String? error,
+    bool loading = false,
+    String? loadedProfileId = 'p1',
+  }) {
+    state = PersonaCatalogState(
+      personas: personas,
+      error: error,
+      loading: loading,
+      loadedProfileId: personas.isEmpty ? null : loadedProfileId,
+    );
+  }
+
+  @override
+  Future<void> load({bool force = false}) async {}
+}
+
+const _profile = ServerProfile(
+  id: 'p1',
+  name: 'Home',
+  baseUrl: 'http://127.0.0.1:6185',
+  username: 'admin',
+);
+
+const _fullPrompt = 'You are a careful reviewer. Never truncate this prompt.';
+
+Future<AppBootstrap> _bootstrap() async {
+  SharedPreferences.setMockInitialValues({
+    'astrbot_profiles_v1': jsonEncode([_profile.toJson()]),
+    'astrbot_active_profile_v1': _profile.id,
+  });
+  return AppBootstrap.load();
+}
+
+void main() {
+  testWidgets('persona list shows empty state', (tester) async {
+    final bootstrap = await _bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(ref),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const PersonaListScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('还没有人格'), findsOneWidget);
+    expect(find.text('当前实例没有返回可用人格。'), findsOneWidget);
+  });
+
+  testWidgets('persona list shows catalog error', (tester) async {
+    final bootstrap = await _bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              error: 'Scope persona 不可用',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const PersonaListScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scope persona 不可用'), findsOneWidget);
+    expect(find.text('无法加载人格'), findsOneWidget);
+  });
+
+  testWidgets('persona detail shows full system prompt from catalog',
+      (tester) async {
+    final bootstrap = await _bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              personas: const [
+                PersonaInfo(
+                  id: 'reviewer',
+                  name: 'Reviewer',
+                  systemPrompt: _fullPrompt,
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: PersonaDetailScreen(personaId: 'reviewer'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reviewer'), findsWidgets);
+    expect(find.text(_fullPrompt), findsOneWidget);
+    expect(find.text('应用到当前对话'), findsOneWidget);
+    expect(find.text('创建'), findsNothing);
+    expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
+  testWidgets('persona detail renders empty capability selections as none',
+      (tester) async {
+    final bootstrap = await _bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              personas: const [
+                PersonaInfo(
+                  id: 'none',
+                  name: 'None',
+                  systemPrompt: _fullPrompt,
+                  tools: [],
+                  skills: [],
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: PersonaDetailScreen(personaId: 'none'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('不使用'), findsNWidgets(2));
+    expect(find.text('1 项'), findsNothing);
+  });
+
+  testWidgets('detail apply without conversation snacks pending not success',
+      (tester) async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              personas: const [
+                PersonaInfo(
+                  id: 'reviewer',
+                  name: 'Reviewer',
+                  systemPrompt: _fullPrompt,
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: PersonaDetailScreen(personaId: 'reviewer'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('应用到当前对话'));
+    await tester.pumpAndSettle();
+
+    expect(client.applyCalls, 0);
+    expect(find.textContaining('发送首条消息'), findsOneWidget);
+    expect(find.text('配置已应用'), findsNothing);
+  });
+
+  test('applySelection is pending without conversation and keeps persona',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final result =
+        await container.read(chatControllerProvider.notifier).applySelection(
+              const ChatSelection(
+                personaId: 'reviewer',
+                personaName: 'Reviewer',
+              ),
+            );
+
+    expect(result.isPending, isTrue);
+    expect(result.message, contains('发送首条消息'));
+    expect(client.applyCalls, 0);
+    expect(
+      container.read(chatControllerProvider).selection.personaId,
+      'reviewer',
+    );
+  });
+
+  test('applySelection rolls back persona when conversation bind fails',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient(applyError: '服务器拒绝');
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'conv-1',
+      selection: const ChatSelection(
+        personaId: 'old',
+        personaName: 'Old',
+      ),
+    );
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+
+    expect(result.isFailure, isTrue);
+    expect(result.message, contains('服务器拒绝'));
+    expect(client.applyCalls, 1);
+    expect(controller.state.selection.personaId, 'old');
+  });
+
+  test('applySelection succeeds when conversation exists', () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(conversationId: 'conv-1');
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+
+    expect(result.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+    expect(client.lastConversationId, 'conv-1');
+  });
+
+  testWidgets('list search filters locally and opens detail route',
+      (tester) async {
+    final bootstrap = await _bootstrap();
+    final router = GoRouter(
+      initialLocation: '/personas',
+      routes: [
+        GoRoute(
+          path: '/personas',
+          builder: (context, state) => const PersonaListScreen(),
+        ),
+        GoRoute(
+          path: '/personas/detail',
+          builder: (context, state) => PersonaDetailScreen(
+            personaId: state.uri.queryParameters['id'] ?? '',
+          ),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              personas: const [
+                PersonaInfo(
+                  id: 'writer',
+                  name: 'Writer',
+                  systemPrompt: 'write carefully',
+                ),
+                PersonaInfo(
+                  id: 'coder',
+                  name: 'Coder',
+                  systemPrompt: 'ship small diffs',
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.light,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Writer'), findsOneWidget);
+    expect(find.text('Coder'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'coder');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Coder'), findsOneWidget);
+    expect(find.text('Writer'), findsNothing);
+
+    await tester.tap(find.text('Coder'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ship small diffs'), findsOneWidget);
+  });
+}

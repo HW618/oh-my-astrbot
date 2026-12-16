@@ -72,6 +72,7 @@ flowchart LR
     Chat <-->|"左滑 / 按钮"| Drawer["会话历史抽屉 (SessionsDrawer)"]
     Chat <-->|"顶部胶囊"| Selector["Config / Persona / 模型切换弹窗"]
     Chat -->|"点击 Artifact 卡片"| Artifact["Artifact 沙箱全屏预览"]
+    Drawer -->|"底部入口"| Market["插件市场 (MarketScreen)"]
     Drawer -->|"底部入口"| Ops["AstrBot 轻运维面板 (OpsPanel)"]
     Drawer -->|"底部入口"| Settings["设置与多实例管理 (SettingsScreen)"]
 ```
@@ -148,7 +149,8 @@ flowchart LR
 - **顶部状态胶囊**：显示当前生效的 Config Profile / Persona / 模型状态，点击弹出 BottomSheet。
 - **多层级切换能力**：
   - **Config Profile 切换**（`GET /api/v1/config-profiles` / `GET /api/v1/chat/configs`）：发送对话时通过 `config_id` / `config_name` 切换整套配置组合（最原生、零副作用）。
-  - **Persona 与会话规则调整**：拉取 `GET /api/v1/personas`（`scope=persona`），通过 `PATCH /api/v1/conversations/{conversation_id}`（`persona_id`）或 `POST /api/v1/sessions/rules`（`scope=data`）应用到当前会话。
+  - **Persona 浏览与应用**：拉取 `GET /api/v1/personas`（`scope=persona`），在人格管理中查看详情（完整 `system_prompt`，不以截断写入 description），通过 `PATCH /api/v1/conversations/{conversation_id}`（`persona_id`）或 `POST /api/v1/sessions/rules`（`scope=data`）应用到当前会话。无会话时须显式失败或标记 pending，不得伪造成功。
+  - **Persona 创建 / 编辑 / 删除（能力门控）**：列表页提供创建入口，详情页提供编辑与删除（`default` 人格不提供删除）；编辑器字段对齐网页端：`persona_id`（仅创建可填且唯一）、`system_prompt`（必填，至少 10 个字符）、`custom_error_message`（可选）、`begin_dialogs` 成对预设对话，以及工具/连接器（插件工具、MCP 工具）与 Skills 选择（全部 / 部分 / 不使用；按来源分组并支持成员子集，保留旧版名称选择与未列出的已保存项）。`tools`/`skills` 保留 `null`、`[]`、旧版字符串与 `SourceSelectionGroup` 线格式；更新时保留 `folder_id` 等隐藏字段。写入口仅在 OpenAPI 路由声明完整写方法（集合 `POST` 与更新/删除 `PUT`/`DELETE`），或 OpenAPI 不可用而 `OPTIONS /api/v1/personas` 的 `Allow` 明确含 `POST` 时开放；无法确认时视为未知并保持只读；写操作收到 403/404/405 时降级只读。删除需二次确认；写失败不得本地伪造成功。默认模型不属于 Persona 字段（由 Config Profile 管理），本期不修改。
   - **单次重生成换模型**：在“重新生成”菜单中拉取 `GET /api/v1/providers` 与 `GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`），直接传入 `selected_provider` 与 `selected_model` 对比不同模型回答。
 
 ### FR-07：轻量 Artifact 沙箱预览（M2）
@@ -165,6 +167,7 @@ flowchart LR
   - **Bot 状态管理**（`scope=bot`）：`GET /api/v1/bots`、`GET /api/v1/bots/stats`、`PATCH /api/v1/bots/{bot_id}/enabled`、`POST /api/v1/bots/{bot_id}/test`。
   - **MCP Server 管理**（`scope=mcp`）：`GET /api/v1/mcp/servers`、`PATCH /api/v1/mcp/servers/{server_name}/enabled`、`POST /api/v1/mcp/servers/{server_name}/test`。
   - **Plugin 插件管理**（`scope=plugin`）：`GET /api/v1/plugins`、`GET /api/v1/plugins/failed`、`PATCH /api/v1/plugins/{plugin_id}/enabled`、`POST /api/v1/plugins/{plugin_id}/reload`。
+  - **插件市场（P0）**：会话抽屉底部独立菜单“插件市场”（位于“轻运维”上方）；`GET /api/v1/plugins/market` 浏览、搜索、分类与排序，详情展示作者、下载量、仓库与兼容性；`POST /api/v1/plugins/install/github` 安装，成功后刷新 `/plugins` 对账（`market_plugin_id` → `repo` → `root_dir_name`，最多重试 2 次，禁止用展示名匹配）；已安装条目支持单插件更新、启停、README 与卸载（默认保留配置/数据）。市场 JSON 按实例落盘缓存并在 isolate 解析；安装为同步长请求，超时只显示“结果未知”，不本地标记成功。Ops 插件 Tab 保留“发现更多插件”作为次级入口。
   - **Skill 管理**（`scope=skill`）：`GET /api/v1/skills`、`PATCH /api/v1/skills/{skill_name}`。
   - **主动 IM 消息推送**（`scope=im`）：调用 `GET /api/v1/im/bots` 选择机器人、填写目标 `umo` 与内容，通过 `POST /api/v1/im/messages` 主动发送 IM 消息。
 

@@ -2,7 +2,7 @@
 
 > 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，并结合运行中实例的真实响应校准，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
 >
-> 最后更新：2026-12-07。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
+> 最后更新：2026-12-16。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
 
 ---
 
@@ -135,6 +135,22 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
    - **重生成/子线程临时换模型**：直接传 `selected_provider` 与 `selected_model`（`scope=chat`）。
+3. **客户端 `applyPersona` / `applySelection` 合同（当前 live 代码）**：
+   - 有 `conversationId`（或会话 `session.id`）时：`PATCH /conversations/{id}`，body `{persona_id}`，**不**附带 `?user_id=`（待 Task 0 证明后再加）。
+   - 仅有 `umo` 时：`POST /sessions/rules`（`umo` + `rule_key=persona_id` + `rule_value`）。Chat 状态目前没有 `umo`，所以 UI apply 不会走这条路径。
+   - 两者皆无：`applySelection` 返回 **pending**（本地保留人格，文案：将在发送首条消息后生效），**不**调用网络。`send()` 在 `createSession` 之后用新会话 id 再 `applyPersona`。
+   - 有会话但 PATCH 失败：回滚本地 persona 到应用前，返回 **failure**。不得只 snack「配置已应用」。
+   - `ChatController.applySelection` 返回 `ApplySelectionResult`：`success` / `pending` / `failure`。
+4. **Persona 创建 / 编辑 / 删除与能力选择合同（2026-12-16）**：
+   - 依据 AstrBot 上游 dashboard 路由与 schema（`dashboard/api/personas.py`、`dashboard/services/persona_service.py`、`dashboard/schemas.py`）以及 Web `PersonaForm.vue` / `PersonaCapabilitiesEditor.vue` 实现；写请求尚未在真实实例抓包，当前由 `test/core/persona_api_client_test.dart` 等单元测试锁定格式。
+   - `GET /api/v1/tools`（`scope` 未标记，JWT 可用）：`data[]`；客户端仅把 `origin` 为 `plugin`/`mcp` 且带 `resource{source,source_id,name,key}` 的工具作为人格可选工具，展示名优先 `origin_display_name` / `origin_name`。
+   - `GET /api/v1/skills`：`data.skills[]`；人格技能选择仅纳入 `resource.source` 为 `local`/`plugin` 的技能；`active = active != false && plugin_active != false`；展示名优先 `plugin_display_name` / `plugin_name`。
+   - 创建 `POST /api/v1/personas`：Body `PersonaRequest`：`persona_id`、`system_prompt`、`begin_dialogs`（偶数长度）、`tools`/`skills`、`custom_error_message`、`folder_id`、`sort_order`。客户端创建后刷新列表时使用本地草稿归一化结果，不信任创建响应里 `empty_lists_for_tools=True` 的 `tools/skills` 空列表。
+   - 更新 `PUT /api/v1/personas/by-id`：Body 包含 `persona_id` 与完整可编辑字段（`PersonaByIdRequest` 允许 extra）；路由返回 404/405 时回退 `PUT /api/v1/personas/{persona_id}`（`PersonaRequest`）。更新保留加载到的 `folder_id`，不改展示名等非表单字段。
+   - 删除 `DELETE /api/v1/personas/by-id?persona_id=...`；404/405 时回退 `DELETE /api/v1/personas/{persona_id}`。`default` 人格不显示删除入口。
+   - 能力探测：优先读取 `GET /api/v1/openapi.json`（客户端基于 `/api/v1` 请求 `/openapi.json`），确认集合路径（`/api/v1/personas` 或 `/personas`）含 `post` 且更新/删除路径（`.../by-id` 或 `.../{persona_id}`）含 `put` 与 `delete` 才开放写入口；集合路径存在但缺少任一写方法判为 `readOnly`。schema 不可用时回退 `OPTIONS /api/v1/personas`：`Allow` 含 `POST` 判为可写，403/404 判为 `readOnly`，其余（包括 FastAPI 对未注册 OPTIONS 返回 405 且只列首个路由方法 `Allow: GET`）判为 `unknown`。`unknown` 与空 `Allow` 均隐藏写入口；写操作收到 403/404/405 时立即降级只读。
+   - `tools` / `skills` 线格式：`null` = 使用全部可用项，`[]` = 不使用；数组元素可为旧版名称字符串，或 `SourceSelectionGroup`：`{kind, source, source_id, items}`，其中 `kind` 为 `tool` 或 `skill`，`items: null` 表示该来源全部成员，`items: [名称...]` 表示部分成员；`tool` 来源限定 `plugin`/`mcp`，`skill` 来源限定 `local`/`plugin`（`plugin` 组必须带 `source_id`）。客户端保留混合数组原样，编辑时支持全部 / 部分 / 不使用与分组成员勾选，并保留/移除未列出的已保存项。
+   - **默认模型不在 Persona 字段中**：网页端人格表单没有模型字段，默认模型由 Config Profile 的 `agent.config.model.provider_id` 决定；本期按用户确认仅对齐人格字段，不修改默认模型。
 
 ### 2.5 轻运维面板（M3）
 
@@ -143,10 +159,22 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 | 查看与启停 Bot | `GET /api/v1/bots`, `GET /api/v1/bots/stats`<br>`PATCH /api/v1/bots/{bot_id}/enabled`<br>`POST /api/v1/bots/{bot_id}/test` | `bot` | `EnabledPatch` / `BotConfigRequest` |
 | 查看、启停与测试 MCP | `GET /api/v1/mcp/servers`<br>`PATCH /api/v1/mcp/servers/{server_name}/enabled`<br>`POST /api/v1/mcp/servers/{server_name}/test` | `mcp` | 支持 path 参数或 `/by-name`、`/enabled` 等路由 |
 | 查看、启停与重载插件 | `GET /api/v1/plugins`, `GET /api/v1/plugins/failed`<br>`PATCH /api/v1/plugins/{plugin_id}/enabled`<br>`POST /api/v1/plugins/{plugin_id}/reload` | `plugin` | 支持 path 参数与 `/by-id`、`/enabled` |
+| **插件市场浏览** | `GET /api/v1/plugins/market?force_refresh=&custom_registry=` | `plugin` | `data` 为对象：`$meta.categories[]` + `author/name` 条目；条目含 `display_name`/`version`/`repo`/`download_url`/`logo`/`tags`/`category`/`astrbot_version`/`astrbot_version_supported`/`astrbot_support_message`/`stars`/`download_count`/`updated_at`/`changelog_url` |
+| **插件市场安装** | `POST /api/v1/plugins/install/github` | `plugin` | Body: `repository`, `download_url`, `market_plugin_id`, `install_method: "market"`, 可选 `registry_url`；同步长请求，客户端单独使用 120s 超时 |
+| **插件更新** | `POST /api/v1/plugins/{name}/update` | `plugin` | `{name}` 用已安装插件的服务端 `name`（不是市场 key 或展示名） |
+| **插件卸载** | `DELETE /api/v1/plugins/{name}` | `plugin` | Body: `delete_config`, `delete_data`；客户端默认两者为 `false`（保留配置与数据） |
+| **已安装 README / 更新日志** | `GET /api/v1/plugins/{name}/readme`<br>`GET /api/v1/plugins/{name}/changelog` | `plugin` | 仅已安装插件；返回 `data.content` Markdown；市场条目只有 `changelog_url` 外链 |
 | 查看与启停 Skills | `GET /api/v1/skills`<br>`PATCH /api/v1/skills/{skill_name}` | `skill` | `SkillUpdateRequest`: `enabled`, `active` |
 | 查询 IM Bot 与主动推消息 | `GET /api/v1/im/bots`<br>`POST /api/v1/im/messages` | `im` | **注意路径为复数 `/im/messages`**；Body (`ImMessageRequest`): `umo`, `message`, `type` |
 
 > **真实响应字段提醒**：`/bots` 用 `enable`；`/mcp/servers` 用 `active` + `transport` + `connected`；`/plugins` 用 `activated` + `display_name`；`/skills` 用 `active`；`/im/bots` 返回 `data.bot_ids` 字符串数组；`/bots/stats` 返回 `platforms[]` 与 `summary`。客户端已按这些字段做兼容。
+
+**插件市场错误语义（2026-12-11）**：
+
+- `GET /plugins/market` 返回 `404` 时优先解释为“当前 AstrBot 版本不支持插件市场”，而不是插件不存在；客户端展示升级提示并保留缓存。
+- 业务失败可能以 HTTP 200 + `{"status":"error","message":...}` 返回；客户端只展示服务端 `message`，不自行推断安装结果。
+- 安装结果以安装成功后重新请求 `GET /plugins` 为准：`install_source.market_plugin_id` → 归一化 `repo` → `root_dir_name`（同名不唯一时不用）三级匹配，最多重试 2 次（800ms / 1.6s）；超时或断网显示“尚未收到服务器结果”，不本地标记成功。
+- `/plugins` 已安装条目用于关联的字段：`name`（API handle）、`display_name`（仅展示）、`repo`、`author`、`root_dir_name`、`marketplace_name`、`install_source.{market_plugin_id,install_method}`、`updates_enabled`、`update_disabled_reason`、`installed_at`。
 
 ---
 
@@ -168,5 +196,5 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 仍需在真实实例上补抓：
 
 1. `POST /api/v1/chat`（`enable_streaming: true`）的真实 SSE 帧：确认 `run_id`、`session_id`、`message_id`、`reasoning`、`tool_call`、`plain`、`inline_genui`、`end`/`error` 的准确字段。
-2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送。
+2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送；Persona `POST/PUT/DELETE` 与 `GET /tools` 的真实响应/错误边界。
 3. 自签名 HTTPS、TOTP、401 静默续登在真机网络下的端到端行为。

@@ -4,11 +4,11 @@
 
 | 文档属性 | 内容 |
 | :--- | :--- |
-| **代码基线** | `dev` 分支 `cb78b31`（2026-12-09） |
-| **应用版本** | `0.1.1+2`（`pubspec.yaml`） |
+| **代码基线** | `dev` 分支 `c2e20b2`（2026-12-16） |
+| **应用版本** | `0.2.0+3`（`pubspec.yaml`） |
 | **目标版本** | v1.0 稳定化（Android，面向本人与朋友） |
-| **验证结果** | `flutter analyze` 无告警；`flutter test` 148 项通过 |
-| **更新日期** | 2026-12-09 |
+| **验证结果** | `flutter analyze` 无告警；`flutter test` 233 项通过 |
+| **更新日期** | 2026-12-16 |
 
 图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
 
@@ -72,11 +72,13 @@
 | 能力 | 状态 | 代码位置 | 说明 |
 | :--- | :--- | :--- | :--- |
 | Config Profile 切换 | ✅ | `ChatConfigSheet` | 读取 `data.info_list`，发送时带 `config_id` |
-| Persona 切换 | ✅ | `ChatConfigSheet` | 兼容 `persona_id` + `system_prompt` |
+| Persona 切换 | ✅ | `ChatConfigSheet` / 人格管理 | `applySelection` → success/pending/failure；无会话时本地 pending，首条消息后 flush；PATCH 失败回滚人格 |
+| Persona 管理 | ✅ | `lib/features/persona_manager/` | 列表/搜索/详情/应用；创建/编辑/删除与能力门控（OpenAPI 路由探测 + `OPTIONS /personas` 回退，403/404/405 只读降级）；完整 `system_prompt`、自定义报错、成对预设对话（奇数项阻止保存并可补全）；工具/MCP 连接器与 Skills 选择（全部/部分/不使用、来源分组与成员子集、保留旧版与未列出选择）；默认人格不可删除；不修改默认模型 |
 | Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
 | 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
+| 插件市场（P0） | ✅ | `lib/features/market/` | 会话抽屉底部独立菜单入口（位于轻运维上方）；Ops 插件 Tab 保留“发现更多插件”次级入口；市场浏览/搜索/分类/排序、详情、安装/更新/卸载、已安装关联、README；市场 JSON 按实例文件缓存并 isolate 解析；安装以刷新 `/plugins` 对账，超时显示结果未知 |
 | Skill 启停 | ✅ | 同上 | 兼容 `active` |
 | IM 主动消息 | ✅ | `ImMessageSheet` | `GET /im/bots` 返回 `bot_ids`；`POST /im/messages` |
 
@@ -124,6 +126,7 @@
 - `GET /provider-sources/{id}/models`
 - `PATCH /conversations/{id}`、`POST /sessions/rules`
 - 批量删除、插件重载、Bot/MCP 测试、`POST /im/messages`
+- Persona `POST/PUT/DELETE`、`GET /openapi.json` / `OPTIONS /personas` 与 `GET /tools` 写/能力链路（当前按上游 dashboard API schema 实现并由单元测试锁定请求格式）
 - 上述写操作的真实错误结构与权限边界
 
 ---

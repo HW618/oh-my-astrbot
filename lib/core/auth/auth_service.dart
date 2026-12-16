@@ -32,6 +32,11 @@ class AstrBotAuthService implements AccessTokenProvider {
 
   AuthSession? _cached;
 
+  /// A silent login already in flight. AstrBot expires the previous token on
+  /// login, so several requests that hit 401 together must share one login
+  /// instead of racing to invalidate each other's fresh token.
+  Future<AuthSession>? _silentLoginInFlight;
+
   @override
   Future<String> accessToken({bool forceRefresh = false}) async {
     final session = await ensureSession(forceRefresh: forceRefresh);
@@ -59,7 +64,37 @@ class AstrBotAuthService implements AccessTokenProvider {
   }
 
   /// Re-authenticates with the password saved for this profile.
-  Future<AuthSession> silentLogin({String? totpCode}) async {
+  ///
+  /// Concurrent callers share one in-flight login. Only callers without a TOTP
+  /// code share: a TOTP retry carries different credentials and must not hand
+  /// its outcome to a caller that could never produce the code itself.
+  Future<AuthSession> silentLogin({String? totpCode}) {
+    final canShare = totpCode == null || totpCode.trim().isEmpty;
+    if (canShare) {
+      final pending = _silentLoginInFlight;
+      if (pending != null) {
+        return pending;
+      }
+    }
+    final future = _silentLogin(totpCode: totpCode);
+    if (canShare) {
+      _silentLoginInFlight = future;
+      // Release the slot on both outcomes without leaving an unhandled error.
+      unawaited(future.then<void>(
+        (_) => _clearInFlightLogin(future),
+        onError: (Object _) => _clearInFlightLogin(future),
+      ));
+    }
+    return future;
+  }
+
+  void _clearInFlightLogin(Future<AuthSession> future) {
+    if (identical(_silentLoginInFlight, future)) {
+      _silentLoginInFlight = null;
+    }
+  }
+
+  Future<AuthSession> _silentLogin({String? totpCode}) async {
     final password = await _readStoredPassword();
     if (password == null || password.isEmpty) {
       throw const AuthException(

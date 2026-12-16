@@ -1,0 +1,613 @@
+BASE=3f14a12ad47286149fe01eb00e97b20c39af1a83 HEAD=bb4ea7dec3d441034e6dbc78544f8f95f380123f
+bb4ea7d feat(persona): own personas in PersonaCatalog for the active profile
+---STAT---
+ .../application/persona_catalog.dart               | 115 +++++++++++++
+ .../presentation/chat_config_sheet.dart            |  51 +++---
+ test/features/chat_config_sheet_catalog_test.dart  | 111 ++++++++++++
+ test/features/persona_catalog_test.dart            | 191 +++++++++++++++++++++
+ 4 files changed, 442 insertions(+), 26 deletions(-)
+---DIFF---
+diff --git a/lib/features/persona_manager/application/persona_catalog.dart b/lib/features/persona_manager/application/persona_catalog.dart
+new file mode 100644
+index 0000000..fd014dc
+--- /dev/null
++++ b/lib/features/persona_manager/application/persona_catalog.dart
+@@ -0,0 +1,115 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:oh_my_astrbot/app/providers.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/core/network/api_exception.dart';
++
++class PersonaCatalogState {
++  const PersonaCatalogState({
++    this.personas = const [],
++    this.loading = false,
++    this.error,
++  });
++
++  final List<PersonaInfo> personas;
++  final bool loading;
++  final String? error;
++
++  bool get hasPersonas => personas.isNotEmpty;
++
++  PersonaCatalogState copyWith({
++    List<PersonaInfo>? personas,
++    bool? loading,
++    String? error,
++    bool clearError = false,
++  }) =>
++      PersonaCatalogState(
++        personas: personas ?? this.personas,
++        loading: loading ?? this.loading,
++        error: clearError ? null : (error ?? this.error),
++      );
++}
++
++/// In-memory persona list for the active profile.
++class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
++  PersonaCatalog(this._ref) : super(const PersonaCatalogState());
++
++  final Ref _ref;
++  String? _loadedProfileId;
++  Future<void>? _inFlight;
++
++  String? get _profileId => _ref.read(profilesControllerProvider).active?.id;
++
++  /// Fetches personas for the active profile.
++  ///
++  /// When [force] is false and the list is already loaded, keeps it painted
++  /// while a background refresh runs.
++  Future<void> load({bool force = false}) {
++    final existing = _inFlight;
++    if (existing != null && !force) {
++      return existing;
++    }
++    final future = _load(force: force);
++    _inFlight = future;
++    return future.whenComplete(() {
++      if (identical(_inFlight, future)) {
++        _inFlight = null;
++      }
++    });
++  }
++
++  Future<void> _load({required bool force}) async {
++    final profileId = _profileId;
++    if (profileId == null) {
++      _loadedProfileId = null;
++      state = const PersonaCatalogState(error: '尚未配置可用的实例。');
++      return;
++    }
++
++    final profileChanged = _loadedProfileId != profileId;
++    if (profileChanged) {
++      _loadedProfileId = profileId;
++      state = const PersonaCatalogState(loading: true);
++    } else if (force || !state.hasPersonas) {
++      state = state.copyWith(loading: true, clearError: true);
++    } else {
++      state = state.copyWith(clearError: true);
++    }
++
++    try {
++      final client = await _ref.read(apiClientProvider.future);
++      if (_profileId != profileId) {
++        return;
++      }
++      if (client == null) {
++        state = const PersonaCatalogState(error: '尚未配置可用的实例。');
++        return;
++      }
++      final personas = await client.fetchPersonas();
++      if (_profileId != profileId) {
++        return;
++      }
++      state = PersonaCatalogState(personas: personas);
++    } on ApiException catch (error) {
++      if (_profileId != profileId) {
++        return;
++      }
++      state = PersonaCatalogState(
++        personas: state.personas,
++        error: error.message,
++      );
++    } catch (error) {
++      if (_profileId != profileId) {
++        return;
++      }
++      state = PersonaCatalogState(
++        personas: state.personas,
++        error: error.toString(),
++      );
++    }
++  }
++}
++
++final personaCatalogProvider =
++    StateNotifierProvider<PersonaCatalog, PersonaCatalogState>((ref) {
++  return PersonaCatalog(ref);
++});
+diff --git a/lib/features/persona_model/presentation/chat_config_sheet.dart b/lib/features/persona_model/presentation/chat_config_sheet.dart
+index 26fe88e..1814fbf 100644
+--- a/lib/features/persona_model/presentation/chat_config_sheet.dart
++++ b/lib/features/persona_model/presentation/chat_config_sheet.dart
+@@ -7,6 +7,7 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
+ import 'package:oh_my_astrbot/core/network/api_client.dart';
+ import 'package:oh_my_astrbot/core/network/api_exception.dart';
+ import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
+ import 'package:oh_my_astrbot/features/persona_model/application/model_search.dart';
+ import 'package:oh_my_astrbot/shared/widgets/common.dart';
+ 
+@@ -64,12 +65,10 @@ Future<RegenerateChoice?> showRegenerateSheet(
+ class _ChatConfigCacheEntry {
+   const _ChatConfigCacheEntry({
+     required this.configs,
+-    required this.personas,
+     required this.models,
+   });
+ 
+   final List<ChatConfigProfile> configs;
+-  final List<PersonaInfo> personas;
+   final List<ModelInfo> models;
+ }
+ 
+@@ -100,7 +99,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+   bool _loading = true;
+   String? _error;
+   List<ChatConfigProfile> _configs = const [];
+-  List<PersonaInfo> _personas = const [];
+   List<ModelInfo> _models = const [];
+   List<String> _warnings = const [];
+ 
+@@ -119,26 +117,31 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+     _personaId = selection.personaId;
+     _personaName = selection.personaName;
+ 
+-    // Render cached config/persona/models immediately when revisiting the sheet,
+-    // while silently refreshing in the background.
++    // Expando still caches configs/models. Personas come from
++    // personaCatalogProvider (watched in build).
+     final cachedClient = ref.read(apiClientProvider).valueOrNull;
+     final cached = cachedClient == null ? null : _chatConfigCache[cachedClient];
++    final catalogHasPersonas = ref.read(personaCatalogProvider).hasPersonas;
+     if (cached != null) {
+       _loading = false;
+       _applyLoadedData(
+         configs: cached.configs,
+-        personas: cached.personas,
+         models: cached.models,
+         warnings: const [],
+         selection: selection,
+       );
++    } else if (catalogHasPersonas) {
++      // Skip full-sheet spinner so cached chips paint on first frame.
++      _loading = false;
+     }
+-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      ref.read(personaCatalogProvider.notifier).load();
++      _load();
++    });
+   }
+ 
+   void _applyLoadedData({
+     required List<ChatConfigProfile> configs,
+-    required List<PersonaInfo> personas,
+     required List<ModelInfo> models,
+     required List<String> warnings,
+     required ChatSelection selection,
+@@ -166,7 +169,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+       }
+     }
+     _configs = configs;
+-    _personas = personas;
+     _models = models;
+     _warnings = warnings;
+     _configId = selected?.id ?? selection.configId;
+@@ -190,8 +192,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+     }
+     final warnings = <String>[];
+ 
+-    // Fetch config profiles, personas, and models concurrently instead of
+-    // three sequential network round-trips.
+     final results = await Future.wait([
+       client.fetchConfigProfiles().catchError((Object error) {
+         if (error is ApiException) {
+@@ -199,12 +199,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+         }
+         return <ChatConfigProfile>[];
+       }),
+-      client.fetchPersonas().catchError((Object error) {
+-        if (error is ApiException) {
+-          warnings.add('人格：${error.message}');
+-        }
+-        return <PersonaInfo>[];
+-      }),
+       _loadAllModels(client).catchError((Object error) {
+         if (error is ApiException) {
+           warnings.add('模型：${error.message}');
+@@ -219,11 +213,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+       return;
+     }
+     final configs = results[0] as List<ChatConfigProfile>;
+-    final personas = results[1] as List<PersonaInfo>;
+-    final models = results[2] as List<ModelInfo>;
++    final models = results[1] as List<ModelInfo>;
+     _chatConfigCache[client] = _ChatConfigCacheEntry(
+       configs: configs,
+-      personas: personas,
+       models: models,
+     );
+ 
+@@ -232,7 +224,6 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+       _loading = false;
+       _applyLoadedData(
+         configs: configs,
+-        personas: personas,
+         models: models,
+         warnings: warnings,
+         selection: selection,
+@@ -297,6 +288,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+     final colors = AppColors.of(context);
+     final profile = ref.watch(activeProfileProvider);
+     final selection = ref.watch(chatControllerProvider).selection;
++    final catalog = ref.watch(personaCatalogProvider);
++    final personas = catalog.personas;
++    final warnings = [
++      ..._warnings,
++      if (catalog.error != null) '人格：${catalog.error}',
++    ];
+     final displayModel = _model?.name ??
+         (selection.modelName?.isNotEmpty == true
+             ? selection.modelName
+@@ -418,9 +415,11 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+                         ),
+                       ),
+                     ),
+-                    if (_personas.isEmpty)
++                    if (personas.isEmpty)
+                       Text(
+-                        '当前 Scope 无法读取人格列表。',
++                        catalog.loading
++                            ? '正在加载人格列表…'
++                            : '当前 Scope 无法读取人格列表。',
+                         style: TextStyle(fontSize: 11.5, color: colors.subtle),
+                       )
+                     else
+@@ -428,7 +427,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+                         spacing: 7,
+                         runSpacing: 7,
+                         children: [
+-                          for (final persona in _personas)
++                          for (final persona in personas)
+                             _PersonaChip(
+                               label: persona.name,
+                               selected: persona.id == _personaId ||
+@@ -535,9 +534,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
+                       background: colors.accentFaint,
+                       accent: colors.accent,
+                     ),
+-                    if (_warnings.isNotEmpty) ...[
++                    if (warnings.isNotEmpty) ...[
+                       const SizedBox(height: 10),
+-                      for (final warning in _warnings)
++                      for (final warning in warnings)
+                         Padding(
+                           padding: const EdgeInsets.only(bottom: 4),
+                           child: Text(
+diff --git a/test/features/chat_config_sheet_catalog_test.dart b/test/features/chat_config_sheet_catalog_test.dart
+new file mode 100644
+index 0000000..44be1f8
+--- /dev/null
++++ b/test/features/chat_config_sheet_catalog_test.dart
+@@ -0,0 +1,111 @@
++import 'dart:convert';
++
++import 'package:material_ui/material_ui.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:oh_my_astrbot/app/providers.dart';
++import 'package:oh_my_astrbot/app/theme/app_theme.dart';
++import 'package:oh_my_astrbot/core/auth/auth_models.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/core/models/server_profile.dart';
++import 'package:oh_my_astrbot/core/network/api_client.dart';
++import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
++import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++class _TokenProvider implements AccessTokenProvider {
++  @override
++  Future<String> accessToken({bool forceRefresh = false}) async => 'test-token';
++}
++
++class _SheetClient extends AstrBotApiClient {
++  _SheetClient()
++      : super(
++          profile: const ServerProfile(
++            id: 'p1',
++            name: 'Home',
++            baseUrl: 'http://127.0.0.1:6185',
++            username: 'admin',
++          ),
++          tokenProvider: _TokenProvider(),
++        );
++
++  int fetchPersonasCalls = 0;
++
++  @override
++  Future<List<ChatConfigProfile>> fetchConfigProfiles() async => const [];
++
++  @override
++  Future<List<ProviderInfo>> fetchProviders() async => const [];
++
++  @override
++  Future<List<PersonaInfo>> fetchPersonas() async {
++    fetchPersonasCalls += 1;
++    return const [];
++  }
++}
++
++class _SeededCatalog extends PersonaCatalog {
++  _SeededCatalog(super.ref, List<PersonaInfo> seed) {
++    state = PersonaCatalogState(personas: seed);
++  }
++
++  @override
++  Future<void> load({bool force = false}) async {}
++}
++
++void main() {
++  const profile = ServerProfile(
++    id: 'p1',
++    name: 'Home',
++    baseUrl: 'http://127.0.0.1:6185',
++    username: 'admin',
++  );
++
++  testWidgets('sheet paints seeded catalog personas without fetchPersonas',
++      (tester) async {
++    SharedPreferences.setMockInitialValues({
++      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
++      'astrbot_active_profile_v1': 'p1',
++    });
++    final bootstrap = await AppBootstrap.load();
++    final client = _SheetClient();
++
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          bootstrapProvider.overrideWithValue(bootstrap),
++          apiClientProvider.overrideWith((ref) async => client),
++          personaCatalogProvider.overrideWith(
++            (ref) => _SeededCatalog(
++              ref,
++              const [
++                PersonaInfo(
++                  id: 'writer',
++                  name: 'Writer Chip',
++                  systemPrompt: 'write',
++                ),
++              ],
++            ),
++          ),
++        ],
++        child: MaterialApp(
++          theme: AppTheme.light,
++          home: const Scaffold(body: ChatConfigSheet()),
++        ),
++      ),
++    );
++
++    // First frame: catalog already has personas, so chips paint before configs
++    // finish. Seeded catalog.load is a no-op, so fetchPersonas stays unused.
++    await tester.pump();
++
++    expect(find.text('Writer Chip'), findsOneWidget);
++    expect(client.fetchPersonasCalls, 0);
++
++    await tester.pumpAndSettle();
++    expect(find.text('Writer Chip'), findsOneWidget);
++    expect(client.fetchPersonasCalls, 0);
++  });
++}
+diff --git a/test/features/persona_catalog_test.dart b/test/features/persona_catalog_test.dart
+new file mode 100644
+index 0000000..496b308
+--- /dev/null
++++ b/test/features/persona_catalog_test.dart
+@@ -0,0 +1,191 @@
++import 'dart:convert';
++
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:oh_my_astrbot/app/providers.dart';
++import 'package:oh_my_astrbot/core/auth/auth_models.dart';
++import 'package:oh_my_astrbot/core/models/chat_models.dart';
++import 'package:oh_my_astrbot/core/models/server_profile.dart';
++import 'package:oh_my_astrbot/core/network/api_client.dart';
++import 'package:oh_my_astrbot/core/network/api_exception.dart';
++import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
++import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++class _TokenProvider implements AccessTokenProvider {
++  @override
++  Future<String> accessToken({bool forceRefresh = false}) async => 'test-token';
++}
++
++class _FakePersonaClient extends AstrBotApiClient {
++  _FakePersonaClient({
++    this.personas = const [],
++  }) : super(
++          profile: const ServerProfile(
++            id: 'p1',
++            name: 'Home',
++            baseUrl: 'http://127.0.0.1:6185',
++            username: 'admin',
++          ),
++          tokenProvider: _TokenProvider(),
++        );
++
++  List<PersonaInfo> personas;
++  Object? throwOnFetch;
++  int fetchCount = 0;
++
++  @override
++  Future<List<PersonaInfo>> fetchPersonas() async {
++    fetchCount += 1;
++    final error = throwOnFetch;
++    if (error != null) {
++      throw error;
++    }
++    return personas;
++  }
++}
++
++void main() {
++  const profile = ServerProfile(
++    id: 'p1',
++    name: 'Home',
++    baseUrl: 'http://127.0.0.1:6185',
++    username: 'admin',
++  );
++
++  late AppBootstrap bootstrap;
++
++  setUp(() async {
++    SharedPreferences.setMockInitialValues({
++      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
++      'astrbot_active_profile_v1': 'p1',
++    });
++    bootstrap = await AppBootstrap.load();
++  });
++
++  ProviderContainer containerWith(AstrBotApiClient? client) {
++    return ProviderContainer(
++      overrides: [
++        bootstrapProvider.overrideWithValue(bootstrap),
++        apiClientProvider.overrideWith((ref) async => client),
++      ],
++    );
++  }
++
++  test('load populates personas from the client', () async {
++    final client = _FakePersonaClient(
++      personas: [
++        PersonaInfo.fromJson({
++          'persona_id': 'writer',
++          'name': 'Writer',
++          'system_prompt': 'write well',
++        }),
++      ],
++    );
++    final container = containerWith(client);
++    addTearDown(container.dispose);
++
++    final catalog = container.read(personaCatalogProvider.notifier);
++    await catalog.load();
++
++    final state = container.read(personaCatalogProvider);
++    expect(state.loading, isFalse);
++    expect(state.error, isNull);
++    expect(state.personas, hasLength(1));
++    expect(state.personas.single.id, 'writer');
++    expect(state.personas.single.name, 'Writer');
++    expect(client.fetchCount, 1);
++  });
++
++  test('load records an empty list without error', () async {
++    final client = _FakePersonaClient(personas: const []);
++    final container = containerWith(client);
++    addTearDown(container.dispose);
++
++    await container.read(personaCatalogProvider.notifier).load();
++
++    final state = container.read(personaCatalogProvider);
++    expect(state.loading, isFalse);
++    expect(state.error, isNull);
++    expect(state.personas, isEmpty);
++  });
++
++  test('load keeps prior personas and surfaces ApiException message', () async {
++    final client = _FakePersonaClient(
++      personas: [
++        PersonaInfo.fromJson({
++          'persona_id': 'cached',
++          'name': 'Cached',
++          'system_prompt': 'hi',
++        }),
++      ],
++    );
++    final container = containerWith(client);
++    addTearDown(container.dispose);
++
++    final catalog = container.read(personaCatalogProvider.notifier);
++    await catalog.load();
++    expect(container.read(personaCatalogProvider).personas, hasLength(1));
++
++    client.throwOnFetch = ApiException(message: '人格：权限不足', statusCode: 403);
++    await catalog.load(force: true);
++
++    final state = container.read(personaCatalogProvider);
++    expect(state.loading, isFalse);
++    expect(state.error, '人格：权限不足');
++    expect(state.personas.single.id, 'cached');
++  });
++
++  test('cached load refreshes without clearing the in-memory list first',
++      () async {
++    final client = _FakePersonaClient(
++      personas: [
++        PersonaInfo.fromJson({
++          'persona_id': 'a',
++          'name': 'A',
++          'system_prompt': 'a',
++        }),
++      ],
++    );
++    final container = containerWith(client);
++    addTearDown(container.dispose);
++
++    final catalog = container.read(personaCatalogProvider.notifier);
++    await catalog.load();
++
++    var sawCleared = false;
++    container.listen(personaCatalogProvider, (previous, next) {
++      if (previous != null &&
++          previous.hasPersonas &&
++          next.loading &&
++          next.personas.isEmpty) {
++        sawCleared = true;
++      }
++    });
++
++    client.personas = [
++      PersonaInfo.fromJson({
++        'persona_id': 'b',
++        'name': 'B',
++        'system_prompt': 'b',
++      }),
++    ];
++    await catalog.load();
++
++    expect(sawCleared, isFalse);
++    expect(container.read(personaCatalogProvider).personas.single.id, 'b');
++    expect(client.fetchCount, 2);
++  });
++
++  test('null client sets a configuration error', () async {
++    final container = containerWith(null);
++    addTearDown(container.dispose);
++
++    await container.read(personaCatalogProvider.notifier).load();
++
++    final state = container.read(personaCatalogProvider);
++    expect(state.personas, isEmpty);
++    expect(state.loading, isFalse);
++    expect(state.error, '尚未配置可用的实例。');
++  });
++}

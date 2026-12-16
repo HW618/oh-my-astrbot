@@ -128,3 +128,4 @@ app.*.symbols
 .env.*
 !.env.example
 test/fixtures/raw/
+.worktrees/

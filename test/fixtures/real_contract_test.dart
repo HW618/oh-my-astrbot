@@ -181,7 +181,9 @@ void main() {
     expect(personas, hasLength(1));
     expect(personas.single.id, '<persona_id>-38');
     expect(personas.single.name, '<persona_id>-38');
-    expect(personas.single.description, '<system_prompt>');
+    expect(personas.single.systemPrompt, '<system_prompt>');
+    expect(personas.single.description, isNull);
+    expect(personas.single.promptPreview, '<system_prompt>');
   });
 
   test('parses real providers with provider and model fields', () async {
@@ -224,6 +226,11 @@ void main() {
     expect(plugins.first.enabled, isTrue);
     expect(plugins.first.version, '<version>');
     expect(plugins.first.description, '<desc>');
+    expect(plugins.first.pluginName, '<name>');
+    expect(plugins.first.rootDirName, '<root_dir_name>');
+    expect(plugins.first.marketPluginId, '<marketplace_name>');
+    expect(plugins.first.installedAt, isNotNull);
+    expect(plugins.first.updatesEnabled, isFalse);
   });
 
   test('parses real skills using active', () async {
@@ -243,8 +250,7 @@ void main() {
     expect(bots.first.name, '<bot_ids>');
   });
 
-  test('applies platform running status and reads the stats summary',
-      () async {
+  test('applies platform running status and reads the stats summary', () async {
     final bots = await client.fetchBots();
     final stats = await client.fetchBotStats();
     final withStatus = applyPlatformStatus(bots, stats);

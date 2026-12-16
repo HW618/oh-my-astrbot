@@ -7,8 +7,13 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/artifact/presentation/artifact_screen.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/chat_screen.dart';
+import 'package:oh_my_astrbot/features/market/presentation/plugin_detail_screen.dart';
+import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.dart';
 import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart';
 import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_editor_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
 import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
 
 /// The conversation surface owns the IME. A page slide would compete with the
@@ -55,12 +60,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/ops',
         name: 'ops',
-        builder: (context, state) => const OpsPanelScreen(),
+        builder: (context, state) => OpsPanelScreen(
+          initialTab: state.uri.queryParameters['tab'],
+        ),
       ),
       GoRoute(
         path: '/settings',
         name: 'settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/market',
+        name: 'market',
+        builder: (context, state) => const PluginMarketScreen(),
+      ),
+      GoRoute(
+        path: '/market/detail',
+        name: 'market-detail',
+        builder: (context, state) => PluginDetailScreen(
+          marketKey: state.uri.queryParameters['key'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/personas',
+        name: 'personas',
+        builder: (context, state) => const PersonaListScreen(),
+      ),
+      GoRoute(
+        path: '/personas/detail',
+        name: 'personas-detail',
+        builder: (context, state) => PersonaDetailScreen(
+          personaId: state.uri.queryParameters['id'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/personas/editor',
+        name: 'personas-editor',
+        builder: (context, state) => PersonaEditorScreen(
+          personaId: state.uri.queryParameters['id'],
+        ),
       ),
       GoRoute(
         path: '/artifact',

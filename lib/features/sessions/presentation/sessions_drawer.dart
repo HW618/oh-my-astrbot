@@ -468,6 +468,25 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                 child: Column(
                   children: [
                     _FooterRow(
+                      icon: Icons.psychology_outlined,
+                      title: '人格管理',
+                      subtitle: '浏览、查看与应用人格',
+                      onTap: () {
+                        _close();
+                        context.push('/personas');
+                      },
+                    ),
+                    _FooterRow(
+                      icon: Icons.storefront_outlined,
+                      title: '插件市场',
+                      subtitle: '发现、安装与更新插件',
+                      accent: true,
+                      onTap: () {
+                        _close();
+                        context.push('/market');
+                      },
+                    ),
+                    _FooterRow(
                       icon: Icons.monitor_heart_outlined,
                       title: '轻运维',
                       subtitle: 'Bot · MCP · 插件 · Skill',
@@ -481,7 +500,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                       title: '设置',
                       subtitle: profile == null
                           ? '连接 AstrBot 实例'
-                          : '${profile.name} · v0.1.1',
+                          : '${profile.name} · v0.2.0',
                       onTap: () {
                         _close();
                         context.push('/settings');
@@ -661,12 +680,14 @@ class _FooterRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.accent = false,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
@@ -681,10 +702,14 @@ class _FooterRow extends StatelessWidget {
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: colors.surfaceSoft,
+                color: accent ? colors.accentSoft : colors.surfaceSoft,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon, size: 16, color: colors.muted),
+              child: Icon(
+                icon,
+                size: 16,
+                color: accent ? colors.accentDeep : colors.muted,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -722,35 +747,44 @@ class _EmptySessions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.forum_outlined, size: 34, color: colors.subtle),
-            const SizedBox(height: 10),
-            Text(
-              '还没有会话',
-              style: AppTheme.serif(size: 19, color: colors.ink),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '发送第一条消息后，会话会出现在这里。',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: colors.muted),
-            ),
-            const SizedBox(height: 14),
-            OutlinedButton(
-              onPressed: onNewChat,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(120, 40),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.forum_outlined, size: 34, color: colors.subtle),
+                    const SizedBox(height: 10),
+                    Text(
+                      '还没有会话',
+                      style: AppTheme.serif(size: 19, color: colors.ink),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '发送第一条消息后，会话会出现在这里。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11.5, color: colors.muted),
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton(
+                      onPressed: onNewChat,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(120, 40),
+                      ),
+                      child: const Text('新建对话'),
+                    ),
+                  ],
+                ),
               ),
-              child: const Text('新建对话'),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

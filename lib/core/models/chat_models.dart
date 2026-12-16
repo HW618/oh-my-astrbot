@@ -442,7 +442,8 @@ class ChatMessage {
   List<ImagePart> get imageParts =>
       _cachedImageParts ??= parts.whereType<ImagePart>().toList();
 
-  List<ArtifactDocument> get artifacts => _cachedArtifacts ??= _computeArtifacts();
+  List<ArtifactDocument> get artifacts =>
+      _cachedArtifacts ??= _computeArtifacts();
 
   List<ArtifactDocument> _computeArtifacts() {
     final embedded = <ArtifactDocument>[];
@@ -843,43 +844,309 @@ class ChatConfigProfile {
       );
 }
 
+class PersonaSelectionEntry {
+  const PersonaSelectionEntry.legacy(String this.legacyName)
+      : kind = null,
+        source = null,
+        sourceId = null,
+        items = null;
+
+  const PersonaSelectionEntry.group({
+    required String this.kind,
+    required String this.source,
+    this.sourceId,
+    required this.items,
+  }) : legacyName = null;
+
+  /// Legacy wire format: a bare tool/skill name string.
+  final String? legacyName;
+
+  /// Source-qualified wire format (`SourceSelectionGroup`).
+  final String? kind;
+  final String? source;
+  final String? sourceId;
+
+  /// Null means every member of the source; otherwise a member name list.
+  final List<String>? items;
+
+  bool get isLegacy => legacyName != null;
+  bool get isGroup => legacyName == null;
+
+  PersonaSelectionEntry copyWithItems(List<String>? items) =>
+      PersonaSelectionEntry.group(
+        kind: kind ?? '',
+        source: source ?? '',
+        sourceId: sourceId,
+        items: items,
+      );
+
+  Object toJson() {
+    if (isLegacy) {
+      return legacyName!;
+    }
+    return <String, dynamic>{
+      'kind': kind,
+      'source': source,
+      'source_id': sourceId,
+      'items': items,
+    };
+  }
+
+  factory PersonaSelectionEntry.fromJson(dynamic value) {
+    if (value is String) {
+      return PersonaSelectionEntry.legacy(value);
+    }
+    if (value is Map) {
+      final map = value is Map<String, dynamic>
+          ? value
+          : Map<String, dynamic>.from(value);
+      final rawItems = map['items'];
+      final items = rawItems is List
+          ? [for (final item in rawItems) item.toString()]
+          : null;
+      final rawSourceId = map['source_id'];
+      return PersonaSelectionEntry.group(
+        kind: map['kind']?.toString() ?? '',
+        source: map['source']?.toString() ?? '',
+        sourceId: rawSourceId == null || rawSourceId.toString().isEmpty
+            ? null
+            : rawSourceId.toString(),
+        items: items,
+      );
+    }
+    return PersonaSelectionEntry.legacy(value?.toString() ?? '');
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PersonaSelectionEntry &&
+      other.legacyName == legacyName &&
+      other.kind == kind &&
+      other.source == source &&
+      other.sourceId == sourceId &&
+      _sameStringList(other.items, items);
+
+  @override
+  int get hashCode => Object.hash(
+        legacyName,
+        kind,
+        source,
+        sourceId,
+        items == null ? null : Object.hashAll(items!),
+      );
+}
+
+class PersonaCapabilityOption {
+  const PersonaCapabilityOption({
+    required this.kind,
+    required this.name,
+    required this.legacyName,
+    required this.key,
+    required this.source,
+    this.sourceId,
+    required this.label,
+    this.description,
+    this.active = true,
+  });
+
+  final String kind;
+  final String name;
+  final String legacyName;
+  final String key;
+  final String source;
+  final String? sourceId;
+  final String label;
+  final String? description;
+  final bool active;
+
+  bool get isActive => active;
+}
+
+/// Payload used to create or update a persona through the dashboard REST API.
+class PersonaDraft {
+  const PersonaDraft({
+    required this.personaId,
+    required this.systemPrompt,
+    this.beginDialogs = const [],
+    this.tools,
+    this.skills,
+    this.customErrorMessage,
+    this.folderId,
+  });
+
+  final String personaId;
+  final String systemPrompt;
+  final List<String> beginDialogs;
+  final List<PersonaSelectionEntry>? tools;
+  final List<PersonaSelectionEntry>? skills;
+  final String? customErrorMessage;
+  final String? folderId;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'persona_id': personaId,
+        'system_prompt': systemPrompt,
+        'begin_dialogs': beginDialogs,
+        'tools': tools?.map((entry) => entry.toJson()).toList(),
+        'skills': skills?.map((entry) => entry.toJson()).toList(),
+        'custom_error_message': customErrorMessage,
+        'folder_id': folderId,
+      };
+
+  PersonaInfo toPersona({PersonaInfo? existing, DateTime? now}) {
+    final normalizedId = personaId.trim();
+    final normalizedPrompt = systemPrompt.trim();
+    final rawError = customErrorMessage?.trim();
+    return PersonaInfo(
+      id: normalizedId,
+      name: existing?.name ?? normalizedId,
+      systemPrompt: normalizedPrompt.isEmpty ? null : normalizedPrompt,
+      description: existing?.description,
+      beginDialogs: List<String>.unmodifiable(beginDialogs),
+      tools: tools == null
+          ? null
+          : List<PersonaSelectionEntry>.unmodifiable(tools!),
+      skills: skills == null
+          ? null
+          : List<PersonaSelectionEntry>.unmodifiable(skills!),
+      customErrorMessage:
+          rawError == null || rawError.isEmpty ? null : rawError,
+      folderId: folderId,
+      emoji: existing?.emoji,
+      sortOrder: existing?.sortOrder,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now ?? existing?.updatedAt,
+    );
+  }
+}
+
 class PersonaInfo {
   const PersonaInfo({
     required this.id,
     required this.name,
+    this.systemPrompt,
     this.description,
+    this.beginDialogs = const [],
+    this.tools,
+    this.skills,
+    this.customErrorMessage,
+    this.folderId,
     this.emoji,
+    this.sortOrder,
+    this.createdAt,
+    this.updatedAt,
   });
 
   final String id;
   final String name;
+  final String? systemPrompt;
   final String? description;
+  final List<String> beginDialogs;
+  final List<PersonaSelectionEntry>? tools;
+  final List<PersonaSelectionEntry>? skills;
+  final String? customErrorMessage;
+  final String? folderId;
   final String? emoji;
+  final int? sortOrder;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  bool get isDefault => id == 'default';
 
   static final RegExp _personaWhitespace = RegExp(r'\s+');
 
+  String get promptPreview {
+    final source =
+        (systemPrompt ?? '').replaceAll(_personaWhitespace, ' ').trim();
+    if (source.isEmpty) {
+      return '';
+    }
+    if (source.length <= 80) {
+      return source;
+    }
+    return '${source.substring(0, 79)}…';
+  }
+
   factory PersonaInfo.fromJson(Map<String, dynamic> json) {
-    final description = (json['description'] ??
-            json['desc'] ??
-            json['system_prompt'])
-        ?.toString()
-        .replaceAll(_personaWhitespace, ' ')
-        .trim();
+    final rawPrompt = json['system_prompt']?.toString();
+    final systemPrompt =
+        rawPrompt == null || rawPrompt.isEmpty ? null : rawPrompt;
+
+    final rawDescription =
+        (json['description'] ?? json['desc'])?.toString().trim();
+    final description = rawDescription == null || rawDescription.isEmpty
+        ? null
+        : rawDescription;
+
+    final rawCustomError = json['custom_error_message']?.toString();
+    final customErrorMessage =
+        rawCustomError == null || rawCustomError.trim().isEmpty
+            ? null
+            : rawCustomError;
+
     return PersonaInfo(
-      id: (json['id'] ?? json['persona_id'] ?? json['name'] ?? '').toString(),
-      name: (json['name'] ??
-              json['persona_name'] ??
-              json['persona_id'] ??
-              '人格')
+      id: (json['persona_id'] ?? json['id'] ?? json['name'] ?? '').toString(),
+      name: (json['name'] ?? json['persona_name'] ?? json['persona_id'] ?? '人格')
           .toString(),
-      description: description == null || description.isEmpty
-          ? null
-          : (description.length > 80
-              ? '${description.substring(0, 80)}…'
-              : description),
+      systemPrompt: systemPrompt,
+      description: description,
+      beginDialogs: _stringList(json['begin_dialogs']) ?? const [],
+      tools: _selectionList(json['tools']),
+      skills: _selectionList(json['skills']),
+      customErrorMessage: customErrorMessage,
+      folderId: json['folder_id']?.toString(),
       emoji: json['emoji']?.toString(),
+      sortOrder: json['sort_order'] is num
+          ? (json['sort_order'] as num).toInt()
+          : int.tryParse(json['sort_order']?.toString() ?? ''),
+      createdAt: _parseDate(json['created_at']),
+      updatedAt: _parseDate(json['updated_at']),
     );
   }
+
+  static List<String>? _stringList(dynamic value) {
+    if (value is! List) {
+      return null;
+    }
+    return [
+      for (final item in value)
+        if (item != null) item.toString(),
+    ];
+  }
+
+  static List<PersonaSelectionEntry>? _selectionList(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+    if (value is! List) {
+      return const [];
+    }
+    return [
+      for (final item in value)
+        if (item is String || item is Map) PersonaSelectionEntry.fromJson(item),
+    ];
+  }
+
+  static DateTime? _parseDate(dynamic value) {
+    if (value is String && value.isNotEmpty) {
+      return DateTime.tryParse(value);
+    }
+    return null;
+  }
+}
+
+bool _sameStringList(List<String>? a, List<String>? b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a == null || b == null || a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 class ModelInfo {
@@ -962,12 +1229,11 @@ class ProviderInfo {
     return ProviderInfo(
       id: (json['id'] ?? json['provider_id'] ?? json['name'] ?? '').toString(),
       name: name.isEmpty ? 'Provider' : name,
-      sourceId: (json['provider_source_id'] ?? json['provider_id'] ?? '')
-          .toString(),
+      sourceId:
+          (json['provider_source_id'] ?? json['provider_id'] ?? '').toString(),
       models: (json['models'] as List? ?? const [])
           .whereType<Map>()
-          .map(
-              (model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
+          .map((model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))
           .toList(),
     );
   }
