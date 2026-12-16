@@ -753,6 +753,14 @@ class ChatController extends StateNotifier<ChatState> {
         serverRunning: false,
       );
       await _clearPending(profileId: profileId);
+      // First message creates the conversation row; bind a pending persona now.
+      final bindId = state.session?.id ?? state.conversationId;
+      if (bindId != null && bindId.isNotEmpty) {
+        final client = await _client();
+        if (client != null) {
+          await _flushPendingPersona(client, bindId);
+        }
+      }
     } else if (state.stopped) {
       _finishAssistant(stopped: true);
       _clearRecoveryHint();
@@ -1827,6 +1835,13 @@ class ChatController extends StateNotifier<ChatState> {
       );
       return const ApplySelectionResult.success();
     } on ApiException catch (error) {
+      if (error.message.contains('尚未建立')) {
+        // Session exists locally but the conversation row is not created until
+        // the first message lands. Keep the persona and flush after send.
+        return const ApplySelectionResult.pending(
+          '人格已本地选中，将在发送首条消息后生效。',
+        );
+      }
       final message = '人格应用失败：${error.message}';
       state = state.copyWith(
         selection: _selectionKeepingPersona(selection, previous),
@@ -1866,6 +1881,11 @@ class ChatController extends StateNotifier<ChatState> {
       );
       return true;
     } on ApiException catch (error) {
+      if (error.message.contains('尚未建立')) {
+        // Conversation row still missing; do not block send. Retry after stream
+        // done once the server has created the conversation.
+        return true;
+      }
       state = state.copyWith(error: '人格应用失败：${error.message}');
       return false;
     }

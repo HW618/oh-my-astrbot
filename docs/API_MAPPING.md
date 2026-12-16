@@ -135,11 +135,12 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
    - **重生成/子线程临时换模型**：直接传 `selected_provider` 与 `selected_model`（`scope=chat`）。
-3. **客户端 `applyPersona` / `applySelection` 合同（当前 live 代码）**：
-   - 有 `conversationId`（或会话 `session.id`）时：`PATCH /conversations/{id}`，body `{persona_id}`，**不**附带 `?user_id=`（待 Task 0 证明后再加）。
-   - 仅有 `umo` 时：`POST /sessions/rules`（`umo` + `rule_key=persona_id` + `rule_value`）。Chat 状态目前没有 `umo`，所以 UI apply 不会走这条路径。
-   - 两者皆无：`applySelection` 返回 **pending**（本地保留人格，文案：将在发送首条消息后生效），**不**调用网络。`send()` 在 `createSession` 之后用新会话 id 再 `applyPersona`。
-   - 有会话但 PATCH 失败：回滚本地 persona 到应用前，返回 **failure**。不得只 snack「配置已应用」。
+3. **客户端 `applyPersona` / `applySelection` 合同（2026-12-16 已对 live 验证）**：
+   - 有 `conversationId`（或会话 `session.id`）时：先 `GET /conversations`，将传入 id 解析为真实 `cid`（优先 `cid == id`，否则 `user_id` 含 `!{session_id}`），再 `PATCH /conversations/{cid}?user_id={matched.user_id|profile.username}`，body `{persona_id}`。`user_id` 查询参数为 OpenAPI 必填；聊天 `session_id` ≠ 对话 `cid`，不可直接 PATCH。
+   - 列表无匹配（品牌新会话尚无对话行）：抛出含「尚未建立」的 `ApiException`。`applySelection` 将其视为 **pending**（本地保留人格）；`_flushPendingPersona` 不阻断发送，并在首条消息流 `done` 后重试绑定。
+   - 仅有 `umo`、无 `conversationId` 时（legacy）：`POST /sessions/rules`。live 上该路径对 persona 返回业务错误「Use config_overrides…」，有 `conversationId` 时不走此路径。
+   - 两者皆无：`applySelection` 返回 **pending**（本地保留人格），**不**调用网络。
+   - 有会话但 PATCH 因其他原因失败：回滚本地 persona，返回 **failure**。不得只 snack「配置已应用」。
    - `ChatController.applySelection` 返回 `ApplySelectionResult`：`success` / `pending` / `failure`。
 4. **Persona 创建 / 编辑 / 删除与能力选择合同（2026-12-16）**：
    - 依据 AstrBot 上游 dashboard 路由与 schema（`dashboard/api/personas.py`、`dashboard/services/persona_service.py`、`dashboard/schemas.py`）以及 Web `PersonaForm.vue` / `PersonaCapabilitiesEditor.vue` 实现；写请求尚未在真实实例抓包，当前由 `test/core/persona_api_client_test.dart` 等单元测试锁定格式。
