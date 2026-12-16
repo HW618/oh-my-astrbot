@@ -1815,6 +1815,11 @@ class ChatController extends StateNotifier<ChatState> {
       return const ApplySelectionResult.success();
     }
 
+    final personaChanged = personaId != previous.personaId;
+    if (!personaChanged && !_personaBindPending) {
+      return const ApplySelectionResult.success();
+    }
+
     final conversationId = state.session?.id ?? state.conversationId;
     if (conversationId == null || conversationId.isEmpty) {
       // Explicit local pending bind; flushed in [send] after createSession.
