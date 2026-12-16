@@ -97,6 +97,30 @@ class _ApplyThenHoldClient extends _ApplyClient {
   }
 }
 
+class _ApplyFailAfterSuccessClient extends _ApplyClient {
+  bool failOnNextApply = false;
+
+  @override
+  Future<void> applyPersona({
+    required String personaId,
+    String? conversationId,
+    String? umo,
+    String? profileId,
+  }) async {
+    if (failOnNextApply) {
+      applyCalls += 1;
+      lastConversationId = conversationId;
+      throw ApiException(message: 'unexpected rebind');
+    }
+    return super.applyPersona(
+      personaId: personaId,
+      conversationId: conversationId,
+      umo: umo,
+      profileId: profileId,
+    );
+  }
+}
+
 class _SendStopClient extends _ApplyClient {
   @override
   Stream<ChatStreamEvent> streamChat({
@@ -503,6 +527,83 @@ void main() {
     );
     expect(success.kind, ApplySelectionKind.success);
     expect(client.applyCalls, 2);
+  });
+
+  test(
+      'applySelection same persona model change skips applyPersona',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyFailAfterSuccessClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(conversationId: 'conv-1');
+
+    final bound = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+        modelId: 'm1',
+        modelName: 'Model 1',
+      ),
+    );
+    expect(bound.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+
+    client.failOnNextApply = true;
+    final modelOnly = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+        modelId: 'm2',
+        modelName: 'Model 2',
+      ),
+    );
+
+    expect(modelOnly.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+    expect(controller.state.selection.modelId, 'm2');
+    expect(controller.state.selection.modelName, 'Model 2');
+  });
+
+  test('applySelection different persona still calls applyPersona', () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(conversationId: 'conv-1');
+
+    final first = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(first.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+
+    final second = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'writer',
+        personaName: 'Writer',
+      ),
+    );
+    expect(second.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 2);
+    expect(controller.state.selection.personaId, 'writer');
   });
 
   test('send does not re-apply persona after successful bind', () async {
