@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
@@ -20,6 +21,7 @@ class PersonaDetailScreen extends ConsumerStatefulWidget {
 
 class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
   bool _applying = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -77,6 +79,127 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
     showAppSnack(context, '配置已应用');
   }
 
+  Future<void> _delete(PersonaInfo persona) async {
+    if (_deleting) {
+      return;
+    }
+    final confirmed = await showInstantDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除人格'),
+        content: Text('确定删除人格「${persona.id}」吗？此操作不可撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-delete-persona'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(dialogContext).danger,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    setState(() => _deleting = true);
+    try {
+      await ref.read(personaCatalogProvider.notifier).deletePersona(persona.id);
+      if (!mounted) {
+        return;
+      }
+      showAppSnack(context, '人格已删除');
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/personas');
+      }
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _deleting = false);
+      showAppSnack(context, error.message, error: true);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _deleting = false);
+      showAppSnack(context, error.toString(), error: true);
+    }
+  }
+
+  void _openEditor(PersonaInfo persona) {
+    context.push('/personas/editor?id=${Uri.encodeComponent(persona.id)}');
+  }
+
+  String _sourceLabel(String? source) {
+    switch (source) {
+      case 'plugin':
+        return '插件';
+      case 'mcp':
+        return 'MCP';
+      case 'local':
+        return '本地技能';
+      case 'astrbot':
+        return '内置';
+      default:
+        return source ?? '';
+    }
+  }
+
+  String _capabilityTrailing(
+    List<PersonaSelectionEntry>? entries,
+    List<String> labels,
+  ) {
+    if (entries == null) {
+      return '全部';
+    }
+    if (entries.isEmpty) {
+      return '不使用';
+    }
+    return '${labels.length} 项';
+  }
+
+  List<String> _capabilityLabels(
+    List<PersonaSelectionEntry>? entries,
+  ) {
+    if (entries == null) {
+      return const ['全部可用'];
+    }
+    if (entries.isEmpty) {
+      return const [];
+    }
+    final labels = <String>[];
+    for (final entry in entries) {
+      if (entry.isLegacy) {
+        final name = entry.legacyName?.trim() ?? '';
+        if (name.isNotEmpty) {
+          labels.add(name);
+        }
+        continue;
+      }
+      final prefix = entry.sourceId?.trim().isNotEmpty == true
+          ? entry.sourceId!.trim()
+          : _sourceLabel(entry.source);
+      if (entry.items == null) {
+        labels.add('$prefix · 全部');
+      } else if (entry.items!.isEmpty) {
+        labels.add('$prefix · 不使用');
+      } else {
+        for (final name in entry.items!) {
+          labels.add('$prefix · $name');
+        }
+      }
+    }
+    return labels.isEmpty ? const ['不使用'] : labels;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
@@ -86,7 +209,7 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
     if (persona == null) {
       return Scaffold(
         backgroundColor: colors.bg,
-        appBar: _appBar(context, null),
+        appBar: _appBar(context, null, canWrite: false),
         body: Center(
           child: catalog.loading
               ? CircularProgressIndicator(
@@ -131,13 +254,46 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
     }
 
     final prompt = persona.systemPrompt?.trim() ?? '';
+    final customError = persona.customErrorMessage?.trim() ?? '';
+    final toolLabels = _capabilityLabels(persona.tools);
+    final skillLabels = _capabilityLabels(persona.skills);
 
     return Scaffold(
       backgroundColor: colors.bg,
-      appBar: _appBar(context, persona),
+      appBar: _appBar(context, persona, canWrite: catalog.canWrite),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
         children: [
+          if (catalog.isReadOnly) ...[
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                color: colors.warningSoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 16,
+                    color: colors.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '当前实例只读：未开放创建、编辑或删除人格的接口。',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colors.warning,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
           Text(
             persona.name,
             style: AppTheme.serif(
@@ -184,6 +340,27 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
               ),
             ),
           ),
+          if (customError.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const SectionLabel(label: '自定义报错消息'),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: colors.line),
+              ),
+              child: SelectableText(
+                customError,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+          ],
           if (persona.beginDialogs.isNotEmpty) ...[
             const SizedBox(height: 18),
             SectionLabel(
@@ -206,38 +383,46 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
                 ),
               ),
           ],
-          if (persona.tools?.isNotEmpty == true) ...[
-            const SizedBox(height: 14),
-            const SectionLabel(label: '工具'),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tool in persona.tools!)
-                  AppPill(
-                    label: tool,
-                    color: colors.muted,
-                    background: colors.surfaceSoft,
-                  ),
-              ],
+          const SizedBox(height: 18),
+          SectionLabel(
+            label: '工具与连接器',
+            trailing: Text(
+              _capabilityTrailing(persona.tools, toolLabels),
+              style: TextStyle(fontSize: 10.5, color: colors.accent),
             ),
-          ],
-          if (persona.skills?.isNotEmpty == true) ...[
-            const SizedBox(height: 14),
-            const SectionLabel(label: 'Skills'),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final skill in persona.skills!)
-                  AppPill(
-                    label: skill,
-                    color: colors.muted,
-                    background: colors.surfaceSoft,
-                  ),
-              ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final tool in toolLabels)
+                AppPill(
+                  label: tool,
+                  color: colors.muted,
+                  background: colors.surfaceSoft,
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SectionLabel(
+            label: 'Skills',
+            trailing: Text(
+              _capabilityTrailing(persona.skills, skillLabels),
+              style: TextStyle(fontSize: 10.5, color: colors.accent),
             ),
-          ],
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final skill in skillLabels)
+                AppPill(
+                  label: skill,
+                  color: colors.muted,
+                  background: colors.surfaceSoft,
+                ),
+            ],
+          ),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -252,7 +437,11 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
     );
   }
 
-  PreferredSizeWidget _appBar(BuildContext context, PersonaInfo? persona) {
+  PreferredSizeWidget _appBar(
+    BuildContext context,
+    PersonaInfo? persona, {
+    required bool canWrite,
+  }) {
     final colors = AppColors.of(context);
     return AppBar(
       leading: IconButton(
@@ -266,6 +455,23 @@ class _PersonaDetailScreenState extends ConsumerState<PersonaDetailScreen> {
         icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
       ),
       title: Text(persona?.name ?? '人格详情'),
+      actions: [
+        if (persona != null && canWrite) ...[
+          IconButton(
+            key: const ValueKey('persona-edit-action'),
+            tooltip: '编辑人格',
+            onPressed: _deleting ? null : () => _openEditor(persona),
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+          if (!persona.isDefault)
+            IconButton(
+              key: const ValueKey('persona-delete-action'),
+              tooltip: '删除人格',
+              onPressed: _deleting ? null : () => _delete(persona),
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            ),
+        ],
+      ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(height: 1, color: colors.line),

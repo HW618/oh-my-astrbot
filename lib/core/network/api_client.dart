@@ -611,6 +611,256 @@ class AstrBotApiClient {
     return personas;
   }
 
+  /// Probes whether this instance exposes persona write endpoints.
+  ///
+  /// Uses the OpenAPI document first because FastAPI's unregistered `OPTIONS`
+  /// handler reports only the first route's methods (for example `Allow: GET`
+  /// with 405) even when POST exists. Falls back to `OPTIONS /personas`.
+  /// Returns `true` when write routes are confirmed, `false` when the instance
+  /// is demonstrably read-only, and `null` when capability is unknown.
+  Future<bool?> probePersonaWriteSupport() async {
+    final fromSchema = await _probePersonaWriteSupportFromOpenApi();
+    if (fromSchema != null) {
+      return fromSchema;
+    }
+    return _probePersonaWriteSupportFromOptions();
+  }
+
+  Future<bool?> _probePersonaWriteSupportFromOpenApi() async {
+    try {
+      final response = await _dio.get<dynamic>(
+        '/openapi.json',
+        options: Options(
+          validateStatus: (status) => status != null && status != 401,
+        ),
+      );
+      if (response.statusCode != 200) {
+        return null;
+      }
+      final payload = response.data;
+      if (payload is! Map) {
+        return null;
+      }
+      final paths = payload['paths'];
+      if (paths is! Map) {
+        return null;
+      }
+      Map? collection;
+      Map? byId;
+      Map? item;
+      for (final entry in paths.entries) {
+        final path = entry.key.toString().replaceFirst(RegExp(r'/+$'), '');
+        final value = entry.value;
+        if (value is! Map) {
+          continue;
+        }
+        if (path == '/api/v1/personas' || path == '/personas') {
+          collection = value;
+        } else if (path == '/api/v1/personas/by-id' ||
+            path == '/personas/by-id') {
+          byId = value;
+        } else if (path == '/api/v1/personas/{persona_id}' ||
+            path == '/personas/{persona_id}' ||
+            path == '/api/v1/personas/{persona_id:path}' ||
+            path == '/personas/{persona_id:path}') {
+          item = value;
+        }
+      }
+      if (collection == null) {
+        return null;
+      }
+      bool hasMethod(Map pathItem, String method) => pathItem.keys.any(
+            (key) => key.toString().toLowerCase() == method,
+          );
+      if (!hasMethod(collection, 'post')) {
+        return false;
+      }
+      final canUpdate = (byId != null && hasMethod(byId, 'put')) ||
+          (item != null && hasMethod(item, 'put'));
+      final canDelete = (byId != null && hasMethod(byId, 'delete')) ||
+          (item != null && hasMethod(item, 'delete'));
+      return canUpdate && canDelete;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        throw _mapDio(error);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool?> _probePersonaWriteSupportFromOptions() async {
+    try {
+      final response = await _dio.request<dynamic>(
+        '/personas',
+        options: Options(
+          method: 'OPTIONS',
+          validateStatus: (status) => status != null && status != 401,
+        ),
+      );
+      final allow = (response.headers['allow'] ?? const <String>[])
+          .expand((value) => value.split(','))
+          .map((method) => method.trim().toUpperCase())
+          .where((method) => method.isNotEmpty)
+          .toSet();
+      if (allow.contains('POST')) {
+        return true;
+      }
+      final status = response.statusCode;
+      if (status == 403 || status == 404) {
+        return false;
+      }
+      if (status == 200 && allow.isNotEmpty) {
+        return false;
+      }
+      return null;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 401) {
+        throw _mapDio(error);
+      }
+      if (status == 403 || status == 404) {
+        return false;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> createPersona(PersonaDraft draft) async {
+    await _guard(
+      () => _dio.post<dynamic>('/personas', data: draft.toJson()),
+    );
+  }
+
+  /// Updates a persona via the dashboard's `by-id` route, falling back to the
+  /// path-addressed route on older gateways that do not expose `by-id`.
+  Future<void> updatePersona(PersonaDraft draft) async {
+    final body = draft.toJson();
+    try {
+      await _guard(
+        () => _dio.put<dynamic>('/personas/by-id', data: body),
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 404 && error.statusCode != 405) {
+        rethrow;
+      }
+      await _guard(
+        () => _dio.put<dynamic>(
+          '/personas/${Uri.encodeComponent(draft.personaId)}',
+          data: body,
+        ),
+      );
+    }
+  }
+
+  Future<void> deletePersona(String personaId) async {
+    try {
+      await _guard(
+        () => _dio.delete<dynamic>(
+          '/personas/by-id',
+          queryParameters: {'persona_id': personaId},
+        ),
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode != 404 && error.statusCode != 405) {
+        rethrow;
+      }
+      await _guard(
+        () => _dio.delete<dynamic>(
+          '/personas/${Uri.encodeComponent(personaId)}',
+        ),
+      );
+    }
+  }
+
+  /// Loads selectable tool options exposed by the dashboard's `/tools` API.
+  Future<List<PersonaCapabilityOption>> fetchPersonaToolOptions() async {
+    final response = await _guard(() => _dio.get<dynamic>('/tools'));
+    final list = _extractList(response.data, const ['tools', 'items']);
+    final options = <PersonaCapabilityOption>[];
+    for (final raw in list.whereType<Map>()) {
+      final map = _asMap(raw);
+      final origin = map['origin']?.toString();
+      if (origin != 'plugin' && origin != 'mcp') {
+        continue;
+      }
+      final rawResource = map['resource'];
+      if (rawResource is! Map) {
+        continue;
+      }
+      final resource = _asMap(rawResource);
+      final source = _nonEmptyString(resource['source']) ?? origin!;
+      final sourceId = _nonEmptyString(resource['source_id']);
+      final legacyName = (map['name'] ?? '').toString();
+      final name = _nonEmptyString(resource['name']) ?? legacyName;
+      if (name.isEmpty) {
+        continue;
+      }
+      final label = _nonEmptyString(map['origin_display_name']) ??
+          _nonEmptyString(map['origin_name']) ??
+          (source == 'mcp' ? 'MCP' : '插件');
+      options.add(
+        PersonaCapabilityOption(
+          kind: 'tool',
+          name: name,
+          legacyName: legacyName.isEmpty ? name : legacyName,
+          key: _nonEmptyString(resource['key']) ??
+              'tool:$source:${sourceId ?? ''}:$name',
+          source: source,
+          sourceId: sourceId,
+          label: label,
+          description: _nonEmptyString(map['description']),
+          active: map['active'] != false,
+        ),
+      );
+    }
+    return options;
+  }
+
+  Future<List<PersonaCapabilityOption>> fetchPersonaSkillOptions() async {
+    final skills = await fetchSkills();
+    final options = <PersonaCapabilityOption>[];
+    for (final skill in skills) {
+      final source = skill.source;
+      if (source == null || (source != 'local' && source != 'plugin')) {
+        continue;
+      }
+      final name = _nonEmptyString(skill.resourceName) ?? skill.name;
+      if (name.isEmpty) {
+        continue;
+      }
+      final label = _nonEmptyString(skill.pluginDisplayName) ??
+          _nonEmptyString(skill.pluginName) ??
+          (source == 'local' ? '本地技能' : '插件');
+      options.add(
+        PersonaCapabilityOption(
+          kind: 'skill',
+          name: name,
+          legacyName: skill.name,
+          key: _nonEmptyString(skill.resourceKey) ??
+              'skill:$source:${skill.sourceId ?? ''}:$name',
+          source: source,
+          sourceId: skill.sourceId,
+          label: label,
+          description: _nonEmptyString(skill.description),
+          active: skill.enabled && skill.pluginActive,
+        ),
+      );
+    }
+    return options;
+  }
+
+  static String? _nonEmptyString(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
   Future<List<ProviderInfo>> fetchProviders() async {
     final response = await _guard(
       () => _dio.get<dynamic>('/providers'),
@@ -804,8 +1054,9 @@ class AstrBotApiClient {
       final map = Map<String, dynamic>.from(raw);
       final displayName = map['display_name']?.toString().trim();
       final installSource = map['install_source'];
-      final source =
-          installSource is Map ? Map<String, dynamic>.from(installSource) : null;
+      final source = installSource is Map
+          ? Map<String, dynamic>.from(installSource)
+          : null;
       return PluginInfo(
         id: (map['id'] ?? map['plugin_id'] ?? map['name'] ?? '').toString(),
         name: displayName != null && displayName.isNotEmpty
@@ -994,17 +1245,32 @@ class AstrBotApiClient {
     final list = _extractList(response.data, const ['skills', 'items']);
     return list.whereType<Map>().map((raw) {
       final map = Map<String, dynamic>.from(raw);
+      final resource = map['resource'] is Map
+          ? Map<String, dynamic>.from(map['resource'] as Map)
+          : const <String, dynamic>{};
       return SkillInfo(
         name: (map['name'] ?? map['skill_name'] ?? 'Skill').toString(),
         enabled: (map['enabled'] ?? map['active']) != false,
         description: (map['description'] ?? map['desc'])?.toString(),
+        source: (resource['source'] ?? map['source'])?.toString(),
+        sourceId:
+            (resource['source_id'] ?? map['plugin_id'] ?? map['source_id'])
+                ?.toString(),
+        resourceName: (resource['name'] ?? map['resource_name'])?.toString(),
+        resourceKey: (resource['key'] ?? map['resource_key'])?.toString(),
+        sourceType: map['source_type']?.toString(),
+        sourceLabel: map['source_label']?.toString(),
+        pluginName: map['plugin_name']?.toString(),
+        pluginDisplayName: map['plugin_display_name']?.toString(),
+        pluginActive: map['plugin_active'] != false,
       );
     }).toList();
   }
 
   Future<List<ImBotInfo>> fetchImBots() async {
     final response = await _guard(() => _dio.get<dynamic>('/im/bots'));
-    final list = _extractList(response.data, const ['bots', 'items', 'bot_ids']);
+    final list =
+        _extractList(response.data, const ['bots', 'items', 'bot_ids']);
     final bots = <ImBotInfo>[];
     for (final raw in list) {
       if (raw is String) {

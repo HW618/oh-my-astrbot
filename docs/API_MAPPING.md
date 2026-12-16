@@ -2,7 +2,7 @@
 
 > 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，并结合运行中实例的真实响应校准，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
 >
-> 最后更新：2026-12-11。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
+> 最后更新：2026-12-16。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
 
 ---
 
@@ -141,6 +141,16 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - 两者皆无：`applySelection` 返回 **pending**（本地保留人格，文案：将在发送首条消息后生效），**不**调用网络。`send()` 在 `createSession` 之后用新会话 id 再 `applyPersona`。
    - 有会话但 PATCH 失败：回滚本地 persona 到应用前，返回 **failure**。不得只 snack「配置已应用」。
    - `ChatController.applySelection` 返回 `ApplySelectionResult`：`success` / `pending` / `failure`。
+4. **Persona 创建 / 编辑 / 删除与能力选择合同（2026-12-16）**：
+   - 依据 AstrBot 上游 dashboard 路由与 schema（`dashboard/api/personas.py`、`dashboard/services/persona_service.py`、`dashboard/schemas.py`）以及 Web `PersonaForm.vue` / `PersonaCapabilitiesEditor.vue` 实现；写请求尚未在真实实例抓包，当前由 `test/core/persona_api_client_test.dart` 等单元测试锁定格式。
+   - `GET /api/v1/tools`（`scope` 未标记，JWT 可用）：`data[]`；客户端仅把 `origin` 为 `plugin`/`mcp` 且带 `resource{source,source_id,name,key}` 的工具作为人格可选工具，展示名优先 `origin_display_name` / `origin_name`。
+   - `GET /api/v1/skills`：`data.skills[]`；人格技能选择仅纳入 `resource.source` 为 `local`/`plugin` 的技能；`active = active != false && plugin_active != false`；展示名优先 `plugin_display_name` / `plugin_name`。
+   - 创建 `POST /api/v1/personas`：Body `PersonaRequest`：`persona_id`、`system_prompt`、`begin_dialogs`（偶数长度）、`tools`/`skills`、`custom_error_message`、`folder_id`、`sort_order`。客户端创建后刷新列表时使用本地草稿归一化结果，不信任创建响应里 `empty_lists_for_tools=True` 的 `tools/skills` 空列表。
+   - 更新 `PUT /api/v1/personas/by-id`：Body 包含 `persona_id` 与完整可编辑字段（`PersonaByIdRequest` 允许 extra）；路由返回 404/405 时回退 `PUT /api/v1/personas/{persona_id}`（`PersonaRequest`）。更新保留加载到的 `folder_id`，不改展示名等非表单字段。
+   - 删除 `DELETE /api/v1/personas/by-id?persona_id=...`；404/405 时回退 `DELETE /api/v1/personas/{persona_id}`。`default` 人格不显示删除入口。
+   - 能力探测：优先读取 `GET /api/v1/openapi.json`（客户端基于 `/api/v1` 请求 `/openapi.json`），确认集合路径（`/api/v1/personas` 或 `/personas`）含 `post` 且更新/删除路径（`.../by-id` 或 `.../{persona_id}`）含 `put` 与 `delete` 才开放写入口；集合路径存在但缺少任一写方法判为 `readOnly`。schema 不可用时回退 `OPTIONS /api/v1/personas`：`Allow` 含 `POST` 判为可写，403/404 判为 `readOnly`，其余（包括 FastAPI 对未注册 OPTIONS 返回 405 且只列首个路由方法 `Allow: GET`）判为 `unknown`。`unknown` 与空 `Allow` 均隐藏写入口；写操作收到 403/404/405 时立即降级只读。
+   - `tools` / `skills` 线格式：`null` = 使用全部可用项，`[]` = 不使用；数组元素可为旧版名称字符串，或 `SourceSelectionGroup`：`{kind, source, source_id, items}`，其中 `kind` 为 `tool` 或 `skill`，`items: null` 表示该来源全部成员，`items: [名称...]` 表示部分成员；`tool` 来源限定 `plugin`/`mcp`，`skill` 来源限定 `local`/`plugin`（`plugin` 组必须带 `source_id`）。客户端保留混合数组原样，编辑时支持全部 / 部分 / 不使用与分组成员勾选，并保留/移除未列出的已保存项。
+   - **默认模型不在 Persona 字段中**：网页端人格表单没有模型字段，默认模型由 Config Profile 的 `agent.config.model.provider_id` 决定；本期按用户确认仅对齐人格字段，不修改默认模型。
 
 ### 2.5 轻运维面板（M3）
 
@@ -186,5 +196,5 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 仍需在真实实例上补抓：
 
 1. `POST /api/v1/chat`（`enable_streaming: true`）的真实 SSE 帧：确认 `run_id`、`session_id`、`message_id`、`reasoning`、`tool_call`、`plain`、`inline_genui`、`end`/`error` 的准确字段。
-2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送。
+2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送；Persona `POST/PUT/DELETE` 与 `GET /tools` 的真实响应/错误边界。
 3. 自签名 HTTPS、TOTP、401 静默续登在真机网络下的端到端行为。

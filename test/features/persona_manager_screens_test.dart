@@ -177,6 +177,40 @@ void main() {
     expect(find.byType(FloatingActionButton), findsNothing);
   });
 
+  testWidgets('persona detail renders empty capability selections as none',
+      (tester) async {
+    final bootstrap = await _bootstrap();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              personas: const [
+                PersonaInfo(
+                  id: 'none',
+                  name: 'None',
+                  systemPrompt: _fullPrompt,
+                  tools: [],
+                  skills: [],
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          home: PersonaDetailScreen(personaId: 'none'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('不使用'), findsNWidgets(2));
+    expect(find.text('1 项'), findsNothing);
+  });
+
   testWidgets('detail apply without conversation snacks pending not success',
       (tester) async {
     final bootstrap = await _bootstrap();

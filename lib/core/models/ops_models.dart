@@ -183,16 +183,43 @@ class SkillInfo {
     required this.name,
     this.enabled = true,
     this.description,
+    this.source,
+    this.sourceId,
+    this.resourceName,
+    this.resourceKey,
+    this.sourceType,
+    this.sourceLabel,
+    this.pluginName,
+    this.pluginDisplayName,
+    this.pluginActive = true,
   });
 
   final String name;
   final bool enabled;
   final String? description;
+  final String? source;
+  final String? sourceId;
+  final String? resourceName;
+  final String? resourceKey;
+  final String? sourceType;
+  final String? sourceLabel;
+  final String? pluginName;
+  final String? pluginDisplayName;
+  final bool pluginActive;
 
   SkillInfo copyWith({bool? enabled}) => SkillInfo(
         name: name,
         enabled: enabled ?? this.enabled,
         description: description,
+        source: source,
+        sourceId: sourceId,
+        resourceName: resourceName,
+        resourceKey: resourceKey,
+        sourceType: sourceType,
+        sourceLabel: sourceLabel,
+        pluginName: pluginName,
+        pluginDisplayName: pluginDisplayName,
+        pluginActive: pluginActive,
       );
 }
 

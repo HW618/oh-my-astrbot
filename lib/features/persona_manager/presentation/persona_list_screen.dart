@@ -87,6 +87,14 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
           child: Container(height: 1, color: colors.line),
         ),
       ),
+      floatingActionButton: catalog.canWrite
+          ? FloatingActionButton.extended(
+              key: const ValueKey('persona-create-fab'),
+              onPressed: () => context.push('/personas/editor'),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('创建人格'),
+            )
+          : null,
       body: Column(
         children: [
           Padding(
@@ -131,6 +139,38 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
               ),
             ),
           ),
+          if (catalog.isReadOnly)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: colors.warningSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 16,
+                      color: colors.warning,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '只读模式：当前实例未开放创建、编辑或删除人格的接口。',
+                        style: TextStyle(
+                          color: colors.warning,
+                          fontSize: 11.5,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (catalog.error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -191,7 +231,8 @@ class _PersonaListScreenState extends ConsumerState<PersonaListScreen> {
                             .read(personaCatalogProvider.notifier)
                             .load(force: true),
                         child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                          padding: EdgeInsets.fromLTRB(
+                              16, 4, 16, catalog.canWrite ? 96 : 28),
                           itemCount: personas.length,
                           itemBuilder: (context, index) {
                             final persona = personas[index];

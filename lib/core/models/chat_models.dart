@@ -844,6 +844,181 @@ class ChatConfigProfile {
       );
 }
 
+class PersonaSelectionEntry {
+  const PersonaSelectionEntry.legacy(String this.legacyName)
+      : kind = null,
+        source = null,
+        sourceId = null,
+        items = null;
+
+  const PersonaSelectionEntry.group({
+    required String this.kind,
+    required String this.source,
+    this.sourceId,
+    required this.items,
+  }) : legacyName = null;
+
+  /// Legacy wire format: a bare tool/skill name string.
+  final String? legacyName;
+
+  /// Source-qualified wire format (`SourceSelectionGroup`).
+  final String? kind;
+  final String? source;
+  final String? sourceId;
+
+  /// Null means every member of the source; otherwise a member name list.
+  final List<String>? items;
+
+  bool get isLegacy => legacyName != null;
+  bool get isGroup => legacyName == null;
+
+  PersonaSelectionEntry copyWithItems(List<String>? items) =>
+      PersonaSelectionEntry.group(
+        kind: kind ?? '',
+        source: source ?? '',
+        sourceId: sourceId,
+        items: items,
+      );
+
+  Object toJson() {
+    if (isLegacy) {
+      return legacyName!;
+    }
+    return <String, dynamic>{
+      'kind': kind,
+      'source': source,
+      'source_id': sourceId,
+      'items': items,
+    };
+  }
+
+  factory PersonaSelectionEntry.fromJson(dynamic value) {
+    if (value is String) {
+      return PersonaSelectionEntry.legacy(value);
+    }
+    if (value is Map) {
+      final map = value is Map<String, dynamic>
+          ? value
+          : Map<String, dynamic>.from(value);
+      final rawItems = map['items'];
+      final items = rawItems is List
+          ? [for (final item in rawItems) item.toString()]
+          : null;
+      final rawSourceId = map['source_id'];
+      return PersonaSelectionEntry.group(
+        kind: map['kind']?.toString() ?? '',
+        source: map['source']?.toString() ?? '',
+        sourceId: rawSourceId == null || rawSourceId.toString().isEmpty
+            ? null
+            : rawSourceId.toString(),
+        items: items,
+      );
+    }
+    return PersonaSelectionEntry.legacy(value?.toString() ?? '');
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PersonaSelectionEntry &&
+      other.legacyName == legacyName &&
+      other.kind == kind &&
+      other.source == source &&
+      other.sourceId == sourceId &&
+      _sameStringList(other.items, items);
+
+  @override
+  int get hashCode => Object.hash(
+        legacyName,
+        kind,
+        source,
+        sourceId,
+        items == null ? null : Object.hashAll(items!),
+      );
+}
+
+class PersonaCapabilityOption {
+  const PersonaCapabilityOption({
+    required this.kind,
+    required this.name,
+    required this.legacyName,
+    required this.key,
+    required this.source,
+    this.sourceId,
+    required this.label,
+    this.description,
+    this.active = true,
+  });
+
+  final String kind;
+  final String name;
+  final String legacyName;
+  final String key;
+  final String source;
+  final String? sourceId;
+  final String label;
+  final String? description;
+  final bool active;
+
+  bool get isActive => active;
+}
+
+/// Payload used to create or update a persona through the dashboard REST API.
+class PersonaDraft {
+  const PersonaDraft({
+    required this.personaId,
+    required this.systemPrompt,
+    this.beginDialogs = const [],
+    this.tools,
+    this.skills,
+    this.customErrorMessage,
+    this.folderId,
+  });
+
+  final String personaId;
+  final String systemPrompt;
+  final List<String> beginDialogs;
+  final List<PersonaSelectionEntry>? tools;
+  final List<PersonaSelectionEntry>? skills;
+  final String? customErrorMessage;
+  final String? folderId;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'persona_id': personaId,
+        'system_prompt': systemPrompt,
+        'begin_dialogs': beginDialogs,
+        'tools': tools?.map((entry) => entry.toJson()).toList(),
+        'skills': skills?.map((entry) => entry.toJson()).toList(),
+        'custom_error_message': customErrorMessage,
+        'folder_id': folderId,
+      };
+
+  PersonaInfo toPersona({PersonaInfo? existing, DateTime? now}) {
+    final normalizedId = personaId.trim();
+    final normalizedPrompt = systemPrompt.trim();
+    final rawError = customErrorMessage?.trim();
+    return PersonaInfo(
+      id: normalizedId,
+      name: existing?.name ?? normalizedId,
+      systemPrompt: normalizedPrompt.isEmpty ? null : normalizedPrompt,
+      description: existing?.description,
+      beginDialogs: List<String>.unmodifiable(beginDialogs),
+      tools: tools == null
+          ? null
+          : List<PersonaSelectionEntry>.unmodifiable(tools!),
+      skills: skills == null
+          ? null
+          : List<PersonaSelectionEntry>.unmodifiable(skills!),
+      customErrorMessage:
+          rawError == null || rawError.isEmpty ? null : rawError,
+      folderId: folderId,
+      emoji: existing?.emoji,
+      sortOrder: existing?.sortOrder,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now ?? existing?.updatedAt,
+    );
+  }
+}
+
 class PersonaInfo {
   const PersonaInfo({
     required this.id,
@@ -853,6 +1028,7 @@ class PersonaInfo {
     this.beginDialogs = const [],
     this.tools,
     this.skills,
+    this.customErrorMessage,
     this.folderId,
     this.emoji,
     this.sortOrder,
@@ -865,13 +1041,16 @@ class PersonaInfo {
   final String? systemPrompt;
   final String? description;
   final List<String> beginDialogs;
-  final List<String>? tools;
-  final List<String>? skills;
+  final List<PersonaSelectionEntry>? tools;
+  final List<PersonaSelectionEntry>? skills;
+  final String? customErrorMessage;
   final String? folderId;
   final String? emoji;
   final int? sortOrder;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  bool get isDefault => id == 'default';
 
   static final RegExp _personaWhitespace = RegExp(r'\s+');
 
@@ -898,6 +1077,12 @@ class PersonaInfo {
         ? null
         : rawDescription;
 
+    final rawCustomError = json['custom_error_message']?.toString();
+    final customErrorMessage =
+        rawCustomError == null || rawCustomError.trim().isEmpty
+            ? null
+            : rawCustomError;
+
     return PersonaInfo(
       id: (json['persona_id'] ?? json['id'] ?? json['name'] ?? '').toString(),
       name: (json['name'] ?? json['persona_name'] ?? json['persona_id'] ?? '人格')
@@ -905,8 +1090,9 @@ class PersonaInfo {
       systemPrompt: systemPrompt,
       description: description,
       beginDialogs: _stringList(json['begin_dialogs']) ?? const [],
-      tools: _nullableStringList(json['tools']),
-      skills: _nullableStringList(json['skills']),
+      tools: _selectionList(json['tools']),
+      skills: _selectionList(json['skills']),
+      customErrorMessage: customErrorMessage,
       folderId: json['folder_id']?.toString(),
       emoji: json['emoji']?.toString(),
       sortOrder: json['sort_order'] is num
@@ -927,11 +1113,17 @@ class PersonaInfo {
     ];
   }
 
-  static List<String>? _nullableStringList(dynamic value) {
+  static List<PersonaSelectionEntry>? _selectionList(dynamic value) {
     if (value == null) {
       return null;
     }
-    return _stringList(value) ?? const [];
+    if (value is! List) {
+      return const [];
+    }
+    return [
+      for (final item in value)
+        if (item is String || item is Map) PersonaSelectionEntry.fromJson(item),
+    ];
   }
 
   static DateTime? _parseDate(dynamic value) {
@@ -940,6 +1132,21 @@ class PersonaInfo {
     }
     return null;
   }
+}
+
+bool _sameStringList(List<String>? a, List<String>? b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a == null || b == null || a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 class ModelInfo {

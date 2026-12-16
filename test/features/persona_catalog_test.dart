@@ -37,6 +37,18 @@ class _FakePersonaClient extends AstrBotApiClient {
   Object? throwOnFetch;
   int fetchCount = 0;
   Completer<void>? gate;
+  bool? probeResult = true;
+  int probeCount = 0;
+  Object? throwOnMutation;
+  final List<PersonaDraft> created = [];
+  final List<PersonaDraft> updated = [];
+  final List<String> deleted = [];
+
+  @override
+  Future<bool?> probePersonaWriteSupport() async {
+    probeCount += 1;
+    return probeResult;
+  }
 
   @override
   Future<List<PersonaInfo>> fetchPersonas() async {
@@ -50,6 +62,33 @@ class _FakePersonaClient extends AstrBotApiClient {
       throw error;
     }
     return personas;
+  }
+
+  @override
+  Future<void> createPersona(PersonaDraft draft) async {
+    created.add(draft);
+    final error = throwOnMutation;
+    if (error != null) {
+      throw error;
+    }
+  }
+
+  @override
+  Future<void> updatePersona(PersonaDraft draft) async {
+    updated.add(draft);
+    final error = throwOnMutation;
+    if (error != null) {
+      throw error;
+    }
+  }
+
+  @override
+  Future<void> deletePersona(String personaId) async {
+    deleted.add(personaId);
+    final error = throwOnMutation;
+    if (error != null) {
+      throw error;
+    }
   }
 }
 
@@ -197,6 +236,180 @@ void main() {
     expect(state.error, '尚未配置可用的实例。');
   });
 
+  test('load records write capability from probe', () async {
+    final writableClient = _FakePersonaClient();
+    final writableContainer = containerWith(writableClient);
+    addTearDown(writableContainer.dispose);
+    await writableContainer.read(personaCatalogProvider.notifier).load();
+    expect(
+      writableContainer.read(personaCatalogProvider).capability,
+      PersonaWriteCapability.writable,
+    );
+    expect(writableClient.probeCount, 1);
+
+    final readOnlyClient = _FakePersonaClient()..probeResult = false;
+    final readOnlyContainer = containerWith(readOnlyClient);
+    addTearDown(readOnlyContainer.dispose);
+    await readOnlyContainer.read(personaCatalogProvider.notifier).load();
+    final readOnlyState = readOnlyContainer.read(personaCatalogProvider);
+    expect(readOnlyState.capability, PersonaWriteCapability.readOnly);
+    expect(readOnlyState.isReadOnly, isTrue);
+    expect(readOnlyState.canWrite, isFalse);
+
+    final unknownClient = _FakePersonaClient()..probeResult = null;
+    final unknownContainer = containerWith(unknownClient);
+    addTearDown(unknownContainer.dispose);
+    await unknownContainer.read(personaCatalogProvider.notifier).load();
+    expect(
+      unknownContainer.read(personaCatalogProvider).capability,
+      PersonaWriteCapability.unknown,
+    );
+  });
+
+  test('unknown probe on refresh hides stale writable capability', () async {
+    final client = _FakePersonaClient()..probeResult = true;
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+    final catalog = container.read(personaCatalogProvider.notifier);
+
+    await catalog.load();
+    expect(
+      container.read(personaCatalogProvider).capability,
+      PersonaWriteCapability.writable,
+    );
+
+    client.probeResult = null;
+    await catalog.load(force: true);
+    final state = container.read(personaCatalogProvider);
+    expect(state.capability, PersonaWriteCapability.unknown);
+    expect(state.canWrite, isFalse);
+  });
+
+  test('createPersona posts draft and inserts into the shared catalog',
+      () async {
+    final client = _FakePersonaClient();
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+    final catalog = container.read(personaCatalogProvider.notifier);
+    await catalog.load();
+
+    const draft = PersonaDraft(
+      personaId: 'reviewer',
+      systemPrompt: 'You are a careful reviewer.',
+      beginDialogs: ['hi', 'hello'],
+      tools: [PersonaSelectionEntry.legacy('web_search')],
+      skills: null,
+      customErrorMessage: 'failed',
+      folderId: 'folder-1',
+    );
+    final created = await catalog.createPersona(draft);
+
+    expect(client.created, [draft]);
+    expect(created.id, 'reviewer');
+    expect(created.folderId, 'folder-1');
+    final state = container.read(personaCatalogProvider);
+    expect(state.personas.single.id, 'reviewer');
+    expect(state.personas.single.tools, draft.tools);
+    expect(state.personas.single.skills, isNull);
+    expect(state.personas.single.customErrorMessage, 'failed');
+  });
+
+  test('updatePersona replaces the entry and preserves existing metadata',
+      () async {
+    final client = _FakePersonaClient(
+      personas: [
+        PersonaInfo.fromJson({
+          'persona_id': 'reviewer',
+          'name': 'Reviewer Display',
+          'system_prompt': 'old prompt text',
+          'tools': null,
+          'skills': [],
+          'folder_id': 'folder-1',
+          'created_at': '2026-10-30T07:44:25.159046',
+        }),
+      ],
+    );
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+    final catalog = container.read(personaCatalogProvider.notifier);
+    await catalog.load();
+
+    const draft = PersonaDraft(
+      personaId: 'reviewer',
+      systemPrompt: 'new prompt text',
+      tools: [],
+      skills: [PersonaSelectionEntry.legacy('review')],
+      customErrorMessage: null,
+      folderId: 'folder-1',
+    );
+    await catalog.updatePersona(draft);
+
+    expect(client.updated, [draft]);
+    final persona = container.read(personaCatalogProvider).personas.single;
+    expect(persona.id, 'reviewer');
+    expect(persona.name, 'Reviewer Display');
+    expect(persona.systemPrompt, 'new prompt text');
+    expect(persona.tools, isEmpty);
+    expect(persona.skills, const [PersonaSelectionEntry.legacy('review')]);
+    expect(persona.folderId, 'folder-1');
+    expect(persona.createdAt, isNotNull);
+  });
+
+  test('deletePersona removes the persona after server success', () async {
+    final client = _FakePersonaClient(
+      personas: [
+        PersonaInfo.fromJson({
+          'persona_id': 'reviewer',
+          'system_prompt': 'prompt text',
+        }),
+        PersonaInfo.fromJson({
+          'persona_id': 'writer',
+          'system_prompt': 'prompt text',
+        }),
+      ],
+    );
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+    final catalog = container.read(personaCatalogProvider.notifier);
+    await catalog.load();
+
+    await catalog.deletePersona('reviewer');
+
+    expect(client.deleted, ['reviewer']);
+    expect(
+      container.read(personaCatalogProvider).personas.map((p) => p.id),
+      ['writer'],
+    );
+  });
+
+  test('mutation 404/405/403 demotes capability to read-only', () async {
+    for (final status in [403, 404, 405]) {
+      final client = _FakePersonaClient()
+        ..throwOnMutation = ApiException(message: 'denied', statusCode: status);
+      final container = containerWith(client);
+      addTearDown(container.dispose);
+      final catalog = container.read(personaCatalogProvider.notifier);
+      await catalog.load();
+      expect(
+        container.read(personaCatalogProvider).capability,
+        PersonaWriteCapability.writable,
+      );
+
+      await expectLater(
+        catalog.createPersona(
+          const PersonaDraft(
+            personaId: 'new',
+            systemPrompt: 'long enough prompt',
+          ),
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      final state = container.read(personaCatalogProvider);
+      expect(state.capability, PersonaWriteCapability.readOnly);
+      expect(state.personas, isEmpty);
+    }
+  });
+
   test('active profile change clears stale personas immediately', () async {
     const profile2 = ServerProfile(
       id: 'p2',
@@ -248,7 +461,9 @@ void main() {
     expect(mid.loadedProfileId, isNull);
 
     gate.complete();
-    for (var i = 0; i < 40 && container.read(personaCatalogProvider).loading; i++) {
+    for (var i = 0;
+        i < 40 && container.read(personaCatalogProvider).loading;
+        i++) {
       await Future<void>.delayed(Duration.zero);
     }
 

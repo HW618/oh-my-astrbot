@@ -12,6 +12,7 @@ import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.
 import 'package:oh_my_astrbot/features/onboarding/presentation/connect_page.dart';
 import 'package:oh_my_astrbot/features/ops_panel/presentation/ops_panel_screen.dart';
 import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_detail_screen.dart';
+import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_editor_screen.dart';
 import 'package:oh_my_astrbot/features/persona_manager/presentation/persona_list_screen.dart';
 import 'package:oh_my_astrbot/features/settings/presentation/settings_screen.dart';
 
@@ -90,6 +91,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'personas-detail',
         builder: (context, state) => PersonaDetailScreen(
           personaId: state.uri.queryParameters['id'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/personas/editor',
+        name: 'personas-editor',
+        builder: (context, state) => PersonaEditorScreen(
+          personaId: state.uri.queryParameters['id'],
         ),
       ),
       GoRoute(

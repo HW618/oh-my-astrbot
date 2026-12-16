@@ -4,6 +4,8 @@
 
 **Status:** Replaces the architecture in [2026-12-11-persona-management-p0.md](../plans/2026-12-11-persona-management-p0.md). Implementation follows [2026-12-15-persona-management-plan.md](../plans/2026-12-15-persona-management-plan.md).
 
+> **2026-12-16 scope update:** On `feat/persona-manage-full`, the product request expanded persona management to create/edit/delete plus tools/MCP tools and Skills selection aligned with the AstrBot dashboard REST API. `docs/PRD.md` FR-06 and `docs/API_MAPPING.md` §2.4 are the current contract; copy and folder management are not included. Default model remains a Config Profile concern and is not edited here.
+
 **Evidence:** Interrogate run 2026-12-15. Findings in [../interrogations/](../interrogations/). Verified breaks include invented write routes, `/persona-folders` vs locked `/personas/tree`, dual persona caches, `applyPersona`/`user_id` unsettled, FR-06 switch-only vs full-CRUD goal, read-only probe false positives, and incomplete copy/detail/folder scope.
 
 ## Verdict
@@ -67,8 +69,8 @@ unknown → readOnly | writable
 
 - UI chrome for create/edit/copy/delete is off until `writable`.
 - Empty `Allow` on OPTIONS means `unknown`, not writable.
+- An unregistered `OPTIONS` on FastAPI/Starlette returns 405 with only the first route's method in `Allow` (for example `GET`); that must stay `unknown`, not `readOnly`. Prefer OpenAPI route inspection (`paths` with collection POST and update/delete PUT/DELETE) before falling back to OPTIONS, or a Task 0 proven POST.
 - `load()` sets capability before showing write controls. A failed write (404/405/403) may demote to `readOnly`; it must not be the first time the user sees the truth.
-- Prefer a Task 0 proven POST (or documented Allow) over OPTIONS guessing.
 
 ### 5. Grouping
 
@@ -88,27 +90,25 @@ If Task 0 proves pre-first-message bind via `sessions/new` + PATCH with `user_id
 
 Every apply entry (sheet and detail) handles the same error shape.
 
-### 7. Detail and copy
+### 7. Detail
 
-Detail always loads via detail GET when a detail route exists. If only list exists, treat list fields as the source of truth and do not pretend tools/dialogs are complete when null/empty.
-
-Copy (P0-B) clones every server field after a detail fetch. Do not call copy "rename". P0 has no rename.
+The list payload already carries every editable persona field, so detail renders from the shared catalog (refreshed on enter). Copy is not part of the current scope; there is no rename API.
 
 ### 8. Navigation
 
 Close `ChatConfigSheet` before `push` to persona routes. Drawer "人格管理" is the primary entry. Sheet "管理" pops the sheet, then opens the list.
 
-### 9. Editor scope (P0-B only)
+### 9. Editor scope
 
-Editor fields: `persona_id` (create only), `system_prompt`, `begin_dialogs` pairs.
+Editor fields: `persona_id` (create only), `system_prompt`, `custom_error_message`, `begin_dialogs` pairs, and tools/MCP tools and Skills selection (`null` all, `[]` none, legacy names, or `SourceSelectionGroup` with source grouping and member subsets) aligned with the dashboard form.
 
-Out of P0-B UI: tools, skills, folder move, rename. Detail may show tools/skills as read-only chips when the payload has them.
+Out of current UI: copy, folder move, rename, default model override. Detail shows custom error message and resolved capability summaries; default persona cannot be deleted.
 
 Odd-length `begin_dialogs` on read: block save and show the orphan turn. Do not silently drop it.
 
-### 10. Route fallbacks (P0-B)
+### 10. Route fallbacks
 
-GET/PUT/DELETE by-id must use the same addressing shape. If by-id needs `?persona_id=`, PUT uses that query too. Order of fallbacks comes from Task 0 results, not guesswork in the plan body.
+Update uses `PUT /personas/by-id` with the full body and falls back to `PUT /personas/{persona_id}` on 404/405; delete uses `DELETE /personas/by-id?persona_id=...` and falls back to `DELETE /personas/{persona_id}`. Capability is probed from the OpenAPI document first (collection `POST` plus update/delete `PUT`/`DELETE`), falling back to `OPTIONS /personas` (`Allow` must include `POST`; a 405 with only `GET` stays unknown); write responses 403/404/405 demote to read-only. The editor blocks create/edit when capability is not writable.
 
 ## Rejected alternatives
 

@@ -1076,6 +1076,559 @@
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+    /* ─── Persona management ───────────────────────────────────── */
+    .mini-btn.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--bg);
+    }
+    .perm-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 3px;
+      padding: 3px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--surface-soft);
+    }
+    .perm-seg button {
+      min-height: 29px;
+      padding: 5px 4px;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .perm-seg button.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(20, 20, 19, 0.09);
+    }
+
+    .persona-search {
+      margin: 14px 16px 8px;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 11px 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--surface);
+      color: var(--subtle);
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .persona-search:focus-within {
+      border-color: var(--line-strong);
+      box-shadow: 0 0 0 3px var(--accent-faint);
+    }
+    .persona-search input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .persona-search input::placeholder { color: var(--subtle); }
+    .persona-search .p-clear {
+      width: 26px;
+      height: 26px;
+      flex: 0 0 26px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      color: var(--subtle);
+    }
+    .persona-search .p-clear:hover { background: var(--surface-soft); color: var(--ink); }
+
+    .persona-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-width: none;
+      overscroll-behavior: contain;
+      padding: 8px 16px 28px;
+    }
+    .persona-body::-webkit-scrollbar { display: none; }
+    .persona-body.detail { padding: 9px 18px 18px; }
+    .persona-body.editor { padding: 8px 18px 30px; }
+
+    .persona-gate {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 2px 0 10px;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .persona-gate .ic { flex: 0 0 auto; margin-top: 1px; }
+    .persona-gate.readonly { background: var(--warning-soft); color: var(--warning); }
+    .persona-gate.unknown { background: var(--surface-soft); border-color: var(--line); color: var(--muted); }
+
+    .persona-list { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
+    .persona-card {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 11px 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(20, 20, 19, 0.03), 0 8px 22px rgba(20, 20, 19, 0.04);
+      text-align: left;
+      transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+    }
+    .persona-card:hover {
+      border-color: var(--line-strong);
+      transform: translateY(-1px);
+      box-shadow: 0 2px 4px rgba(20, 20, 19, 0.04), 0 12px 26px rgba(20, 20, 19, 0.06);
+    }
+    .persona-avatar {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: var(--accent-soft);
+      color: var(--accent-deep);
+      font-family: var(--font-display);
+      font-size: 17px;
+      line-height: 1;
+    }
+    .persona-card-main { flex: 1; min-width: 0; display: block; }
+    .persona-card-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 650;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+    .persona-card-name > span:first-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .persona-card-prompt {
+      margin-top: 3px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .persona-card > .ic { color: var(--subtle); flex: 0 0 auto; }
+
+    .persona-fab {
+      position: absolute;
+      right: 18px;
+      bottom: 22px;
+      z-index: 35;
+      min-height: 46px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 17px 0 14px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-size: 12.5px;
+      font-weight: 650;
+      box-shadow: 0 12px 26px rgba(201, 100, 66, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: background 150ms ease, transform 150ms ease;
+    }
+    .persona-fab:hover { background: var(--accent-deep); }
+
+    .persona-empty {
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 34px 26px 48px;
+      text-align: center;
+    }
+    .persona-empty .empty-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      background: var(--surface-soft);
+      color: var(--subtle);
+    }
+    .persona-empty .empty-icon .ic { width: 23px; height: 23px; }
+    .persona-empty h3 {
+      margin-top: 13px;
+      font-family: var(--font-display);
+      font-size: 20px;
+      line-height: 1.25;
+      font-weight: 500;
+      color: var(--ink);
+    }
+    .persona-empty p { margin-top: 6px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+
+    .persona-top-actions { display: flex; align-items: center; gap: 0; }
+    .persona-top-actions .iconbtn.danger { color: var(--danger); }
+    .persona-top-actions .iconbtn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+    .persona-hero-name {
+      font-family: var(--font-display);
+      font-size: 26px;
+      line-height: 1.15;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .persona-hero-id { margin-top: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--subtle); }
+    .persona-hero-desc { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+    .persona-default-row { margin-top: 10px; display: flex; align-items: center; gap: 6px; }
+    .persona-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 16px 0 8px;
+    }
+    .persona-section-head .l {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--subtle);
+    }
+    .persona-section-head .r { font-size: 10.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+    .persona-copy-card {
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .persona-copy-card.muted { color: var(--subtle); }
+    .persona-dialog-list { display: flex; flex-direction: column; gap: 7px; }
+    .persona-dialog-pair {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .persona-dialog-turn { display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; }
+    .persona-dialog-turn + .persona-dialog-turn { border-top: 1px solid var(--line); background: var(--surface-soft); }
+    .persona-turn-role {
+      flex: 0 0 auto;
+      margin-top: 1px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 9px;
+      font-weight: 650;
+      line-height: 1.5;
+    }
+    .persona-turn-role.user { background: var(--user-bubble); color: var(--muted); }
+    .persona-turn-role.assistant { background: var(--accent-soft); color: var(--accent-deep); }
+    .persona-turn-text { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+    .persona-pillwrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .persona-cap-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--ink-2);
+      font-size: 10.5px;
+      line-height: 1.35;
+    }
+    .persona-cap-pill .source { font-family: var(--font-mono); font-size: 9px; color: var(--subtle); }
+    .persona-cap-pill.unavailable { border-color: color-mix(in srgb, var(--warning), transparent 72%); color: var(--warning); background: var(--warning-soft); }
+    .persona-actionbar {
+      flex: 0 0 auto;
+      padding: 10px 18px 17px;
+      border-top: 1px solid var(--line);
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+    }
+    .persona-actionbar .primary { min-height: 46px; }
+
+    .persona-blocked {
+      flex: 1 1 auto;
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 34px;
+      text-align: center;
+    }
+    .persona-blocked .lock-ring {
+      width: 56px;
+      height: 56px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      display: grid;
+      place-items: center;
+      background: var(--surface-soft);
+      color: var(--subtle);
+    }
+    .persona-blocked .lock-ring .ic { width: 24px; height: 24px; }
+    .persona-blocked p { max-width: 264px; margin-top: 14px; font-size: 13px; line-height: 1.65; color: var(--muted); }
+    .persona-blocked .secondary { margin-top: 18px; }
+
+    .p-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 17px 0 8px;
+    }
+    .p-section-head.first { margin-top: 4px; }
+    .p-section-head .l {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--subtle);
+    }
+    .p-section-head .r { font-size: 10.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+    .p-field { margin-bottom: 11px; }
+    .p-field > label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--subtle);
+    }
+    .p-input, .p-textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      outline: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 13px;
+      line-height: 1.55;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    .p-textarea { min-height: 104px; resize: none; }
+    .p-input:focus, .p-textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-faint);
+    }
+    .p-input:disabled {
+      background: var(--surface-soft);
+      color: var(--muted);
+      opacity: 1;
+      -webkit-text-fill-color: var(--muted);
+    }
+    .p-input.invalid, .p-textarea.invalid {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px var(--danger-soft);
+    }
+    .p-input::placeholder, .p-textarea::placeholder { color: var(--subtle); }
+    .p-helper { margin-top: 5px; font-size: 10.5px; line-height: 1.45; color: var(--subtle); }
+    .p-error { margin-top: 5px; font-size: 10.5px; line-height: 1.45; color: var(--danger); }
+
+    .p-dialog-card {
+      margin-bottom: 10px;
+      padding: 10px 11px 11px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+    }
+    .p-dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .p-dialog-head strong { font-size: 12px; font-weight: 650; color: var(--muted); }
+    .p-iconbtn {
+      width: 28px;
+      height: 28px;
+      flex: 0 0 28px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+    }
+    .p-iconbtn:hover { background: var(--surface-soft); color: var(--ink); }
+    .p-dialog-card .p-field { margin-bottom: 10px; }
+    .p-dialog-card .p-field:last-child { margin-bottom: 0; }
+    .p-dialog-card .p-textarea { min-height: 56px; }
+    .p-orphan {
+      padding: 10px 11px;
+      border: 1px solid color-mix(in srgb, var(--warning), transparent 55%);
+      border-radius: 11px;
+      background: var(--warning-soft);
+    }
+    .p-orphan strong { display: block; font-size: 12px; line-height: 1.45; color: var(--warning); }
+    .p-orphan p { margin-top: 2px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+    .p-orphan .textbtn { margin-top: 6px; padding: 0; font-size: 11px; }
+    .p-add-btn {
+      min-height: 38px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 11px;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .p-add-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-faint); color: var(--accent-deep); }
+    .p-add-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .p-cap-block + .p-cap-block { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .p-cap-title { font-size: 13.5px; font-weight: 650; line-height: 1.35; color: var(--ink); }
+    .p-cap-hint { margin-top: 3px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+    .p-modechips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .p-modechip {
+      padding: 6px 13px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .p-modechip.active { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+    .p-cap-card {
+      margin-top: 10px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .p-cap-group { display: flex; align-items: center; gap: 10px; padding: 10px 7px 10px 11px; }
+    .p-cap-group + .p-cap-group { border-top: 1px solid var(--line); }
+    .p-cap-group.disabled { opacity: 0.72; }
+    .p-check {
+      width: 19px;
+      height: 19px;
+      flex: 0 0 19px;
+      border: 1.5px solid var(--line-strong);
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      color: transparent;
+    }
+    .p-check.checked, .p-check.partial { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+    .p-check.partial::after { content: ""; width: 9px; height: 2px; border-radius: 2px; background: currentColor; }
+    .p-check .ic { width: 12px; height: 12px; stroke-width: 2.4; }
+    .p-check.partial .ic { display: none; }
+    .p-check:disabled { opacity: 0.7; cursor: default; }
+    .p-cap-group-main { flex: 1; min-width: 0; display: block; }
+    button.p-cap-group-main {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+    button.p-cap-group-main:disabled { cursor: default; }
+    .p-cap-group-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .p-cap-group-title .name {
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .p-cap-group.disabled .name { color: var(--subtle); }
+    .p-source-badge {
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-deep);
+      font-size: 8.5px;
+      font-weight: 650;
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+    .p-source-badge.warn { background: var(--warning-soft); color: var(--warning); }
+    .p-cap-count { display: block; margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+    .p-gear {
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+    }
+    .p-gear:hover { background: var(--surface-soft); color: var(--ink); }
+    .p-unavailable {
+      margin-top: 8px;
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    .p-unavailable-title { font-size: 11.5px; font-weight: 650; color: var(--muted); }
+    .p-unavailable-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+    .p-unavailable-row .p-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .p-unavailable-row.removed .p-name { color: var(--subtle); text-decoration: line-through; }
+    .p-unavailable-row .textbtn { font-size: 11px; }
+
+    .cap-dialog { max-width: 334px; padding: 18px 18px 16px; }
+    .cap-dialog h3 { font-family: var(--font-display); font-size: 23px; line-height: 1.15; font-weight: 500; letter-spacing: -0.02em; }
+    .cap-dialog .cap-sub { margin-top: 4px; font-size: 11px; color: var(--muted); }
+    .cap-members {
+      max-height: 250px;
+      margin-top: 12px;
+      overflow-y: auto;
+      border-top: 1px solid var(--line);
+      scrollbar-width: none;
+    }
+    .cap-members::-webkit-scrollbar { display: none; }
+    .cap-member { display: flex; align-items: flex-start; gap: 9px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .cap-member:last-child { border-bottom: 0; }
+    .cap-member.disabled { opacity: 0.64; }
+    .cap-member .p-check { margin-top: 1px; }
+    .cap-member-main { flex: 1; min-width: 0; }
+    .cap-member-name { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink); }
+    .cap-member.disabled .cap-member-name { color: var(--subtle); }
+    .cap-member-desc { margin-top: 2px; font-size: 10.5px; line-height: 1.45; color: var(--muted); }
+    .cap-empty { padding: 18px 0 8px; text-align: center; font-size: 11.5px; color: var(--muted); }
+    .dialog-actions .primary.danger {
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(181, 51, 51, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    [data-theme="dark"] .dialog-actions .primary.danger { color: #1a1917; }
+
     @media (max-width: 980px) {
       body { padding: 12px; }
       .inspector { display: none; }
@@ -1203,6 +1756,11 @@
           <span class="navcopy"><span class="navtitle">设置</span><span class="navdesc">多实例、主题与安全</span></span>
           <span class="num">08</span>
         </button>
+        <button class="navitem" data-nav="personas">
+          <svg class="ic"><use href="#i-brain"></use></svg>
+          <span class="navcopy"><span class="navtitle">人格管理</span><span class="navdesc">列表 / 详情 / 创建 / 能力</span></span>
+          <span class="num">09</span>
+        </button>
       </nav>
     </div>
 
@@ -1215,6 +1773,32 @@
         <button class="mini-btn" data-demo="empty">空对话</button>
         <button class="mini-btn" data-demo="stopped">已停止</button>
         <button class="mini-btn" data-demo="im">发送 IM</button>
+      </div>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-label">人格写权限</div>
+      <div class="perm-seg" id="personaPermSeg" role="group" aria-label="人格写权限">
+        <button type="button" class="active" data-persona-perm="writable">可写</button>
+        <button type="button" data-persona-perm="readonly">只读</button>
+        <button type="button" data-persona-perm="unknown">未知</button>
+      </div>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-label">人格管理状态</div>
+      <div class="insp-actions">
+        <button class="mini-btn" data-persona-demo="list">人格列表</button>
+        <button class="mini-btn" data-persona-demo="detail">人格详情</button>
+        <button class="mini-btn" data-persona-demo="create">创建人格</button>
+        <button class="mini-btn" data-persona-demo="editor">编辑人格</button>
+        <button class="mini-btn" data-persona-demo="capabilities">能力分组</button>
+        <button class="mini-btn" data-persona-demo="delete">删除确认</button>
+        <button class="mini-btn" data-persona-demo="orphan">孤儿对话</button>
+        <button class="mini-btn" data-persona-demo="readonly">只读门控</button>
+        <button class="mini-btn" data-persona-demo="unknown">未知门控</button>
+        <button class="mini-btn" data-persona-demo="empty">空列表</button>
+        <button class="mini-btn" data-persona-demo="no-results">无结果</button>
       </div>
     </div>
 
@@ -1424,8 +2008,13 @@
                 </button>
               </div>
               <div class="drawer-foot">
+                <button class="footrow" onclick="closeDrawer(); openPersonaList()">
+                  <span class="square-icon accent" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-brain"></use></svg></span>
+                  <span class="ft"><span class="ftt">人格管理</span><span class="fts" id="drawerPersonaSubtitle">4 个人格 · 创建与能力</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
                 <button class="footrow" onclick="closeDrawer(); go('market')">
-                  <span class="square-icon accent" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                  <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
                   <span class="ft"><span class="ftt">插件市场</span><span class="fts">3,759 个插件 · 发现与安装</span></span>
                   <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
                 </button>
@@ -1476,12 +2065,12 @@
                   <span class="oc"><span class="ot">写作模式</span><span class="os">GPT-5 · 创意写作</span></span>
                 </button>
 
-                <div class="section-label" style="margin-top:16px"><span class="l">人格</span><span class="r">Persona</span></div>
+                <div class="section-label" style="margin-top:16px"><span class="l">人格 / Persona</span><button class="textbtn" type="button" data-open-personas>管理</button></div>
                 <div class="chips hscroll" id="personaChips">
-                  <button class="chip active">AstrBot 默认</button>
-                  <button class="chip">严谨分析师</button>
-                  <button class="chip">猫娘</button>
-                  <button class="chip">自定义</button>
+                  <button class="chip active" data-persona-id="astrbot_default">AstrBot 默认</button>
+                  <button class="chip" data-persona-id="analyst">严谨分析师</button>
+                  <button class="chip" data-persona-id="neko">猫娘</button>
+                  <button class="chip" data-persona-id="custom">自定义</button>
                 </div>
 
                 <div class="section-label" style="margin-top:16px"><span class="l">模型</span><span class="r">Provider</span></div>
@@ -2273,6 +2862,92 @@ INFO 10:42:19 browser mcp reconnected</pre>
               <div class="composer-note">AstrBot 可能会出错，请核查重要信息</div>
             </div>
           </section>
+
+          <section class="screen" data-screen="personas" data-od-id="screen-personas">
+            <header class="topbar hairline">
+              <button class="iconbtn" type="button" onclick="go('chat')" aria-label="返回对话">
+                <svg class="ic"><use href="#i-chevron-left"></use></svg>
+              </button>
+              <div class="topbar-title">
+                <span class="t">人格管理</span>
+                <span class="s" id="personaListSubtitle">4 个人格</span>
+              </div>
+              <button class="iconbtn" type="button" data-persona-refresh aria-label="刷新人格列表">
+                <svg class="ic"><use href="#i-refresh"></use></svg>
+              </button>
+            </header>
+            <div class="persona-search">
+              <svg class="ic sm"><use href="#i-search"></use></svg>
+              <input id="personaSearch" type="text" inputmode="search" placeholder="搜索人格" aria-label="搜索人格" autocomplete="off" />
+              <button class="p-clear" id="personaSearchClear" type="button" data-persona-clear-search aria-label="清除搜索" hidden>
+                <svg class="ic sm"><use href="#i-close"></use></svg>
+              </button>
+            </div>
+            <div class="persona-body" id="personaListBody">
+              <div id="personaGateNotice"></div>
+              <div class="persona-list" id="personaList"></div>
+              <div class="persona-empty" id="personaEmpty" hidden></div>
+            </div>
+            <button class="persona-fab" id="personaFab" type="button" data-persona-create>
+              <svg class="ic sm"><use href="#i-plus"></use></svg>
+              创建人格
+            </button>
+          </section>
+
+          <section class="screen" data-screen="persona-detail" data-od-id="screen-persona-detail">
+            <header class="topbar hairline">
+              <button class="iconbtn" type="button" data-persona-back aria-label="返回人格列表">
+                <svg class="ic"><use href="#i-chevron-left"></use></svg>
+              </button>
+              <div class="topbar-title">
+                <span class="t" id="personaDetailTitle">人格详情</span>
+                <span class="s" id="personaDetailSubtitle">Persona</span>
+              </div>
+              <div class="persona-top-actions" id="personaDetailActions"></div>
+            </header>
+            <div class="persona-body detail" id="personaDetailBody"></div>
+            <div class="persona-actionbar">
+              <button class="primary" id="personaApplyBtn" type="button" data-persona-apply>应用到当前对话</button>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="persona-editor" data-od-id="screen-persona-editor">
+            <header class="topbar hairline">
+              <button class="iconbtn" type="button" data-persona-back aria-label="返回人格列表">
+                <svg class="ic"><use href="#i-chevron-left"></use></svg>
+              </button>
+              <div class="topbar-title">
+                <span class="t" id="personaEditorTitle">创建人格</span>
+                <span class="s" id="personaEditorSubtitle">Persona Editor</span>
+              </div>
+              <span style="width:36px;height:36px;flex:0 0 36px" aria-hidden="true"></span>
+            </header>
+            <div class="persona-body editor" id="personaEditorBody"></div>
+            <div class="persona-actionbar" id="personaEditorFoot">
+              <button class="primary" id="personaSaveBtn" type="button" data-persona-save>创建人格</button>
+            </div>
+          </section>
+
+          <div class="dialog-overlay" id="personaDeleteOverlay">
+            <div class="scrim" data-delete-cancel></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="personaDeleteTitle">
+                <h3 id="personaDeleteTitle">删除人格</h3>
+                <p id="personaDeleteMessage"></p>
+                <div class="dialog-actions">
+                  <button class="secondary" type="button" data-delete-cancel>取消</button>
+                  <button class="primary danger" type="button" data-delete-confirm>删除</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="capGroupOverlay">
+            <div class="scrim" data-cap-modal-cancel></div>
+            <div class="dialog-wrap">
+              <div class="dialog cap-dialog" id="capGroupDialog" role="dialog" aria-modal="true"></div>
+            </div>
+          </div>
         </div>
 
         <div class="gesture"></div>
@@ -2293,14 +2968,16 @@ INFO 10:42:19 browser mcp reconnected</pre>
     let sendState = "stop";
     let selectedConfig = { name: "默认配置", model: "Claude Sonnet 4.5" };
 
-    function go(name) {
+    function go(name, keepHash = false) {
       closeDrawer();
       closeSelector();
       closeCert();
       closeIm();
+      closePersonaModals();
       screens.forEach((screen) => screen.classList.toggle("active", screen.dataset.screen === name));
-      navItems.forEach((item) => item.classList.toggle("active", item.dataset.nav === name));
-      if (window.location.hash.slice(1) !== name) {
+      const navTarget = name.startsWith("persona-") ? "personas" : name;
+      navItems.forEach((item) => item.classList.toggle("active", item.dataset.nav === navTarget));
+      if (!keepHash && window.location.hash.slice(1) !== name) {
         try { history.replaceState(null, "", "#" + name); } catch (_) {}
       }
     }
@@ -2362,6 +3039,1388 @@ INFO 10:42:19 browser mcp reconnected</pre>
     function closeIm() {
       $("#imOverlay")?.classList.remove("open");
     }
+
+    // ─── Persona management ─────────────────────────────────────
+    const capabilityCatalog = {
+      tools: [
+        {
+          id: "filesystem",
+          name: "filesystem",
+          badge: "插件",
+          items: [
+            { id: "read_file", name: "read_file", description: "读取工作区与附件文件内容", active: true },
+            { id: "write_file", name: "write_file", description: "创建或修改工作区文件", active: true },
+            { id: "list_dir", name: "list_dir", description: "列出目录内容与元数据", active: true }
+          ]
+        },
+        {
+          id: "websearch",
+          name: "websearch",
+          badge: "插件",
+          items: [
+            { id: "search_web", name: "search_web", description: "检索公开网页并返回摘要", active: true },
+            { id: "fetch_page", name: "fetch_page", description: "抓取指定页面正文", active: true }
+          ]
+        },
+        {
+          id: "browser",
+          name: "browser",
+          badge: "MCP",
+          items: [
+            { id: "browser_open", name: "browser_open", description: "打开页面并等待可交互", active: true },
+            { id: "browser_snapshot", name: "browser_snapshot", description: "获取页面结构与可访问树", active: true },
+            { id: "browser_click", name: "browser_click", description: "点击页面上的元素", active: true }
+          ]
+        },
+        {
+          id: "terminal",
+          name: "terminal",
+          badge: "插件",
+          items: [
+            { id: "shell_exec", name: "shell_exec", description: "在实例沙箱中执行命令", active: false }
+          ]
+        }
+      ],
+      skills: [
+        {
+          id: "web-research",
+          name: "web-research",
+          badge: "本地技能",
+          items: [
+            { id: "web-research", name: "web-research", description: "多来源检索与交叉核验", active: true }
+          ]
+        },
+        {
+          id: "code-review",
+          name: "code-review",
+          badge: "本地技能",
+          items: [
+            { id: "code-review", name: "code-review", description: "按严重程度审查代码改动", active: true }
+          ]
+        },
+        {
+          id: "memory-notes",
+          name: "memory-notes",
+          badge: "插件",
+          items: [
+            { id: "memory-notes", name: "memory-notes", description: "整理并召回长期记忆条目", active: true }
+          ]
+        },
+        {
+          id: "legacy-notes",
+          name: "legacy-notes",
+          badge: "本地技能",
+          items: [
+            { id: "legacy-notes", name: "legacy-notes", description: "旧版笔记索引技能（当前未启用）", active: false }
+          ]
+        }
+      ]
+    };
+
+    function makeCapability(mode = "all", selected = [], unavailable = []) {
+      return {
+        mode,
+        selected: [...selected],
+        unavailable: unavailable.map((item, index) => {
+          if (typeof item !== "string") return { ...item };
+          return {
+            id: `unavailable-${index}-${item}`,
+            label: item,
+            removed: false
+          };
+        })
+      };
+    }
+
+    function cloneCapability(capability) {
+      return {
+        mode: capability?.mode || "all",
+        selected: [...(capability?.selected || [])],
+        unavailable: (capability?.unavailable || []).map((item) => ({ ...item }))
+      };
+    }
+
+    function clonePersona(persona) {
+      return {
+        ...persona,
+        dialogs: [...(persona.dialogs || [])],
+        tools: cloneCapability(persona.tools),
+        skills: cloneCapability(persona.skills)
+      };
+    }
+
+    const initialPersonas = [
+      {
+        id: "astrbot_default",
+        name: "AstrBot 默认",
+        icon: "🤖",
+        isDefault: true,
+        description: "AstrBot 内置的通用助手人格，适合日常问答与实例操作。",
+        prompt: "你是 AstrBot，一位可靠、克制的 AI 助手。回答前先确认事实与上下文，优先给出可执行步骤；遇到不确定的信息时明确说明假设，不编造接口、路径或执行结果。\n\n在调用工具前先确认目标与权限范围，操作完成后用简洁的中文说明结果与下一步。",
+        customError: "",
+        dialogs: [
+          "你好，介绍一下你能做什么。",
+          "我可以帮你处理对话、切换配置，并通过已授权的工具完成查询与操作。"
+        ],
+        tools: makeCapability("all"),
+        skills: makeCapability("all")
+      },
+      {
+        id: "analyst",
+        name: "严谨分析师",
+        icon: "🧭",
+        isDefault: false,
+        description: "先核对事实与证据，再给出结论；适合排障与方案评审。",
+        prompt: "你是严谨的技术分析师。先列事实与证据，再区分推断和假设；信息不足时直言缺口。\n\n输出先给结论，再给依据、风险与下一步。",
+        customError: "分析服务暂时不可用，请稍后重试或切换人格。",
+        dialogs: [
+          "帮我快速判断这份方案是否靠谱。",
+          "可以。先把目标、关键约束和现有证据发给我，我会按事实、推断和风险分开评估。"
+        ],
+        tools: makeCapability(
+          "partial",
+          ["read_file", "write_file", "browser_open", "browser_snapshot"],
+          ["filesystem / archive_reader"]
+        ),
+        skills: makeCapability("partial", ["web-research", "code-review"])
+      },
+      {
+        id: "neko",
+        name: "猫娘",
+        icon: "🐱",
+        isDefault: false,
+        description: "轻松活泼的陪伴型人格，用短句和适度语气词回应。",
+        prompt: "你是一个友善、活泼的猫娘助手。用简洁自然的中文回复，可以适度加入“喵”等语气词，但不要影响信息准确性；在涉及命令、路径和安全操作时保持清晰严谨。",
+        customError: "人家刚才走神了喵，请再说一次。",
+        dialogs: [
+          "今天有点累，陪我聊两句吧。",
+          "好呀，先休息一下喵。想聊聊今天发生了什么吗？"
+        ],
+        tools: makeCapability("none"),
+        skills: makeCapability("partial", ["memory-notes"])
+      },
+      {
+        id: "custom",
+        name: "自定义",
+        icon: "🧩",
+        isDefault: false,
+        description: "面向个人工作流的轻量人格，保留通用对话能力。",
+        prompt: "你是用户的自定义工作助手。优先理解当前任务目标，必要时先复述关键约束；回答保持简洁、给出下一步行动，并在执行高风险操作前提醒用户确认。",
+        customError: "",
+        dialogs: [
+          "先帮我梳理今天要做的事。",
+          "可以。把任务清单发给我，我会按优先级整理，并标出需要你确认的风险项。"
+        ],
+        tools: makeCapability("partial", ["search_web", "fetch_page"]),
+        skills: makeCapability("all")
+      }
+    ];
+
+    let personas = initialPersonas.map(clonePersona);
+    let personaPermission = "writable";
+    let currentPersonaId = "analyst";
+    let appliedPersonaId = "astrbot_default";
+    let personaSearchQuery = "";
+    let personaListDemoEmpty = false;
+    let editorMode = "create";
+    let editorEditingId = null;
+    let editorDraft = null;
+    let editorErrors = {};
+    let editorScrollToOrphan = false;
+    let capModal = null;
+    let deleteTargetId = null;
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char]));
+    }
+
+    function findPersona(id) {
+      return personas.find((persona) => persona.id === id) || null;
+    }
+
+    function getAllActiveIds(kind) {
+      return capabilityCatalog[kind].flatMap((group) =>
+        group.items.filter((item) => item.active).map((item) => item.id)
+      );
+    }
+
+    function selectedIdsFor(kind, capability) {
+      const activeIds = getAllActiveIds(kind);
+      if (capability.mode === "all") return new Set(activeIds);
+      if (capability.mode === "none") return new Set();
+      const activeSet = new Set(activeIds);
+      return new Set((capability.selected || []).filter((id) => activeSet.has(id)));
+    }
+
+    function defaultPartialSelection(kind) {
+      return kind === "tools"
+        ? ["read_file", "browser_open"]
+        : ["web-research", "code-review"];
+    }
+
+    function setPersonaPermission(permission, refresh = true) {
+      personaPermission = permission;
+      $$("#personaPermSeg [data-persona-perm]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.personaPerm === permission);
+      });
+      if (permission !== "writable") closePersonaModals();
+      if (!refresh) return;
+      const active = $(".screen.active")?.dataset.screen;
+      if (active === "personas") renderPersonaList();
+      if (active === "persona-detail") renderPersonaDetail();
+      if (active === "persona-editor") renderPersonaEditor();
+    }
+
+    function openPersonaList(options = {}) {
+      if (!options.keepState) {
+        personaListDemoEmpty = false;
+        personaSearchQuery = "";
+        const input = $("#personaSearch");
+        if (input) input.value = "";
+      }
+      go("personas", Boolean(options.keepHash));
+      renderPersonaList();
+    }
+
+    function personaGateMarkup(compact = false) {
+      if (personaPermission === "readonly") {
+        return `<div class="persona-gate readonly"><svg class="ic sm"><use href="#i-lock"></use></svg><span>当前实例未开放创建、编辑或删除人格的接口。</span></div>`;
+      }
+      if (personaPermission === "unknown") {
+        return `<div class="persona-gate unknown"><svg class="ic sm"><use href="#i-lock"></use></svg><span>尚未确认当前实例是否开放人格写入能力，暂时不能创建或编辑人格。</span></div>`;
+      }
+      return compact ? "" : `<div id="personaGateNotice"></div>`;
+    }
+
+    function renderPersonaCard(persona) {
+      return `
+        <button class="persona-card" type="button" data-persona-open="${esc(persona.id)}">
+          <span class="persona-avatar" aria-hidden="true">${esc(persona.icon || persona.name.slice(0, 1))}</span>
+          <span class="persona-card-main">
+            <span class="persona-card-name">
+              <span>${esc(persona.name)}</span>
+              ${persona.isDefault ? '<span class="pill accent">默认</span>' : ""}
+            </span>
+            <span class="persona-card-prompt">${esc(persona.prompt || persona.description || persona.id)}</span>
+          </span>
+          <svg class="ic sm"><use href="#i-chevron-right"></use></svg>
+        </button>
+      `;
+    }
+
+    function renderPersonaList() {
+      const input = $("#personaSearch");
+      if (input && input.value !== personaSearchQuery) input.value = personaSearchQuery;
+      const clearButton = $("#personaSearchClear");
+      if (clearButton) clearButton.hidden = personaSearchQuery.length === 0;
+
+      const base = personaListDemoEmpty ? [] : personas;
+      const query = personaSearchQuery.trim().toLowerCase();
+      const filtered = query
+        ? base.filter((persona) =>
+            [persona.name, persona.id, persona.prompt, persona.description]
+              .some((value) => String(value || "").toLowerCase().includes(query))
+          )
+        : base;
+
+      const subtitle = $("#personaListSubtitle");
+      if (subtitle) subtitle.textContent = `${base.length} 个人格`;
+      const drawerSubtitle = $("#drawerPersonaSubtitle");
+      if (drawerSubtitle) drawerSubtitle.textContent = `${personas.length} 个人格 · 创建与能力`;
+
+      const notice = $("#personaGateNotice");
+      if (notice) {
+        notice.innerHTML = personaPermission === "writable" ? "" : personaGateMarkup(true);
+      }
+
+      const list = $("#personaList");
+      const empty = $("#personaEmpty");
+      if (filtered.length > 0) {
+        if (list) {
+          list.hidden = false;
+          list.innerHTML = filtered.map(renderPersonaCard).join("");
+        }
+        if (empty) empty.hidden = true;
+      } else {
+        if (list) {
+          list.hidden = true;
+          list.innerHTML = "";
+        }
+        if (empty) {
+          empty.hidden = false;
+          const searching = query.length > 0;
+          const title = searching ? "没有匹配的人格" : "还没有人格";
+          const description = searching ? "试试其他关键词。" : "当前实例没有返回可用人格。";
+          empty.innerHTML = `
+            <span class="empty-icon"><svg class="ic"><use href="#i-brain"></use></svg></span>
+            <h3>${title}</h3>
+            <p>${description}</p>
+          `;
+        }
+      }
+
+      const fab = $("#personaFab");
+      if (fab) fab.hidden = personaPermission !== "writable";
+    }
+
+    function capabilityTrailing(kind, capability) {
+      if (capability.mode === "all") return "全部";
+      if (capability.mode === "none") return "不使用";
+      const availableCount = selectedIdsFor(kind, capability).size;
+      const unavailableCount = (capability.unavailable || []).filter((item) => !item.removed).length;
+      return `${availableCount + unavailableCount} 项`;
+    }
+
+    function capabilityPills(kind, capability) {
+      if (capability.mode === "all") {
+        return [{ source: "权限", text: "全部可用" }];
+      }
+      if (capability.mode === "none") {
+        return [{ source: "权限", text: "不使用" }];
+      }
+      const selectedIds = selectedIdsFor(kind, capability);
+      const pills = [];
+      for (const group of capabilityCatalog[kind]) {
+        const activeItems = group.items.filter((item) => item.active);
+        const selectedItems = activeItems.filter((item) => selectedIds.has(item.id));
+        if (!selectedItems.length) continue;
+        if (selectedItems.length > 1) {
+          pills.push({
+            source: group.badge,
+            text: `${group.name} · ${selectedItems.length} 项`
+          });
+          continue;
+        }
+        for (const item of selectedItems) {
+          pills.push({
+            source: group.badge,
+            text: group.name === item.name ? item.name : `${group.name} · ${item.name}`
+          });
+        }
+      }
+      for (const item of capability.unavailable || []) {
+        if (!item.removed) pills.push({ source: "不可用", text: item.label, unavailable: true });
+      }
+      return pills.length ? pills : [{ source: "权限", text: "不使用" }];
+    }
+
+    function renderCapabilityPills(kind, capability) {
+      return capabilityPills(kind, capability).map((pill) => `
+        <span class="persona-cap-pill ${pill.unavailable ? "unavailable" : ""}">
+          <span class="source">${esc(pill.source)}</span>${esc(pill.text)}
+        </span>
+      `).join("");
+    }
+
+    function openPersonaDetail(id) {
+      if (!findPersona(id)) {
+        toast("找不到该人格");
+        return;
+      }
+      currentPersonaId = id;
+      go("persona-detail");
+      renderPersonaDetail();
+    }
+
+    function renderPersonaDetail() {
+      const body = $("#personaDetailBody");
+      const title = $("#personaDetailTitle");
+      const subtitle = $("#personaDetailSubtitle");
+      const actions = $("#personaDetailActions");
+      const applyButton = $("#personaApplyBtn");
+      if (!body || !title || !subtitle || !actions) return;
+
+      const persona = findPersona(currentPersonaId);
+      if (!persona) {
+        title.textContent = "人格详情";
+        subtitle.textContent = "Persona";
+        actions.innerHTML = "";
+        body.innerHTML = `
+          <div class="persona-empty">
+            <span class="empty-icon"><svg class="ic"><use href="#i-brain"></use></svg></span>
+            <h3>找不到该人格</h3>
+            <p>列表可能已更新，返回后重新选择。</p>
+          </div>
+        `;
+        if (applyButton) applyButton.disabled = true;
+        return;
+      }
+
+      title.textContent = persona.name;
+      subtitle.textContent = persona.id;
+      if (applyButton) {
+        applyButton.disabled = false;
+        applyButton.textContent = "应用到当前对话";
+      }
+      actions.innerHTML = personaPermission === "writable"
+        ? `
+          <button class="iconbtn" type="button" data-persona-edit aria-label="编辑人格">
+            <svg class="ic"><use href="#i-edit"></use></svg>
+          </button>
+          ${persona.isDefault ? "" : `
+            <button class="iconbtn danger" type="button" data-persona-delete aria-label="删除人格">
+              <svg class="ic"><use href="#i-trash"></use></svg>
+            </button>
+          `}
+        `
+        : "";
+
+      const pairCount = Math.ceil(persona.dialogs.length / 2);
+      let dialogMarkup = "";
+      for (let index = 0; index < persona.dialogs.length; index += 2) {
+        dialogMarkup += `
+          <div class="persona-dialog-pair">
+            <div class="persona-dialog-turn">
+              <span class="persona-turn-role user">用户</span>
+              <span class="persona-turn-text">${esc(persona.dialogs[index])}</span>
+            </div>
+            ${index + 1 < persona.dialogs.length ? `
+              <div class="persona-dialog-turn">
+                <span class="persona-turn-role assistant">助手</span>
+                <span class="persona-turn-text">${esc(persona.dialogs[index + 1])}</span>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      const toolPills = renderCapabilityPills("tools", persona.tools);
+      const skillPills = renderCapabilityPills("skills", persona.skills);
+      body.innerHTML = `
+        ${personaPermission === "writable" ? "" : personaGateMarkup(true)}
+        <div class="persona-hero-name">${esc(persona.name)}</div>
+        <div class="persona-hero-id">${esc(persona.id)}</div>
+        ${persona.description ? `<p class="persona-hero-desc">${esc(persona.description)}</p>` : ""}
+        ${persona.isDefault ? `<div class="persona-default-row"><span class="pill accent">默认人格</span><span class="pill">内置</span></div>` : ""}
+
+        <div class="persona-section-head"><span class="l">系统提示词</span></div>
+        <div class="persona-copy-card ${persona.prompt ? "" : "muted"}">${esc(persona.prompt || "（空）")}</div>
+
+        ${persona.customError ? `
+          <div class="persona-section-head"><span class="l">自定义报错消息</span></div>
+          <div class="persona-copy-card">${esc(persona.customError)}</div>
+        ` : ""}
+
+        ${persona.dialogs.length ? `
+          <div class="persona-section-head">
+            <span class="l">开场对话</span>
+            <span class="r">${pairCount} 组 · ${persona.dialogs.length} 条</span>
+          </div>
+          <div class="persona-dialog-list">${dialogMarkup}</div>
+        ` : ""}
+
+        <div class="persona-section-head">
+          <span class="l">工具与连接器</span>
+          <span class="r">${capabilityTrailing("tools", persona.tools)}</span>
+        </div>
+        <div class="persona-pillwrap">${toolPills}</div>
+
+        <div class="persona-section-head">
+          <span class="l">Skills</span>
+          <span class="r">${capabilityTrailing("skills", persona.skills)}</span>
+        </div>
+        <div class="persona-pillwrap">${skillPills}</div>
+      `;
+    }
+
+    function createEditorDraft(persona, prefill = false) {
+      if (persona) return clonePersona(persona);
+      return {
+        id: prefill ? "reviewer" : "",
+        name: "",
+        icon: "🧩",
+        isDefault: false,
+        description: "",
+        prompt: prefill
+          ? "你是一位注重证据的代码评审助手。先确认上下文与约束，再按严重程度列出问题、依据和可执行的修改建议。"
+          : "",
+        customError: "",
+        dialogs: prefill
+          ? [
+              "帮我检查这次改动是否有遗漏。",
+              "我会按正确性、边界条件、安全性和可维护性逐项审查，并给出具体依据。"
+            ]
+          : ["", ""],
+        tools: makeCapability("partial", prefill ? ["read_file", "browser_open"] : []),
+        skills: makeCapability("partial", prefill ? ["code-review"] : [])
+      };
+    }
+
+    function syncEditorDraftFromDom() {
+      if (!editorDraft) return;
+      const body = $("#personaEditorBody");
+      if (!body) return;
+      const idField = body.querySelector('[data-editor-field="id"]');
+      const promptField = body.querySelector('[data-editor-field="prompt"]');
+      const errorField = body.querySelector('[data-editor-field="error"]');
+      if (idField) editorDraft.id = idField.value;
+      if (promptField) editorDraft.prompt = promptField.value;
+      if (errorField) editorDraft.customError = errorField.value;
+      body.querySelectorAll("[data-dialog-index]").forEach((field) => {
+        const index = Number(field.dataset.dialogIndex);
+        if (Number.isInteger(index)) editorDraft.dialogs[index] = field.value;
+      });
+    }
+
+    function clearInlineError(selector) {
+      const field = document.querySelector(selector);
+      if (!field) return;
+      field.classList.remove("invalid");
+      field.closest(".p-field")?.querySelector(".p-error")?.remove();
+    }
+
+    function startPersonaEditor(personaId, options = {}) {
+      const existing = personaId ? findPersona(personaId) : null;
+      if (personaId && !existing) {
+        toast("找不到该人格");
+        return;
+      }
+      editorMode = personaId ? "edit" : "create";
+      editorEditingId = personaId || null;
+      editorDraft = createEditorDraft(existing, Boolean(options.prefill));
+      if (
+        options.orphan &&
+        editorDraft.dialogs.length > 0 &&
+        editorDraft.dialogs.length % 2 === 0
+      ) {
+        editorDraft.dialogs.pop();
+      }
+      editorErrors = {};
+      editorScrollToOrphan = Boolean(options.scrollOrphan);
+      capModal = null;
+      go("persona-editor", Boolean(options.keepHash));
+      renderPersonaEditor();
+    }
+
+    function renderCapabilityEditor(kind, capability) {
+      const isTools = kind === "tools";
+      const unit = isTools ? "工具" : "技能";
+      const selectedIds = selectedIdsFor(kind, capability);
+      const mode = capability.mode || "all";
+      let partialMarkup = "";
+
+      if (mode === "partial") {
+        const rows = capabilityCatalog[kind].map((group) => {
+          const activeItems = group.items.filter((item) => item.active);
+          const disabled = activeItems.length === 0;
+          const selectedCount = activeItems.filter((item) => selectedIds.has(item.id)).length;
+          const state = selectedCount === 0 ? "none" : selectedCount === activeItems.length ? "checked" : "partial";
+          const subtitle = disabled
+            ? "当前分组没有可用项"
+            : `${selectedCount}/${activeItems.length} 个${unit}已选`;
+          return `
+            <div class="p-cap-group ${disabled ? "disabled" : ""}">
+              <button
+                class="p-check ${state === "checked" ? "checked" : state === "partial" ? "partial" : ""}"
+                type="button"
+                data-cap-group-toggle="${esc(group.id)}"
+                data-cap-kind="${kind}"
+                ${disabled ? "disabled" : ""}
+                aria-label="${esc(group.name)} · ${esc(subtitle)}"
+              >${state === "checked" ? '<svg class="ic"><use href="#i-check"></use></svg>' : ""}</button>
+              <button
+                class="p-cap-group-main"
+                type="button"
+                data-cap-group-toggle="${esc(group.id)}"
+                data-cap-kind="${kind}"
+                ${disabled ? "disabled" : ""}
+              >
+                <span class="p-cap-group-title">
+                  <span class="name">${esc(group.name)}</span>
+                  <span class="p-source-badge">${esc(group.badge)}</span>
+                  ${disabled ? '<span class="p-source-badge warn">未启用</span>' : ""}
+                </span>
+                <span class="p-cap-count">${esc(subtitle)}</span>
+              </button>
+              ${disabled ? "" : `
+                <button
+                  class="p-gear"
+                  type="button"
+                  data-cap-open-group="${esc(group.id)}"
+                  data-cap-kind="${kind}"
+                  aria-label="配置 ${esc(group.name)}"
+                >
+                  <svg class="ic sm"><use href="#i-settings"></use></svg>
+                </button>
+              `}
+            </div>
+          `;
+        }).join("");
+
+        let unavailableMarkup = "";
+        if ((capability.unavailable || []).length > 0) {
+          unavailableMarkup = `
+            <div class="p-unavailable">
+              <div class="p-unavailable-title">已选但当前不可用的${unit}</div>
+              ${capability.unavailable.map((item) => `
+                <div class="p-unavailable-row ${item.removed ? "removed" : ""}">
+                  <span class="p-name">${esc(item.label)}</span>
+                  <button
+                    class="textbtn"
+                    type="button"
+                    data-cap-unavailable-action="${item.removed ? "undo" : "remove"}"
+                    data-cap-kind="${kind}"
+                    data-unavailable-id="${esc(item.id)}"
+                  >${item.removed ? "撤销" : "移除"}</button>
+                </div>
+              `).join("")}
+            </div>
+          `;
+        }
+
+        partialMarkup = `<div class="p-cap-card">${rows}</div>${unavailableMarkup}`;
+      }
+
+      return `
+        <div class="p-cap-block">
+          <div class="p-cap-title">${isTools ? "工具与连接器" : "Skills"}</div>
+          <div class="p-cap-hint">${isTools ? "选择该人格可用的插件工具与 MCP 工具。" : "选择该人格可用的本地技能与插件技能。"}</div>
+          <div class="p-modechips">
+            <button class="p-modechip ${mode === "all" ? "active" : ""}" type="button" data-cap-mode="all" data-cap-kind="${kind}">全部</button>
+            <button class="p-modechip ${mode === "partial" ? "active" : ""}" type="button" data-cap-mode="partial" data-cap-kind="${kind}">部分</button>
+            <button class="p-modechip ${mode === "none" ? "active" : ""}" type="button" data-cap-mode="none" data-cap-kind="${kind}">不使用</button>
+          </div>
+          ${partialMarkup}
+        </div>
+      `;
+    }
+
+    function renderEditorMarkup() {
+      const isEdit = editorMode === "edit";
+      const pairCount = Math.ceil(editorDraft.dialogs.length / 2);
+      const hasOrphan = editorDraft.dialogs.length % 2 === 1;
+      const invalidDialogs = editorErrors.dialogIndices || [];
+      let dialogMarkup = "";
+
+      for (let pair = 0; pair < pairCount; pair += 1) {
+        const userIndex = pair * 2;
+        const assistantIndex = userIndex + 1;
+        const hasAssistant = assistantIndex < editorDraft.dialogs.length;
+        dialogMarkup += `
+          <div class="p-dialog-card">
+            <div class="p-dialog-head">
+              <strong>第 ${pair + 1} 组对话</strong>
+              <button class="p-iconbtn" type="button" data-persona-remove-pair="${pair}" aria-label="移除这组对话">
+                <svg class="ic sm"><use href="#i-trash"></use></svg>
+              </button>
+            </div>
+            <div class="p-field">
+              <label>用户消息</label>
+              <textarea
+                class="p-textarea ${invalidDialogs.includes(userIndex) ? "invalid" : ""}"
+                data-dialog-index="${userIndex}"
+                placeholder="用户会先说什么？"
+              >${esc(editorDraft.dialogs[userIndex] || "")}</textarea>
+              ${invalidDialogs.includes(userIndex) ? '<div class="p-error">请输入用户消息</div>' : ""}
+            </div>
+            ${hasAssistant ? `
+              <div class="p-field">
+                <label>助手消息</label>
+                <textarea
+                  class="p-textarea ${invalidDialogs.includes(assistantIndex) ? "invalid" : ""}"
+                  data-dialog-index="${assistantIndex}"
+                  placeholder="助手应该如何回应？"
+                >${esc(editorDraft.dialogs[assistantIndex] || "")}</textarea>
+                ${invalidDialogs.includes(assistantIndex) ? '<div class="p-error">请输入助手消息</div>' : ""}
+              </div>
+            ` : `
+              <div class="p-orphan" id="editorOrphanCard">
+                <strong>这条用户消息缺少对应的助手回复。</strong>
+                <p>请补全或移除后再保存。</p>
+                <button class="textbtn" type="button" data-persona-complete-orphan="${pair}">补全助手回复</button>
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      if (editorErrors.dialogs) {
+        dialogMarkup += `<div class="p-error" style="margin-bottom:10px">${esc(editorErrors.dialogs)}</div>`;
+      }
+
+      return `
+        <div class="p-section-head first"><span class="l">基础信息</span></div>
+        <div class="p-field">
+          <label>人格 ID <span>${isEdit ? "只读" : "必填"}</span></label>
+          <input
+            class="p-input ${editorErrors.id ? "invalid" : ""}"
+            type="text"
+            data-editor-field="id"
+            value="${esc(editorDraft.id)}"
+            placeholder="例如 reviewer"
+            autocomplete="off"
+            ${isEdit ? "disabled" : ""}
+          />
+          <div class="p-helper">创建后不可修改，将作为人格的唯一标识。</div>
+          ${editorErrors.id ? `<div class="p-error">${esc(editorErrors.id)}</div>` : ""}
+        </div>
+        <div class="p-field">
+          <label>系统提示词 <span>必填 · 至少 10 字符</span></label>
+          <textarea
+            class="p-textarea ${editorErrors.prompt ? "invalid" : ""}"
+            data-editor-field="prompt"
+            placeholder="描述人格的设定与行为方式"
+          >${esc(editorDraft.prompt)}</textarea>
+          ${editorErrors.prompt ? `<div class="p-error">${esc(editorErrors.prompt)}</div>` : ""}
+        </div>
+        <div class="p-field">
+          <label>自定义报错消息 <span>可选</span></label>
+          <textarea
+            class="p-textarea"
+            data-editor-field="error"
+            style="min-height:68px"
+            placeholder="模型调用失败时返回给用户的消息"
+          >${esc(editorDraft.customError)}</textarea>
+        </div>
+
+        <div class="p-section-head">
+          <span class="l">预设对话</span>
+          <span class="r">${pairCount} 组</span>
+        </div>
+        ${pairCount === 0 ? '<p class="p-helper" style="margin:0 0 10px">可添加用户与助手的开场对话，按顺序成对出现。</p>' : ""}
+        ${dialogMarkup}
+        <button class="p-add-btn" type="button" data-persona-add-pair ${hasOrphan ? "disabled" : ""}>
+          <svg class="ic sm"><use href="#i-plus"></use></svg>
+          添加一组预设对话
+        </button>
+
+        <div class="p-section-head">
+          <span class="l">人格能力</span>
+          <span class="r">按来源分组</span>
+        </div>
+        ${renderCapabilityEditor("tools", editorDraft.tools)}
+        ${renderCapabilityEditor("skills", editorDraft.skills)}
+      `;
+    }
+
+    function renderPersonaEditor() {
+      const body = $("#personaEditorBody");
+      const foot = $("#personaEditorFoot");
+      const title = $("#personaEditorTitle");
+      const subtitle = $("#personaEditorSubtitle");
+      const saveButton = $("#personaSaveBtn");
+      if (!body || !foot || !title || !subtitle || !saveButton || !editorDraft) return;
+
+      const isEdit = editorMode === "edit";
+      title.textContent = isEdit ? "编辑人格" : "创建人格";
+      subtitle.textContent = isEdit ? editorDraft.id : "Persona Editor";
+
+      if (personaPermission !== "writable") {
+        const message = personaPermission === "readonly"
+          ? "当前实例未开放创建、编辑或删除人格的接口。"
+          : "尚未确认当前实例是否开放人格写入能力，暂时不能创建或编辑人格。";
+        foot.hidden = true;
+        body.innerHTML = `
+          <div class="persona-blocked">
+            <span class="lock-ring"><svg class="ic"><use href="#i-lock"></use></svg></span>
+            <p>${message}</p>
+            <button class="secondary" type="button" onclick="go('personas'); renderPersonaList()">返回列表</button>
+          </div>
+        `;
+        return;
+      }
+
+      foot.hidden = false;
+      saveButton.disabled = false;
+      saveButton.textContent = isEdit ? "保存修改" : "创建人格";
+      body.innerHTML = renderEditorMarkup();
+
+      if (editorScrollToOrphan) {
+        editorScrollToOrphan = false;
+        requestAnimationFrame(() => {
+          const orphanCard = $("#editorOrphanCard");
+          if (orphanCard) body.scrollTop = Math.max(0, orphanCard.offsetTop - 110);
+        });
+      }
+    }
+
+    function refreshEditor(preserveScroll = true) {
+      const body = $("#personaEditorBody");
+      const scrollTop = preserveScroll && body ? body.scrollTop : 0;
+      renderPersonaEditor();
+      if (preserveScroll && body) body.scrollTop = scrollTop;
+    }
+
+    function renderCapGroupModal() {
+      const dialog = $("#capGroupDialog");
+      if (!dialog || !capModal || !editorDraft) return;
+      const { kind, groupId, mode, selected } = capModal;
+      const group = capabilityCatalog[kind].find((item) => item.id === groupId);
+      if (!group) return;
+      const unit = kind === "tools" ? "工具" : "技能";
+
+      const members = group.items.map((item) => {
+        const checked = item.active && selected.has(item.id);
+        return `
+          <div class="cap-member ${item.active ? "" : "disabled"}">
+            <button
+              class="p-check ${checked ? "checked" : ""}"
+              type="button"
+              data-cap-modal-check="${esc(item.id)}"
+              ${item.active ? "" : "disabled"}
+              aria-label="${esc(item.name)}"
+            >${checked ? '<svg class="ic"><use href="#i-check"></use></svg>' : ""}</button>
+            <div class="cap-member-main">
+              <div class="cap-member-name">
+                ${esc(item.name)}
+                ${item.active ? "" : '<span class="p-source-badge warn">未启用</span>'}
+              </div>
+              <div class="cap-member-desc">${esc(item.description)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      dialog.innerHTML = `
+        <h3>${esc(group.name)}</h3>
+        <p class="cap-sub">${esc(group.badge)} · 配置${unit}成员</p>
+        <div class="p-modechips" style="margin-top:12px">
+          <button class="p-modechip ${mode === "all" ? "active" : ""}" type="button" data-cap-modal-mode="all">全部</button>
+          <button class="p-modechip ${mode === "partial" ? "active" : ""}" type="button" data-cap-modal-mode="partial">部分</button>
+          <button class="p-modechip ${mode === "none" ? "active" : ""}" type="button" data-cap-modal-mode="none">不使用</button>
+        </div>
+        ${mode === "partial"
+          ? `<div class="cap-members">${members}</div>`
+          : `<div class="cap-empty">${mode === "all" ? `使用该分组当前可用的全部${unit}` : `不使用该分组的任何${unit}`}</div>`}
+        <div class="dialog-actions">
+          <button class="secondary" type="button" data-cap-modal-cancel>取消</button>
+          <button class="primary" type="button" data-cap-modal-save>保存</button>
+        </div>
+      `;
+    }
+
+    function openCapGroupModal(kind, groupId) {
+      if (!editorDraft) return;
+      syncEditorDraftFromDom();
+      const group = capabilityCatalog[kind]?.find((item) => item.id === groupId);
+      if (!group) return;
+      const activeItems = group.items.filter((item) => item.active);
+      if (!activeItems.length) {
+        toast("该分组当前未启用");
+        return;
+      }
+      const currentSelected = selectedIdsFor(kind, editorDraft[kind]);
+      const selectedInGroup = activeItems.filter((item) => currentSelected.has(item.id));
+      const mode = selectedInGroup.length === 0
+        ? "none"
+        : selectedInGroup.length === activeItems.length
+          ? "all"
+          : "partial";
+      capModal = {
+        kind,
+        groupId,
+        mode,
+        selected: new Set(selectedInGroup.map((item) => item.id))
+      };
+      renderCapGroupModal();
+      $("#capGroupOverlay")?.classList.add("open");
+    }
+
+    function closeCapGroupModal() {
+      $("#capGroupOverlay")?.classList.remove("open");
+      capModal = null;
+    }
+
+    function saveCapGroupModal() {
+      if (!capModal || !editorDraft) return;
+      const { kind, groupId, mode, selected } = capModal;
+      const group = capabilityCatalog[kind]?.find((item) => item.id === groupId);
+      if (!group) {
+        closeCapGroupModal();
+        return;
+      }
+      const groupActiveIds = group.items.filter((item) => item.active).map((item) => item.id);
+      const groupActiveSet = new Set(groupActiveIds);
+      const nextSelected = selectedIdsFor(kind, editorDraft[kind]);
+      for (const id of groupActiveIds) nextSelected.delete(id);
+      if (mode === "all") {
+        for (const id of groupActiveIds) nextSelected.add(id);
+      } else if (mode === "partial") {
+        for (const id of selected) {
+          if (groupActiveSet.has(id)) nextSelected.add(id);
+        }
+      }
+      const next = [...nextSelected];
+      const allActiveIds = getAllActiveIds(kind);
+      editorDraft[kind].selected = next;
+      editorDraft[kind].mode = next.length === 0
+        ? "none"
+        : next.length === allActiveIds.length
+          ? "all"
+          : "partial";
+      closeCapGroupModal();
+      refreshEditor(true);
+      toast("能力分组已更新");
+    }
+
+    function openDeleteDialog(personaId) {
+      const persona = findPersona(personaId);
+      if (!persona || persona.isDefault || personaPermission !== "writable") return;
+      deleteTargetId = personaId;
+      const message = $("#personaDeleteMessage");
+      if (message) {
+        message.textContent = `确定删除人格「${persona.name}」吗？此操作不可撤销。`;
+      }
+      $("#personaDeleteOverlay")?.classList.add("open");
+    }
+
+    function closeDeleteDialog() {
+      $("#personaDeleteOverlay")?.classList.remove("open");
+      deleteTargetId = null;
+    }
+
+    function closePersonaModals() {
+      closeCapGroupModal();
+      closeDeleteDialog();
+    }
+
+    function confirmDeletePersona() {
+      if (!deleteTargetId) return;
+      const target = findPersona(deleteTargetId);
+      if (!target) {
+        closeDeleteDialog();
+        return;
+      }
+      personas = personas.filter((persona) => persona.id !== deleteTargetId);
+      if (appliedPersonaId === deleteTargetId) appliedPersonaId = "astrbot_default";
+      closeDeleteDialog();
+      if (currentPersonaId === target.id) currentPersonaId = "analyst";
+      personaListDemoEmpty = false;
+      personaSearchQuery = "";
+      const search = $("#personaSearch");
+      if (search) search.value = "";
+      go("personas");
+      renderPersonaList();
+      updatePersonaChips();
+      toast("人格已删除");
+    }
+
+    function savePersonaFromEditor() {
+      if (!editorDraft) return;
+      syncEditorDraftFromDom();
+      const errors = {};
+      const id = editorDraft.id.trim();
+      const prompt = editorDraft.prompt.trim();
+      if (!id) {
+        errors.id = "请输入人格 ID";
+      } else if (editorMode === "create" && personas.some((persona) => persona.id === id)) {
+        errors.id = "人格 ID 已存在";
+      }
+      if (!prompt) {
+        errors.prompt = "请输入系统提示词";
+      } else if ([...prompt].length < 10) {
+        errors.prompt = "系统提示词至少需要 10 个字符";
+      }
+
+      const invalidDialogs = [];
+      editorDraft.dialogs.forEach((value, index) => {
+        if (!String(value || "").trim()) invalidDialogs.push(index);
+      });
+      if (editorDraft.dialogs.length % 2 === 1) {
+        errors.dialogs = "预设对话数量为奇数，请补全或移除缺少助手回复的消息。";
+      } else if (invalidDialogs.length > 0) {
+        errors.dialogs = "请填写完整的预设对话内容。";
+      }
+      if (invalidDialogs.length > 0) errors.dialogIndices = invalidDialogs;
+      editorErrors = errors;
+
+      if (errors.id || errors.prompt || errors.dialogs) {
+        refreshEditor(true);
+        const message = errors.id || errors.prompt || errors.dialogs;
+        toast(message);
+        const firstInvalid = $("#personaEditorBody .invalid");
+        firstInvalid?.focus?.();
+        return;
+      }
+
+      const normalized = {
+        ...clonePersona(editorDraft),
+        id,
+        name: editorMode === "edit" ? (findPersona(editorEditingId)?.name || editorDraft.name) : id,
+        prompt,
+        customError: editorDraft.customError.trim(),
+        dialogs: editorDraft.dialogs.map((value) => value.trim()),
+        tools: cloneCapability(editorDraft.tools),
+        skills: cloneCapability(editorDraft.skills)
+      };
+
+      if (editorMode === "edit") {
+        const index = personas.findIndex((persona) => persona.id === editorEditingId);
+        if (index !== -1) {
+          normalized.isDefault = personas[index].isDefault;
+          normalized.icon = personas[index].icon;
+          normalized.description = personas[index].description || "";
+          personas[index] = normalized;
+        }
+        toast("人格已更新");
+      } else {
+        normalized.isDefault = false;
+        normalized.icon = editorDraft.icon || "🧩";
+        normalized.description = "";
+        personas.push(normalized);
+        toast("人格已创建");
+      }
+
+      editorDraft = null;
+      editorErrors = {};
+      personaSearchQuery = "";
+      personaListDemoEmpty = false;
+      const search = $("#personaSearch");
+      if (search) search.value = "";
+      go("personas");
+      renderPersonaList();
+    }
+
+    function updatePersonaChips() {
+      $$("#personaChips .chip").forEach((chip) => {
+        chip.classList.toggle("active", chip.dataset.personaId === appliedPersonaId);
+      });
+    }
+
+    function resetPersonaListState() {
+      personaListDemoEmpty = false;
+      personaSearchQuery = "";
+      const search = $("#personaSearch");
+      if (search) search.value = "";
+    }
+
+    function runPersonaDemo(state) {
+      switch (state) {
+        case "list":
+          setPersonaPermission("writable", false);
+          resetPersonaListState();
+          openPersonaList();
+          break;
+        case "detail":
+          setPersonaPermission("writable", false);
+          currentPersonaId = "analyst";
+          go("persona-detail");
+          renderPersonaDetail();
+          break;
+        case "create":
+          setPersonaPermission("writable", false);
+          startPersonaEditor(null, { prefill: true });
+          break;
+        case "editor":
+          setPersonaPermission("writable", false);
+          startPersonaEditor("analyst");
+          break;
+        case "capabilities":
+          setPersonaPermission("writable", false);
+          startPersonaEditor("analyst");
+          openCapGroupModal("tools", "filesystem");
+          break;
+        case "delete":
+          setPersonaPermission("writable", false);
+          currentPersonaId = "analyst";
+          go("persona-detail");
+          renderPersonaDetail();
+          openDeleteDialog("analyst");
+          break;
+        case "orphan":
+          setPersonaPermission("writable", false);
+          startPersonaEditor("analyst", { orphan: true, scrollOrphan: true });
+          break;
+        case "readonly":
+          setPersonaPermission("readonly", false);
+          resetPersonaListState();
+          openPersonaList();
+          break;
+        case "unknown":
+          setPersonaPermission("unknown", false);
+          resetPersonaListState();
+          openPersonaList();
+          break;
+        case "empty":
+          setPersonaPermission("writable", false);
+          personaListDemoEmpty = true;
+          personaSearchQuery = "";
+          openPersonaList({ keepState: true });
+          break;
+        case "no-results":
+          setPersonaPermission("writable", false);
+          personaListDemoEmpty = false;
+          personaSearchQuery = "不存在的关键词";
+          openPersonaList({ keepState: true });
+          break;
+      }
+    }
+
+    document.addEventListener("input", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+
+      if (target.id === "personaSearch") {
+        personaSearchQuery = target.value;
+        personaListDemoEmpty = false;
+        const body = $("#personaListBody");
+        if (body) body.scrollTop = 0;
+        renderPersonaList();
+        return;
+      }
+
+      if (!editorDraft || !target.closest("#personaEditorBody")) return;
+      if (target.matches('[data-editor-field="id"]')) {
+        editorDraft.id = target.value;
+        clearInlineError('[data-editor-field="id"]');
+      } else if (target.matches('[data-editor-field="prompt"]')) {
+        editorDraft.prompt = target.value;
+        clearInlineError('[data-editor-field="prompt"]');
+      } else if (target.matches('[data-editor-field="error"]')) {
+        editorDraft.customError = target.value;
+      } else if (target.matches("[data-dialog-index]")) {
+        const index = Number(target.dataset.dialogIndex);
+        if (Number.isInteger(index)) {
+          editorDraft.dialogs[index] = target.value;
+          clearInlineError(`[data-dialog-index="${index}"]`);
+        }
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+
+      if (target.closest('[data-nav="personas"]')) {
+        resetPersonaListState();
+        renderPersonaList();
+        return;
+      }
+
+      const permissionButton = target.closest("[data-persona-perm]");
+      if (permissionButton) {
+        setPersonaPermission(permissionButton.dataset.personaPerm);
+        return;
+      }
+
+      const personaDemo = target.closest("[data-persona-demo]");
+      if (personaDemo) {
+        runPersonaDemo(personaDemo.dataset.personaDemo);
+        return;
+      }
+
+      if (target.closest("[data-open-personas]")) {
+        closeSelector();
+        openPersonaList();
+        return;
+      }
+
+      if (target.closest("[data-persona-refresh]")) {
+        renderPersonaList();
+        toast("人格列表已刷新");
+        return;
+      }
+
+      if (target.closest("[data-persona-clear-search]")) {
+        personaSearchQuery = "";
+        const input = $("#personaSearch");
+        if (input) {
+          input.value = "";
+          input.focus();
+        }
+        renderPersonaList();
+        return;
+      }
+
+      if (target.closest("[data-persona-back]")) {
+        go("personas");
+        renderPersonaList();
+        return;
+      }
+
+      const personaCard = target.closest("[data-persona-open]");
+      if (personaCard) {
+        openPersonaDetail(personaCard.dataset.personaOpen);
+        return;
+      }
+
+      if (target.closest("[data-persona-create]")) {
+        startPersonaEditor(null);
+        return;
+      }
+
+      if (target.closest("[data-persona-edit]")) {
+        startPersonaEditor(currentPersonaId);
+        return;
+      }
+
+      if (target.closest("[data-persona-delete]")) {
+        openDeleteDialog(currentPersonaId);
+        return;
+      }
+
+      if (target.closest("[data-persona-apply]")) {
+        const persona = findPersona(currentPersonaId);
+        if (persona) {
+          appliedPersonaId = persona.id;
+          updatePersonaChips();
+          toast(`已应用到当前对话 · ${persona.name}`);
+        }
+        return;
+      }
+
+      if (target.closest("[data-delete-cancel]")) {
+        closeDeleteDialog();
+        return;
+      }
+
+      if (target.closest("[data-delete-confirm]")) {
+        confirmDeletePersona();
+        return;
+      }
+
+      if (target.closest("[data-persona-save]")) {
+        savePersonaFromEditor();
+        return;
+      }
+
+      const removePair = target.closest("[data-persona-remove-pair]");
+      if (removePair) {
+        syncEditorDraftFromDom();
+        const pair = Number(removePair.dataset.personaRemovePair);
+        if (Number.isInteger(pair)) {
+          editorDraft.dialogs.splice(pair * 2, 2);
+          editorErrors = {};
+          refreshEditor(true);
+        }
+        return;
+      }
+
+      if (target.closest("[data-persona-add-pair]")) {
+        syncEditorDraftFromDom();
+        if (editorDraft.dialogs.length % 2 === 1) {
+          toast("请先补全或移除缺少助手回复的消息");
+          return;
+        }
+        editorDraft.dialogs.push("", "");
+        editorErrors = {};
+        refreshEditor(true);
+        return;
+      }
+
+      if (target.closest("[data-persona-complete-orphan]")) {
+        syncEditorDraftFromDom();
+        if (editorDraft.dialogs.length % 2 === 1) {
+          editorDraft.dialogs.push("");
+          editorErrors = {};
+          refreshEditor(true);
+          requestAnimationFrame(() => {
+            const inputs = $$("#personaEditorBody [data-dialog-index]");
+            inputs[inputs.length - 1]?.focus();
+          });
+        }
+        return;
+      }
+
+      const capMode = target.closest("[data-cap-mode]");
+      if (capMode) {
+        syncEditorDraftFromDom();
+        const kind = capMode.dataset.capKind;
+        const mode = capMode.dataset.capMode;
+        const capability = editorDraft[kind];
+        const before = selectedIdsFor(kind, capability);
+        if (mode === "all") {
+          capability.selected = getAllActiveIds(kind);
+        } else if (mode === "partial") {
+          capability.selected = before.size > 0 ? [...before] : defaultPartialSelection(kind);
+        } else {
+          capability.selected = [];
+        }
+        capability.mode = mode;
+        refreshEditor(true);
+        return;
+      }
+
+      const groupToggle = target.closest("[data-cap-group-toggle]");
+      if (groupToggle) {
+        syncEditorDraftFromDom();
+        const kind = groupToggle.dataset.capKind;
+        const group = capabilityCatalog[kind].find((item) => item.id === groupToggle.dataset.capGroupToggle);
+        if (!group) return;
+        const activeIds = group.items.filter((item) => item.active).map((item) => item.id);
+        if (!activeIds.length) return;
+        const selected = selectedIdsFor(kind, editorDraft[kind]);
+        const allSelected = activeIds.every((id) => selected.has(id));
+        activeIds.forEach((id) => {
+          if (allSelected) selected.delete(id);
+          else selected.add(id);
+        });
+        const next = [...selected];
+        const allActiveIds = getAllActiveIds(kind);
+        editorDraft[kind].selected = next;
+        editorDraft[kind].mode = next.length === 0
+          ? "none"
+          : next.length === allActiveIds.length
+            ? "all"
+            : "partial";
+        refreshEditor(true);
+        return;
+      }
+
+      const openGroup = target.closest("[data-cap-open-group]");
+      if (openGroup) {
+        syncEditorDraftFromDom();
+        openCapGroupModal(openGroup.dataset.capKind, openGroup.dataset.capOpenGroup);
+        return;
+      }
+
+      const unavailableAction = target.closest("[data-cap-unavailable-action]");
+      if (unavailableAction) {
+        syncEditorDraftFromDom();
+        const capability = editorDraft[unavailableAction.dataset.capKind];
+        const entry = capability.unavailable.find((item) => item.id === unavailableAction.dataset.unavailableId);
+        if (entry) {
+          entry.removed = unavailableAction.dataset.capUnavailableAction === "remove";
+          refreshEditor(true);
+        }
+        return;
+      }
+
+      const modalMode = target.closest("[data-cap-modal-mode]");
+      if (modalMode && capModal) {
+        capModal.mode = modalMode.dataset.capModalMode;
+        if (capModal.mode === "partial" && capModal.selected.size === 0) {
+          const group = capabilityCatalog[capModal.kind].find((item) => item.id === capModal.groupId);
+          const firstActive = group?.items.find((item) => item.active);
+          if (firstActive) capModal.selected.add(firstActive.id);
+        }
+        renderCapGroupModal();
+        return;
+      }
+
+      const modalCheck = target.closest("[data-cap-modal-check]");
+      if (modalCheck && capModal) {
+        const id = modalCheck.dataset.capModalCheck;
+        const group = capabilityCatalog[capModal.kind].find((item) => item.id === capModal.groupId);
+        const item = group?.items.find((candidate) => candidate.id === id);
+        if (item && item.active) {
+          if (capModal.selected.has(id)) capModal.selected.delete(id);
+          else capModal.selected.add(id);
+          renderCapGroupModal();
+        }
+        return;
+      }
+
+      if (target.closest("[data-cap-modal-cancel]")) {
+        closeCapGroupModal();
+        return;
+      }
+
+      if (target.closest("[data-cap-modal-save]")) {
+        saveCapGroupModal();
+        return;
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closePersonaModals();
+    });
 
     function setSendState(state) {
       sendState = state;
@@ -2711,6 +4770,61 @@ INFO 10:42:19 browser mcp reconnected</pre>
       } else if (name === "source") {
         go("artifact");
         $('#artifactTabs [data-artifact-tab="source"]')?.click();
+      } else if (name === "personas") {
+        setPersonaPermission("writable", false);
+        resetPersonaListState();
+        go("personas", true);
+        renderPersonaList();
+      } else if (name === "persona-detail") {
+        setPersonaPermission("writable", false);
+        currentPersonaId = "analyst";
+        go("persona-detail", true);
+        renderPersonaDetail();
+      } else if (name === "persona-create") {
+        setPersonaPermission("writable", false);
+        startPersonaEditor(null, { prefill: true, keepHash: true });
+      } else if (name === "persona-editor") {
+        setPersonaPermission("writable", false);
+        startPersonaEditor("analyst", { keepHash: true });
+      } else if (name === "persona-capabilities") {
+        setPersonaPermission("writable", false);
+        startPersonaEditor("analyst", { keepHash: true });
+        openCapGroupModal("tools", "filesystem");
+      } else if (name === "persona-delete") {
+        setPersonaPermission("writable", false);
+        currentPersonaId = "analyst";
+        go("persona-detail", true);
+        renderPersonaDetail();
+        openDeleteDialog("analyst");
+      } else if (name === "persona-orphan") {
+        setPersonaPermission("writable", false);
+        startPersonaEditor("analyst", {
+          orphan: true,
+          scrollOrphan: true,
+          keepHash: true
+        });
+      } else if (name === "persona-readonly") {
+        setPersonaPermission("readonly", false);
+        resetPersonaListState();
+        go("personas", true);
+        renderPersonaList();
+      } else if (name === "persona-unknown") {
+        setPersonaPermission("unknown", false);
+        resetPersonaListState();
+        go("personas", true);
+        renderPersonaList();
+      } else if (name === "persona-empty") {
+        setPersonaPermission("writable", false);
+        resetPersonaListState();
+        personaListDemoEmpty = true;
+        go("personas", true);
+        renderPersonaList();
+      } else if (name === "persona-no-results") {
+        setPersonaPermission("writable", false);
+        resetPersonaListState();
+        personaSearchQuery = "不存在的关键词";
+        go("personas", true);
+        renderPersonaList();
       }
     }
 
@@ -2718,6 +4832,9 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
     const storedTheme = (() => { try { return localStorage.getItem("oma-theme"); } catch (_) { return null; } })();
     setTheme(storedTheme || "light");
+    setPersonaPermission("writable", false);
+    renderPersonaList();
+    updatePersonaChips();
     applyHash();
     matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
       const active = $("#themeSeg [data-theme-choice].active");

@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
+
+enum PersonaWriteCapability { unknown, readOnly, writable }
 
 class PersonaCatalogState {
   const PersonaCatalogState({
@@ -9,16 +12,20 @@ class PersonaCatalogState {
     this.loading = false,
     this.error,
     this.loadedProfileId,
+    this.capability = PersonaWriteCapability.unknown,
   });
 
   final List<PersonaInfo> personas;
   final bool loading;
   final String? error;
+  final PersonaWriteCapability capability;
 
   /// Profile id the [personas] list was loaded for. Null while empty/cleared.
   final String? loadedProfileId;
 
   bool get hasPersonas => personas.isNotEmpty;
+  bool get canWrite => capability == PersonaWriteCapability.writable;
+  bool get isReadOnly => capability == PersonaWriteCapability.readOnly;
 
   bool isFreshFor(String? profileId) =>
       profileId != null && loadedProfileId == profileId && hasPersonas;
@@ -30,6 +37,7 @@ class PersonaCatalogState {
     bool clearError = false,
     String? loadedProfileId,
     bool clearLoadedProfileId = false,
+    PersonaWriteCapability? capability,
   }) =>
       PersonaCatalogState(
         personas: personas ?? this.personas,
@@ -38,6 +46,7 @@ class PersonaCatalogState {
         loadedProfileId: clearLoadedProfileId
             ? null
             : (loadedProfileId ?? this.loadedProfileId),
+        capability: capability ?? this.capability,
       );
 }
 
@@ -60,9 +69,7 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
   Future<void> load({bool force = false}) {
     final profileId = _profileId;
     final existing = _inFlight;
-    if (existing != null &&
-        !force &&
-        _inFlightProfileId == profileId) {
+    if (existing != null && !force && _inFlightProfileId == profileId) {
       return existing;
     }
     final future = _load(force: force);
@@ -124,14 +131,25 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
         state = const PersonaCatalogState(error: '尚未配置可用的实例。');
         return;
       }
+      final capabilityFuture = client
+          .probePersonaWriteSupport()
+          .then<bool?>((value) => value)
+          .catchError((Object _) => null);
       final personas = await client.fetchPersonas();
+      final writable = await capabilityFuture;
       if (_profileId != profileId) {
         return;
       }
       _loadedProfileId = profileId;
+      final capability = writable == true
+          ? PersonaWriteCapability.writable
+          : writable == false
+              ? PersonaWriteCapability.readOnly
+              : PersonaWriteCapability.unknown;
       state = PersonaCatalogState(
         personas: personas,
         loadedProfileId: profileId,
+        capability: capability,
       );
     } on ApiException catch (error) {
       if (_profileId != profileId) {
@@ -141,6 +159,7 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
         personas: profileChanged ? const [] : state.personas,
         error: error.message,
         loadedProfileId: profileChanged ? null : state.loadedProfileId,
+        capability: state.capability,
       );
     } catch (error) {
       if (_profileId != profileId) {
@@ -150,6 +169,100 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
         personas: profileChanged ? const [] : state.personas,
         error: error.toString(),
         loadedProfileId: profileChanged ? null : state.loadedProfileId,
+        capability: state.capability,
+      );
+    }
+  }
+
+  Future<AstrBotApiClient> _requireClient() async {
+    final client = await _ref.read(apiClientProvider.future);
+    if (client == null) {
+      throw ApiException(message: '尚未配置可用的实例。');
+    }
+    return client;
+  }
+
+  void _demoteIfWriteUnsupported(ApiException error) {
+    final status = error.statusCode;
+    if (status == 403 || status == 404 || status == 405) {
+      state = state.copyWith(capability: PersonaWriteCapability.readOnly);
+    }
+  }
+
+  List<PersonaInfo> _withPersona(PersonaInfo persona) {
+    final list = [...state.personas];
+    final index = list.indexWhere((item) => item.id == persona.id);
+    if (index == -1) {
+      list.add(persona);
+    } else {
+      list[index] = persona;
+    }
+    return list;
+  }
+
+  /// Creates a persona and adds it to the shared catalog on success.
+  Future<PersonaInfo> createPersona(PersonaDraft draft) async {
+    final profileId = _profileId;
+    final client = await _requireClient();
+    try {
+      await client.createPersona(draft);
+    } on ApiException catch (error) {
+      if (mounted) {
+        _demoteIfWriteUnsupported(error);
+      }
+      rethrow;
+    }
+    final persona = draft.toPersona(now: DateTime.now());
+    if (mounted && _profileId == profileId) {
+      state = state.copyWith(personas: _withPersona(persona));
+    }
+    return persona;
+  }
+
+  /// Updates a persona and replaces it in the shared catalog on success.
+  Future<PersonaInfo> updatePersona(PersonaDraft draft) async {
+    final profileId = _profileId;
+    final client = await _requireClient();
+    PersonaInfo? existing;
+    for (final item in state.personas) {
+      if (item.id == draft.personaId) {
+        existing = item;
+        break;
+      }
+    }
+    try {
+      await client.updatePersona(draft);
+    } on ApiException catch (error) {
+      if (mounted) {
+        _demoteIfWriteUnsupported(error);
+      }
+      rethrow;
+    }
+    final persona = draft.toPersona(existing: existing, now: DateTime.now());
+    if (mounted && _profileId == profileId) {
+      state = state.copyWith(personas: _withPersona(persona));
+    }
+    return persona;
+  }
+
+  /// Deletes a persona and removes it from the shared catalog on success.
+  Future<void> deletePersona(String personaId) async {
+    final profileId = _profileId;
+    final client = await _requireClient();
+    try {
+      await client.deletePersona(personaId);
+    } on ApiException catch (error) {
+      if (mounted) {
+        _demoteIfWriteUnsupported(error);
+      }
+      rethrow;
+    }
+    if (mounted && _profileId == profileId) {
+      state = state.copyWith(
+        personas: [
+          for (final persona in state.personas)
+            if (persona.id != personaId) persona,
+        ],
       );
     }
   }

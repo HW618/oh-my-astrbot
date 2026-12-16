@@ -73,7 +73,7 @@
 | :--- | :--- | :--- | :--- |
 | Config Profile 切换 | ✅ | `ChatConfigSheet` | 读取 `data.info_list`，发送时带 `config_id` |
 | Persona 切换 | ✅ | `ChatConfigSheet` / 人格管理 | `applySelection` → success/pending/failure；无会话时本地 pending，首条消息后 flush；PATCH 失败回滚人格 |
-| Persona 管理（P0-A） | ✅ | `lib/features/persona_manager/` | 抽屉「人格管理」+ 列表/详情路由；本地搜索；详情展示完整 `system_prompt`；应用走现有 `applyPersona`；无写 FAB/编辑 |
+| Persona 管理 | ✅ | `lib/features/persona_manager/` | 列表/搜索/详情/应用；创建/编辑/删除与能力门控（OpenAPI 路由探测 + `OPTIONS /personas` 回退，403/404/405 只读降级）；完整 `system_prompt`、自定义报错、成对预设对话（奇数项阻止保存并可补全）；工具/MCP 连接器与 Skills 选择（全部/部分/不使用、来源分组与成员子集、保留旧版与未列出选择）；默认人格不可删除；不修改默认模型 |
 | Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
@@ -126,6 +126,7 @@
 - `GET /provider-sources/{id}/models`
 - `PATCH /conversations/{id}`、`POST /sessions/rules`
 - 批量删除、插件重载、Bot/MCP 测试、`POST /im/messages`
+- Persona `POST/PUT/DELETE`、`GET /openapi.json` / `OPTIONS /personas` 与 `GET /tools` 写/能力链路（当前按上游 dashboard API schema 实现并由单元测试锁定请求格式）
 - 上述写操作的真实错误结构与权限边界
 
 ---
