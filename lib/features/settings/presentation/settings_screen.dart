@@ -38,7 +38,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const Text('设置'),
             Text(
-              active == null ? '未连接' : '${active.name} · v0.1.1',
+              active == null ? '未连接' : '${active.name} · v0.2.0',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w400,
@@ -332,7 +332,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     AppPill(
-                      label: 'v0.1.1',
+                      label: 'v0.2.0',
                       color: colors.muted,
                       background: colors.surfaceSoft,
                       compact: true,
