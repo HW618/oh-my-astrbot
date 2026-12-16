@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,8 @@ import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
+import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
+import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
@@ -53,6 +56,61 @@ class _ApplyClient extends AstrBotApiClient {
       throw ApiException(message: error);
     }
   }
+
+  @override
+  Future<ParsedSession> getSession(
+    String sessionId, {
+    int page = 1,
+    int pageSize = 1000,
+  }) async =>
+      ParsedSession(
+        session: ChatSession(
+          id: sessionId,
+          title: '',
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+        ),
+        messages: const [],
+      );
+}
+
+class _ApplyThenHoldClient extends _ApplyClient {
+  @override
+  Future<void> applyPersona({
+    required String personaId,
+    String? conversationId,
+    String? umo,
+    String? profileId,
+  }) async {
+    if (applyCalls == 0) {
+      applyCalls += 1;
+      lastConversationId = conversationId;
+      throw ApiException(
+        message: '当前会话尚未建立，请先发送一条消息后再切换人格。',
+      );
+    }
+    return super.applyPersona(
+      personaId: personaId,
+      conversationId: conversationId,
+      umo: umo,
+      profileId: profileId,
+    );
+  }
+}
+
+class _SendStopClient extends _ApplyClient {
+  @override
+  Stream<ChatStreamEvent> streamChat({
+    required String message,
+    String? sessionId,
+    String? configId,
+    String? configName,
+    List<AttachmentRef> attachments = const [],
+    bool enableReasoning = true,
+    bool enableStreaming = true,
+    CancelToken? cancelToken,
+  }) async* {
+    throw ApiException(message: 'stop after flush');
+  }
 }
 
 class _SeededCatalog extends PersonaCatalog {
@@ -81,6 +139,8 @@ const _profile = ServerProfile(
   baseUrl: 'http://127.0.0.1:6185',
   username: 'admin',
 );
+
+final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 
 const _fullPrompt = 'You are a careful reviewer. Never truncate this prompt.';
 
@@ -343,6 +403,140 @@ void main() {
     expect(result.message, contains('发送首条消息'));
     expect(client.applyCalls, 1);
     expect(controller.state.selection.personaId, 'reviewer');
+  });
+
+  test('openSession clears stale conversationId', () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'old-cid',
+      session: ChatSession(
+        id: 'old-session',
+        title: 'Old',
+        updatedAt: _epoch,
+      ),
+    );
+
+    await controller.openSession(
+      ChatSession(
+        id: 'new-session',
+        title: 'New',
+        updatedAt: _epoch,
+      ),
+    );
+
+    expect(controller.state.conversationId, isNull);
+    expect(controller.state.session?.id, 'new-session');
+  });
+
+  test('applySelection prefers open session id over stale conversationId',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'old-cid',
+      session: ChatSession(
+        id: 'new-session',
+        title: 'New',
+        updatedAt: _epoch,
+      ),
+    );
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+
+    expect(result.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+    expect(client.lastConversationId, 'new-session');
+  });
+
+  test('applySelection pending then success clears server bind latch', () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyThenHoldClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(conversationId: 'sess-1');
+
+    final pending = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(pending.isPending, isTrue);
+    expect(client.applyCalls, 1);
+
+    final success = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(success.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 2);
+  });
+
+  test('send does not re-apply persona after successful bind', () async {
+    final bootstrap = await _bootstrap();
+    final client = _SendStopClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'conv-1',
+      session: ChatSession(
+        id: 'conv-1',
+        title: 'Chat',
+        updatedAt: _epoch,
+      ),
+    );
+
+    final applied = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(applied.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+
+    await controller.send('hello');
+    expect(client.applyCalls, 1);
   });
 
   test('applySelection succeeds when conversation exists', () async {
