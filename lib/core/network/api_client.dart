@@ -291,6 +291,8 @@ class AstrBotApiClient {
     String? sessionId,
     String? configId,
     String? configName,
+    String? selectedProvider,
+    String? selectedModel,
     List<AttachmentRef> attachments = const [],
     bool enableReasoning = true,
     bool enableStreaming = true,
@@ -311,6 +313,12 @@ class AstrBotApiClient {
       if (configId != null && configId.isNotEmpty) 'config_id': configId,
       if (configName != null && configName.isNotEmpty)
         'config_name': configName,
+      // Matches AstrBot WebChat: request-level model override. OpenAPI schema
+      // allows additionalProperties; open_api_service forwards these extras.
+      if (selectedProvider != null && selectedProvider.isNotEmpty)
+        'selected_provider': selectedProvider,
+      if (selectedModel != null && selectedModel.isNotEmpty)
+        'selected_model': selectedModel,
     };
     return _postStream('/chat', body, cancelToken: cancelToken);
   }
@@ -919,9 +927,14 @@ class AstrBotApiClient {
     String? profileId,
   }) async {
     if (conversationId != null && conversationId.isNotEmpty) {
+      final resolved = await _resolveConversationTarget(conversationId);
+      if (resolved == null) {
+        throw ApiException(message: '当前会话尚未建立，请先发送一条消息后再切换人格。');
+      }
       await _guard(
         () => _dio.patch<dynamic>(
-          '/conversations/$conversationId',
+          '/conversations/${resolved.cid}',
+          queryParameters: {'user_id': resolved.userId},
           data: {'persona_id': personaId},
         ),
       );
@@ -942,6 +955,80 @@ class AstrBotApiClient {
       return;
     }
     throw ApiException(message: '当前会话尚未建立，请先发送一条消息后再切换人格。');
+  }
+
+  /// Maps a chat session id or conversation cid to the PATCH target.
+  ///
+  /// Live webchat embeds the session id inside conversation `user_id`
+  /// (`…!{session_id}`). Brand-new sessions have no conversation row yet.
+  /// Conversation lists are paginated, so scan pages until the target appears
+  /// or the server repeats/empties a page.
+  Future<({String cid, String userId})?> _resolveConversationTarget(
+    String id,
+  ) async {
+    const pageSize = 100;
+    final seen = <String>{};
+    for (var page = 1; page <= 100; page++) {
+      final response = await _guard(
+        () => _dio.get<dynamic>(
+          '/conversations',
+          queryParameters: {'page': page, 'page_size': pageSize},
+        ),
+      );
+      final list =
+          _extractList(response.data, const ['conversations', 'items']);
+      if (list.isEmpty) {
+        break;
+      }
+      Map<String, dynamic>? bySession;
+      for (final item in list) {
+        if (item is! Map) {
+          continue;
+        }
+        final map = _asMap(item);
+        final cid = '${map['cid'] ?? map['id'] ?? ''}';
+        final userId = '${map['user_id'] ?? ''}';
+        if (cid == id) {
+          return _conversationTarget(map);
+        }
+        if (bySession == null && userId.contains('!$id')) {
+          bySession = map;
+        }
+      }
+      if (bySession != null) {
+        return _conversationTarget(bySession);
+      }
+      var newEntries = 0;
+      for (final item in list) {
+        if (item is! Map) {
+          continue;
+        }
+        final map = _asMap(item);
+        final key = '${map['cid'] ?? map['id'] ?? ''}|'
+            '${map['user_id'] ?? ''}|'
+            '${map['session_id'] ?? ''}|'
+            '${map['title'] ?? ''}';
+        if (seen.add(key)) {
+          newEntries++;
+        }
+      }
+      if (newEntries == 0) {
+        break;
+      }
+    }
+    return null;
+  }
+
+  ({String cid, String userId})? _conversationTarget(
+    Map<String, dynamic> match,
+  ) {
+    final cid = '${match['cid'] ?? match['id'] ?? ''}';
+    if (cid.isEmpty) {
+      return null;
+    }
+    final matchedUserId = '${match['user_id'] ?? ''}';
+    final userId = matchedUserId.isNotEmpty ? matchedUserId : profile.username;
+    return (cid: cid, userId: userId);
   }
 
   // ---------------------------------------------------------------------------

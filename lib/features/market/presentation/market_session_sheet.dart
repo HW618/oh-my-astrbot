@@ -248,7 +248,7 @@ class _BuildResult extends ConsumerWidget {
                 ? (updating ? '更新已提交' : '安装已提交')
                 : (updating ? '更新成功' : '安装成功'))
         : unknown
-            ? '尚未收到服务器结果'
+            ? '结果尚未确认'
             : (updating ? '更新失败' : '安装失败');
 
     return Column(
@@ -318,7 +318,7 @@ class _BuildResult extends ConsumerWidget {
         if (unknown) ...[
           const SizedBox(height: 10),
           Text(
-            '请求超时或网络中断，安装可能仍在服务器继续。请刷新插件列表确认结果，不要重复发起安装。',
+            '操作结果尚未确认，可能仍在服务器继续。请刷新插件列表确认结果，不要重复发起安装。',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 11.5,

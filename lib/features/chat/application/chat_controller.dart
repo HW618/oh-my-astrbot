@@ -119,6 +119,7 @@ class ChatState {
     String? runId,
     bool clearRunId = false,
     String? conversationId,
+    bool clearConversationId = false,
     bool? stopped,
     bool? resumable,
     bool? interrupted,
@@ -133,7 +134,9 @@ class ChatState {
         error: clearError ? null : (error ?? this.error),
         selection: selection ?? this.selection,
         runId: clearRunId ? null : (runId ?? this.runId),
-        conversationId: conversationId ?? this.conversationId,
+        conversationId: clearConversationId
+            ? null
+            : (conversationId ?? this.conversationId),
         stopped: stopped ?? this.stopped,
         resumable: resumable ?? this.resumable,
         interrupted: interrupted ?? this.interrupted,
@@ -196,6 +199,13 @@ class ChatController extends StateNotifier<ChatState> {
   /// completed, so they cannot resurrect the pending record.
   int _pendingToken = 0;
 
+  /// Local persona is selected but not yet bound on the server.
+  bool _personaBindPending = false;
+
+  /// Conversation id of the last successful server persona bind.
+  /// Skip rebind only when this matches the current conversation.
+  String? _boundPersonaConversationId;
+
   static const Duration _recoveryPollInterval = Duration(seconds: 2);
   static const int _maxRecoveryAttempts = 60;
   static const Duration _snapshotInterval = Duration(seconds: 1);
@@ -211,6 +221,8 @@ class ChatController extends StateNotifier<ChatState> {
     return ChatSelection(
       configId: profile.configId,
       configName: profile.configName,
+      providerId: profile.selectedProviderId,
+      modelId: profile.selectedModelId,
       modelName: profile.displayModel,
     );
   }
@@ -419,9 +431,13 @@ class ChatController extends StateNotifier<ChatState> {
       return;
     }
     state = state.copyWith(
-      selection: state.selection.copyWith(
+      selection: ChatSelection(
         configId: currentProfile.configId,
         configName: currentProfile.configName,
+        personaId: state.selection.personaId,
+        personaName: state.selection.personaName,
+        providerId: currentProfile.selectedProviderId,
+        modelId: currentProfile.selectedModelId,
         modelName: currentProfile.displayModel,
       ),
     );
@@ -449,6 +465,8 @@ class ChatController extends StateNotifier<ChatState> {
     _turnProfileId = null;
     _activeAssistantId = null;
     _pendingUserText = null;
+    _personaBindPending = false;
+    _boundPersonaConversationId = null;
     state = ChatState(selection: _selectionFromProfile(profile));
   }
 
@@ -475,6 +493,7 @@ class ChatController extends StateNotifier<ChatState> {
       sending: false,
       clearError: true,
       clearRunId: true,
+      clearConversationId: true,
       stopped: false,
       resumable: false,
       interrupted: false,
@@ -649,10 +668,11 @@ class ChatController extends StateNotifier<ChatState> {
       sessionId: session.id,
       configId: selection.configId ?? currentProfile.configId,
       configName: selection.configName ?? currentProfile.configName,
+      selectedProvider: selection.providerId,
+      selectedModel: selection.modelId,
       attachments: attachments,
-      enableReasoning:
-          _ref.read(settingsControllerProvider).activityDisplay !=
-              ActivityDisplay.hidden,
+      enableReasoning: _ref.read(settingsControllerProvider).activityDisplay !=
+          ActivityDisplay.hidden,
       enableStreaming: _ref.read(settingsControllerProvider).streamingEnabled,
       cancelToken: _cancelToken = CancelToken(),
     );
@@ -710,6 +730,7 @@ class ChatController extends StateNotifier<ChatState> {
           assistantId,
           profileId: profileId,
         );
+        await _flushPendingPersonaForSession(sessionId, surfaceError: false);
       }
       return;
     }
@@ -731,12 +752,12 @@ class ChatController extends StateNotifier<ChatState> {
           serverRunning: false,
         );
         await _persistPending(force: true, profileId: profileId);
+        await _flushPendingPersonaIfNeeded();
         await _recoverFromInterruption(allowResume: false);
         return;
       }
-      final message = failure is ApiException
-          ? failure.message
-          : failure.toString();
+      final message =
+          failure is ApiException ? failure.message : failure.toString();
       await _failTurn(message, profileId: profileId);
       return;
     }
@@ -753,6 +774,7 @@ class ChatController extends StateNotifier<ChatState> {
         serverRunning: false,
       );
       await _clearPending(profileId: profileId);
+      await _flushPendingPersonaIfNeeded();
     } else if (state.stopped) {
       _finishAssistant(stopped: true);
       _clearRecoveryHint();
@@ -763,6 +785,7 @@ class ChatController extends StateNotifier<ChatState> {
         serverRunning: false,
       );
       await _clearPending(profileId: profileId);
+      await _flushPendingPersonaIfNeeded();
     } else {
       _finishAssistant(stopped: false);
       state = state.copyWith(
@@ -774,6 +797,7 @@ class ChatController extends StateNotifier<ChatState> {
         recoveryPhase: ChatRecoveryPhase.silent,
       );
       await _persistPending(force: true, profileId: profileId);
+      await _flushPendingPersonaIfNeeded();
       await _recoverFromInterruption(allowResume: !isResume);
     }
     _ensureSession(firstUserText);
@@ -796,6 +820,7 @@ class ChatController extends StateNotifier<ChatState> {
       error: message,
     );
     await _clearPending(profileId: profileId);
+    await _flushPendingPersonaIfNeeded();
   }
 
   Future<void> _recoverFromInterruption({bool allowResume = true}) async {
@@ -1327,7 +1352,8 @@ class ChatController extends StateNotifier<ChatState> {
     if (id == null) {
       return;
     }
-    final committed = _bufferedTextReplace ? '' : (_messageById(id)?.text ?? '');
+    final committed =
+        _bufferedTextReplace ? '' : (_messageById(id)?.text ?? '');
     final effectiveLength = committed.length + _bufferedText.length;
     var replace = !isDelta;
     if (!replace) {
@@ -1357,8 +1383,9 @@ class ChatController extends StateNotifier<ChatState> {
     if (id == null) {
       return;
     }
-    final committed =
-        _bufferedReasoningReplace ? '' : (_messageById(id)?.reasoningText ?? '');
+    final committed = _bufferedReasoningReplace
+        ? ''
+        : (_messageById(id)?.reasoningText ?? '');
     final effectiveLength = committed.length + _bufferedReasoning.length;
     var replace = !isDelta;
     if (!replace) {
@@ -1494,7 +1521,8 @@ class ChatController extends StateNotifier<ChatState> {
     }
     final elapsed = DateTime.now().difference(started).inMilliseconds;
     _updateAssistant(id, (message) {
-      final index = message.parts.lastIndexWhere((part) => part is ReasoningPart);
+      final index =
+          message.parts.lastIndexWhere((part) => part is ReasoningPart);
       if (index == -1) {
         return message;
       }
@@ -1728,12 +1756,14 @@ class ChatController extends StateNotifier<ChatState> {
     await _persistPending(force: true);
 
     final settings = _ref.read(settingsControllerProvider);
+    final current = state.selection;
+    final hasOverride = selectedProvider != null || selectedModel != null;
     await _consume(
       client.regenerateMessage(
         sessionId: session.id,
         messageId: message.id,
-        selectedProvider: selectedProvider,
-        selectedModel: selectedModel,
+        selectedProvider: hasOverride ? selectedProvider : current.providerId,
+        selectedModel: hasOverride ? selectedModel : current.modelId,
         enableStreaming: settings.streamingEnabled,
         enableReasoning: settings.activityDisplay != ActivityDisplay.hidden,
         cancelToken: _cancelToken = CancelToken(),
@@ -1781,12 +1811,15 @@ class ChatController extends StateNotifier<ChatState> {
   /// server. Pending means the persona is kept locally until first send.
   Future<ApplySelectionResult> applySelection(ChatSelection selection) async {
     final previous = state.selection;
+    final epoch = _sessionEpoch;
+    final conversationId = state.session?.id ?? state.conversationId;
     state = state.copyWith(selection: selection, clearError: true);
     final currentProfile = profile;
     if (currentProfile == null) {
       if (selection.personaId == null) {
         return const ApplySelectionResult.success();
       }
+      _personaBindPending = false;
       state = state.copyWith(
         selection: _selectionKeepingPersona(selection, previous),
       );
@@ -1797,17 +1830,33 @@ class ChatController extends StateNotifier<ChatState> {
             configId: selection.configId,
             configName: selection.configName,
             displayModel: selection.modelName,
+            selectedProviderId: selection.providerId,
+            selectedModelId: selection.modelId,
+            clearSelectedModel:
+                selection.modelId == null && selection.modelName == null,
           ),
         );
 
     final personaId = selection.personaId;
     if (personaId == null) {
+      _personaBindPending = false;
+      _boundPersonaConversationId = null;
       return const ApplySelectionResult.success();
     }
 
-    final conversationId = state.conversationId ?? state.session?.id;
+    final personaChanged = personaId != previous.personaId;
+    final alreadyBoundOnConversation = !personaChanged &&
+        !_personaBindPending &&
+        conversationId != null &&
+        conversationId.isNotEmpty &&
+        conversationId == _boundPersonaConversationId;
+    if (alreadyBoundOnConversation) {
+      return const ApplySelectionResult.success();
+    }
+
     if (conversationId == null || conversationId.isEmpty) {
       // Explicit local pending bind; flushed in [send] after createSession.
+      _personaBindPending = true;
       return const ApplySelectionResult.pending(
         '人格已本地选中，将在发送首条消息后生效。',
       );
@@ -1815,6 +1864,10 @@ class ChatController extends StateNotifier<ChatState> {
 
     final client = await _client();
     if (client == null) {
+      if (_isStaleSelection(epoch, conversationId)) {
+        return const ApplySelectionResult.success();
+      }
+      _personaBindPending = false;
       state = state.copyWith(
         selection: _selectionKeepingPersona(selection, previous),
       );
@@ -1825,15 +1878,45 @@ class ChatController extends StateNotifier<ChatState> {
         personaId: personaId,
         conversationId: conversationId,
       );
+      if (_isStaleSelection(epoch, conversationId)) {
+        return const ApplySelectionResult.success();
+      }
+      _personaBindPending = false;
+      _boundPersonaConversationId = conversationId;
       return const ApplySelectionResult.success();
     } on ApiException catch (error) {
+      if (error.message.contains('尚未建立')) {
+        // Session exists locally but the conversation row is not created until
+        // the first message lands. Keep the persona and flush after send.
+        if (_isStaleSelection(epoch, conversationId)) {
+          return const ApplySelectionResult.pending(
+            '人格已本地选中，将在发送首条消息后生效。',
+          );
+        }
+        _personaBindPending = true;
+        return const ApplySelectionResult.pending(
+          '人格已本地选中，将在发送首条消息后生效。',
+        );
+      }
       final message = '人格应用失败：${error.message}';
+      if (_isStaleSelection(epoch, conversationId)) {
+        return ApplySelectionResult.failure(message);
+      }
+      _personaBindPending = false;
       state = state.copyWith(
         selection: _selectionKeepingPersona(selection, previous),
         error: message,
       );
       return ApplySelectionResult.failure(message);
     }
+  }
+
+  bool _isStaleSelection(int epoch, String conversationId) {
+    if (!mounted || _sessionEpoch != epoch) {
+      return true;
+    }
+    final currentId = state.session?.id ?? state.conversationId;
+    return currentId != conversationId;
   }
 
   ChatSelection _selectionKeepingPersona(
@@ -1851,12 +1934,46 @@ class ChatController extends StateNotifier<ChatState> {
         modelName: next.modelName,
       );
 
+  Future<void> _flushPendingPersonaIfNeeded() async {
+    final bindId = state.session?.id ?? state.conversationId;
+    if (bindId == null || bindId.isEmpty) {
+      return;
+    }
+    await _flushPendingPersonaForSession(bindId);
+  }
+
+  Future<void> _flushPendingPersonaForSession(
+    String? conversationId, {
+    bool surfaceError = true,
+  }) async {
+    if (conversationId == null || conversationId.isEmpty) {
+      return;
+    }
+    if (!_personaBindPending) {
+      return;
+    }
+    final client = await _client();
+    if (client == null) {
+      return;
+    }
+    await _flushPendingPersona(
+      client,
+      conversationId,
+      surfaceError: surfaceError,
+    );
+  }
+
   Future<bool> _flushPendingPersona(
     AstrBotApiClient client,
-    String conversationId,
-  ) async {
+    String conversationId, {
+    bool surfaceError = true,
+  }) async {
+    if (!_personaBindPending) {
+      return true;
+    }
     final personaId = state.selection.personaId;
     if (personaId == null || personaId.isEmpty) {
+      _personaBindPending = false;
       return true;
     }
     try {
@@ -1864,9 +1981,18 @@ class ChatController extends StateNotifier<ChatState> {
         personaId: personaId,
         conversationId: conversationId,
       );
+      _personaBindPending = false;
+      _boundPersonaConversationId = conversationId;
       return true;
     } on ApiException catch (error) {
-      state = state.copyWith(error: '人格应用失败：${error.message}');
+      if (error.message.contains('尚未建立')) {
+        // Conversation row still missing; do not block send. Retry after stream
+        // done once the server has created the conversation.
+        return true;
+      }
+      if (surfaceError) {
+        state = state.copyWith(error: '人格应用失败：${error.message}');
+      }
       return false;
     }
   }

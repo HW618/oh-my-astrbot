@@ -212,12 +212,15 @@ class MarketController extends StateNotifier<MarketState> {
 
   final Ref _ref;
   bool _loading = false;
+  String? _loadingProfileId;
+  int _loadEpoch = 0;
   DateTime? _lastFetchAt;
+  String? _lastFetchProfileId;
+
+  bool _isActiveProfile(String profileId) =>
+      mounted && _ref.read(activeProfileProvider)?.id == profileId;
 
   Future<void> load({bool forceRefresh = false}) async {
-    if (_loading) {
-      return;
-    }
     final profile = _ref.read(activeProfileProvider);
     if (profile == null) {
       state = state.copyWith(
@@ -226,9 +229,20 @@ class MarketController extends StateNotifier<MarketState> {
       );
       return;
     }
+    if (_loading && _loadingProfileId == profile.id) {
+      return;
+    }
+    final profileId = profile.id;
+    final epoch = ++_loadEpoch;
     _loading = true;
+    _loadingProfileId = profileId;
+    bool isCurrent() =>
+        mounted && epoch == _loadEpoch && _isActiveProfile(profileId);
     try {
       final client = await _ref.read(apiClientProvider.future);
+      if (!isCurrent()) {
+        return;
+      }
       if (client == null) {
         state = state.copyWith(
           loading: false,
@@ -236,11 +250,14 @@ class MarketController extends StateNotifier<MarketState> {
         );
         return;
       }
-      if (state.loadedProfileId != profile.id) {
-        state = MarketState(loadedProfileId: profile.id);
+      if (state.loadedProfileId != profileId) {
+        state = MarketState(loadedProfileId: profileId);
       }
       if (state.catalog == null) {
-        final cached = await _readCache(profile.id);
+        final cached = await _readCache(profileId);
+        if (!isCurrent()) {
+          return;
+        }
         if (cached != null) {
           state = state.copyWith(
             catalog: cached.catalog,
@@ -256,35 +273,53 @@ class MarketController extends StateNotifier<MarketState> {
           _recomputeLinks();
         }
       }
+      if (!isCurrent()) {
+        return;
+      }
       state = state.copyWith(
         loading: state.catalog == null,
         clearError: true,
       );
 
-      await _loadInstalled(client);
+      await _loadInstalled(client, profileId: profileId);
+      if (!isCurrent()) {
+        return;
+      }
 
       final stale = state.fetchedAt == null ||
           DateTime.now().difference(state.fetchedAt!) > _staleAfter;
       final recentlyFetched = _lastFetchAt != null &&
+          _lastFetchProfileId == profileId &&
           DateTime.now().difference(_lastFetchAt!) < _refreshThrottle;
       final shouldFetch = forceRefresh ||
           state.catalog == null ||
           (state.fromCache && stale) ||
           (state.fromCache && !recentlyFetched);
       if (shouldFetch) {
-        await _fetch(client, profile.id, forceRefresh: forceRefresh);
+        await _fetch(
+          client,
+          profileId,
+          forceRefresh: forceRefresh,
+          epoch: epoch,
+        );
       }
     } finally {
-      _loading = false;
-      if (mounted) {
-        state = state.copyWith(loading: false, refreshing: false);
+      if (epoch == _loadEpoch) {
+        _loading = false;
+        _loadingProfileId = null;
+        if (mounted) {
+          state = state.copyWith(loading: false, refreshing: false);
+        }
       }
     }
   }
 
   Future<void> refresh() async {
+    final profileId = _ref.read(activeProfileProvider)?.id;
     final last = _lastFetchAt;
-    if (last != null &&
+    if (profileId != null &&
+        last != null &&
+        _lastFetchProfileId == profileId &&
         DateTime.now().difference(last) < _refreshThrottle &&
         !state.unsupported &&
         state.error == null) {
@@ -298,8 +333,15 @@ class MarketController extends StateNotifier<MarketState> {
     AstrBotApiClient client,
     String profileId, {
     required bool forceRefresh,
+    required int epoch,
   }) async {
+    bool isCurrent() =>
+        mounted && epoch == _loadEpoch && _isActiveProfile(profileId);
+    if (!isCurrent()) {
+      return;
+    }
     _lastFetchAt = DateTime.now();
+    _lastFetchProfileId = profileId;
     state = state.copyWith(
       loading: state.catalog == null,
       refreshing: state.catalog != null,
@@ -307,6 +349,9 @@ class MarketController extends StateNotifier<MarketState> {
     );
     try {
       final fetch = await client.fetchPluginMarket(forceRefresh: forceRefresh);
+      if (!isCurrent()) {
+        return;
+      }
       state = state.copyWith(
         catalog: fetch.catalog,
         filtered: _filter(
@@ -329,6 +374,9 @@ class MarketController extends StateNotifier<MarketState> {
             .write(profileId, fetch.bytes, fetch.fetchedAt),
       );
     } on ApiException catch (error) {
+      if (!isCurrent()) {
+        return;
+      }
       final unsupported = error.statusCode == 404;
       state = state.copyWith(
         loading: false,
@@ -337,6 +385,9 @@ class MarketController extends StateNotifier<MarketState> {
         error: unsupported ? null : error.message,
       );
     } catch (error) {
+      if (!isCurrent()) {
+        return;
+      }
       state = state.copyWith(
         loading: false,
         refreshing: false,
@@ -357,10 +408,16 @@ class MarketController extends StateNotifier<MarketState> {
     return _CachedCatalog(parsed.catalog!, entry.fetchedAt);
   }
 
-  Future<void> _loadInstalled(AstrBotApiClient client) async {
+  Future<void> _loadInstalled(
+    AstrBotApiClient client, {
+    String? profileId,
+  }) async {
     try {
       final plugins = await client.fetchPlugins();
       if (!mounted) {
+        return;
+      }
+      if (profileId != null && !_isActiveProfile(profileId)) {
         return;
       }
       state = state.copyWith(installed: plugins);
@@ -469,7 +526,7 @@ class MarketController extends StateNotifier<MarketState> {
       final match = await _reconcile(client, plugin);
       if (match == null) {
         session = session.copyWith(
-          phase: MarketSessionPhase.success,
+          phase: MarketSessionPhase.unknown,
           message: '安装已提交，插件列表尚未刷新。稍后在插件列表查看即可。',
         );
       } else {
@@ -547,7 +604,9 @@ class MarketController extends StateNotifier<MarketState> {
       await client.updatePlugin(installed.apiHandle);
       final match = await _reconcile(client, market);
       session = session.copyWith(
-        phase: MarketSessionPhase.success,
+        phase: match == null
+            ? MarketSessionPhase.unknown
+            : MarketSessionPhase.success,
         result: match ?? installed,
         message: match == null ? '更新已提交，插件列表尚未刷新。稍后在插件列表查看即可。' : null,
       );

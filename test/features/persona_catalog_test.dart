@@ -92,6 +92,21 @@ class _FakePersonaClient extends AstrBotApiClient {
   }
 }
 
+class _SequencedPersonaClient extends _FakePersonaClient {
+  _SequencedPersonaClient(this.gates, this.responses);
+
+  final List<Completer<void>> gates;
+  final List<List<PersonaInfo>> responses;
+
+  @override
+  Future<List<PersonaInfo>> fetchPersonas() async {
+    final index = fetchCount;
+    fetchCount += 1;
+    await gates[index].future;
+    return responses[index];
+  }
+}
+
 void main() {
   const profile = ServerProfile(
     id: 'p1',
@@ -470,6 +485,49 @@ void main() {
     final after = container.read(personaCatalogProvider);
     expect(after.personas.single.id, 'from-p2');
     expect(after.loadedProfileId, 'p2');
+  });
+
+  test('older load cannot overwrite a newer load for the same profile',
+      () async {
+    final gates = [Completer<void>(), Completer<void>()];
+    final responses = [
+      [
+        PersonaInfo.fromJson({
+          'persona_id': 'old',
+          'name': 'Old',
+          'system_prompt': 'a',
+        }),
+      ],
+      [
+        PersonaInfo.fromJson({
+          'persona_id': 'fresh',
+          'name': 'Fresh',
+          'system_prompt': 'b',
+        }),
+      ],
+    ];
+    final client = _SequencedPersonaClient(gates, responses);
+    final container = containerWith(client);
+    addTearDown(container.dispose);
+
+    final catalog = container.read(personaCatalogProvider.notifier);
+    final first = catalog.load();
+    await Future<void>.delayed(Duration.zero);
+    expect(client.fetchCount, 1);
+
+    final second = catalog.load(force: true);
+    for (var i = 0; i < 20 && client.fetchCount < 2; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(client.fetchCount, 2);
+
+    gates[1].complete();
+    await second;
+    expect(container.read(personaCatalogProvider).personas.single.id, 'fresh');
+
+    gates[0].complete();
+    await first;
+    expect(container.read(personaCatalogProvider).personas.single.id, 'fresh');
   });
 
   test('profile switch during in-flight load starts a new fetch', () async {
