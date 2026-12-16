@@ -315,6 +315,36 @@ void main() {
     expect(controller.state.selection.personaId, 'old');
   });
 
+  test('applySelection is pending when conversation row is not established yet',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient(
+      applyError: '当前会话尚未建立，请先发送一条消息后再切换人格。',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(conversationId: 'sess-1');
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+
+    expect(result.isPending, isTrue);
+    expect(result.message, contains('发送首条消息'));
+    expect(client.applyCalls, 1);
+    expect(controller.state.selection.personaId, 'reviewer');
+  });
+
   test('applySelection succeeds when conversation exists', () async {
     final bootstrap = await _bootstrap();
     final client = _ApplyClient();
