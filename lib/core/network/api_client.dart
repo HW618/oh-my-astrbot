@@ -919,9 +919,14 @@ class AstrBotApiClient {
     String? profileId,
   }) async {
     if (conversationId != null && conversationId.isNotEmpty) {
+      final resolved = await _resolveConversationTarget(conversationId);
+      if (resolved == null) {
+        throw ApiException(message: '当前会话尚未建立，请先发送一条消息后再切换人格。');
+      }
       await _guard(
         () => _dio.patch<dynamic>(
-          '/conversations/$conversationId',
+          '/conversations/${resolved.cid}',
+          queryParameters: {'user_id': resolved.userId},
           data: {'persona_id': personaId},
         ),
       );
@@ -942,6 +947,46 @@ class AstrBotApiClient {
       return;
     }
     throw ApiException(message: '当前会话尚未建立，请先发送一条消息后再切换人格。');
+  }
+
+  /// Maps a chat session id or conversation cid to the PATCH target.
+  ///
+  /// Live webchat embeds the session id inside conversation `user_id`
+  /// (`…!{session_id}`). Brand-new sessions have no conversation row yet.
+  Future<({String cid, String userId})?> _resolveConversationTarget(
+    String id,
+  ) async {
+    final response = await _guard(() => _dio.get<dynamic>('/conversations'));
+    final list = _extractList(response.data, const ['conversations', 'items']);
+    Map<String, dynamic>? byCid;
+    Map<String, dynamic>? bySession;
+    for (final item in list) {
+      if (item is! Map) {
+        continue;
+      }
+      final map = _asMap(item);
+      final cid = '${map['cid'] ?? map['id'] ?? ''}';
+      final userId = '${map['user_id'] ?? ''}';
+      if (cid == id) {
+        byCid = map;
+        break;
+      }
+      if (userId.contains('!$id')) {
+        bySession ??= map;
+      }
+    }
+    final match = byCid ?? bySession;
+    if (match == null) {
+      return null;
+    }
+    final cid = '${match['cid'] ?? match['id'] ?? ''}';
+    if (cid.isEmpty) {
+      return null;
+    }
+    final matchedUserId = '${match['user_id'] ?? ''}';
+    final userId =
+        matchedUserId.isNotEmpty ? matchedUserId : profile.username;
+    return (cid: cid, userId: userId);
   }
 
   // ---------------------------------------------------------------------------
