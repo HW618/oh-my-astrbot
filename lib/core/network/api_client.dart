@@ -291,6 +291,8 @@ class AstrBotApiClient {
     String? sessionId,
     String? configId,
     String? configName,
+    String? selectedProvider,
+    String? selectedModel,
     List<AttachmentRef> attachments = const [],
     bool enableReasoning = true,
     bool enableStreaming = true,
@@ -311,6 +313,12 @@ class AstrBotApiClient {
       if (configId != null && configId.isNotEmpty) 'config_id': configId,
       if (configName != null && configName.isNotEmpty)
         'config_name': configName,
+      // Matches AstrBot WebChat: request-level model override. OpenAPI schema
+      // allows additionalProperties; open_api_service forwards these extras.
+      if (selectedProvider != null && selectedProvider.isNotEmpty)
+        'selected_provider': selectedProvider,
+      if (selectedModel != null && selectedModel.isNotEmpty)
+        'selected_model': selectedModel,
     };
     return _postStream('/chat', body, cancelToken: cancelToken);
   }

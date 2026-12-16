@@ -13,6 +13,8 @@ class ServerProfile {
     this.configId,
     this.configName,
     this.displayModel,
+    this.selectedProviderId,
+    this.selectedModelId,
     this.lastConnectedAt,
     this.createdAt,
   });
@@ -33,6 +35,11 @@ class ServerProfile {
   final String? configId;
   final String? configName;
   final String? displayModel;
+
+  /// Request-level model override sent as `selected_provider` / `selected_model`
+  /// on `POST /chat`, matching AstrBot WebChat.
+  final String? selectedProviderId;
+  final String? selectedModelId;
 
   final DateTime? lastConnectedAt;
   final DateTime? createdAt;
@@ -83,6 +90,9 @@ class ServerProfile {
     bool clearConfigId = false,
     String? configName,
     String? displayModel,
+    String? selectedProviderId,
+    String? selectedModelId,
+    bool clearSelectedModel = false,
     DateTime? lastConnectedAt,
     DateTime? createdAt,
   }) =>
@@ -98,7 +108,15 @@ class ServerProfile {
             : (certFingerprint ?? this.certFingerprint),
         configId: clearConfigId ? null : (configId ?? this.configId),
         configName: configName ?? this.configName,
-        displayModel: displayModel ?? this.displayModel,
+        displayModel: clearSelectedModel
+            ? displayModel
+            : (displayModel ?? this.displayModel),
+        selectedProviderId: clearSelectedModel
+            ? null
+            : (selectedProviderId ?? this.selectedProviderId),
+        selectedModelId: clearSelectedModel
+            ? null
+            : (selectedModelId ?? this.selectedModelId),
         lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
         createdAt: createdAt ?? this.createdAt,
       );
@@ -114,6 +132,8 @@ class ServerProfile {
         'configId': configId,
         'configName': configName,
         'displayModel': displayModel,
+        'selectedProviderId': selectedProviderId,
+        'selectedModelId': selectedModelId,
         'lastConnectedAt': lastConnectedAt?.toIso8601String(),
         'createdAt': createdAt?.toIso8601String(),
       };
@@ -130,6 +150,8 @@ class ServerProfile {
         configId: json['configId'] as String?,
         configName: json['configName'] as String?,
         displayModel: json['displayModel'] as String?,
+        selectedProviderId: json['selectedProviderId'] as String?,
+        selectedModelId: json['selectedModelId'] as String?,
         lastConnectedAt: _parseDate(json['lastConnectedAt']),
         createdAt: _parseDate(json['createdAt']),
       );

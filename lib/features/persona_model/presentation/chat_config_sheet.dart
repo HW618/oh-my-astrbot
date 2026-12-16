@@ -531,7 +531,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                                 Text(
                                   _model?.subtitle.isNotEmpty == true
                                       ? _model!.subtitle
-                                      : '重生成时可临时覆盖模型',
+                                      : '应用到对话后，发送消息将使用所选模型',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     color: colors.subtle,
@@ -559,7 +559,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                     _Notice(
                       icon: Icons.auto_awesome_rounded,
                       text:
-                          '常规对话通过 Config Profile 切换；重新生成时可临时覆盖 selected_provider / selected_model。',
+                          '更换模型并应用后，常规对话会像网页端一样携带 selected_provider / selected_model；也可通过 Config Profile 切换整套配置。',
                       color: colors.muted,
                       background: colors.accentFaint,
                       accent: colors.accent,

@@ -124,7 +124,7 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 
 ### 2.4 模型、人格与配置切换（M2 — ⚠️ 架构重点注意）
 
-> **重要核对结论**：`OpenApiChatRequest`（`POST /api/v1/chat`）中**不包含** `selected_provider`、`selected_model` 或 `persona_id` 字段（这两个字段仅存在于 `ChatMessageRegenerateRequest` 和 `ChatThreadMessageRequest` 中）。
+> **核对结论（2026-12-16 校准）**：`OpenApiChatRequest` schema 属性列表未声明 `selected_provider` / `selected_model` / `persona_id`，但 schema 为 `additionalProperties: true`。AstrBot `open_api_service` 与 WebChat 一样会读取并转发请求体中的 `selected_provider` / `selected_model`。客户端常规对话发送应携带这两项以对齐网页端换模型。`persona_id` 仍不走 `/chat`，继续用 conversation PATCH / sessions rules。
 
 因此，常规对话中切换模型与人格在服务端有以下合法实现路径：
 1. **获取可用列表**：
@@ -132,9 +132,10 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - Provider & Models：`GET /api/v1/providers`、`GET /api/v1/provider-sources/{source_id}/models`（`scope=provider`）
    - Config Profiles：`GET /api/v1/config-profiles`（真实响应列表在 `data.info_list`）或 `GET /api/v1/chat/configs`（回退）
 2. **执行切换动作**：
-   - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中直接传入 `config_id` 或 `config_name`（`scope=chat`）。
+   - **请求级换模型（对齐网页端）**：在 `POST /api/v1/chat` 请求体中传入 `selected_provider` 与 `selected_model`。
+   - **通过 Config Profile 切换**：在 `POST /api/v1/chat` 请求体中传入 `config_id` 或 `config_name`（`scope=chat`）。
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
-   - **重生成/子线程临时换模型**：直接传 `selected_provider` 与 `selected_model`（`scope=chat`）。
+   - **重生成/子线程临时换模型**：同样传 `selected_provider` 与 `selected_model`（`scope=chat`）。
 3. **客户端 `applyPersona` / `applySelection` 合同（2026-12-16 已对 live 验证）**：
    - 有 `conversationId`（或会话 `session.id`）时：先 `GET /conversations`，将传入 id 解析为真实 `cid`（优先 `cid == id`，否则 `user_id` 含 `!{session_id}`），再 `PATCH /conversations/{cid}?user_id={matched.user_id|profile.username}`，body `{persona_id}`。`user_id` 查询参数为 OpenAPI 必填；聊天 `session_id` ≠ 对话 `cid`，不可直接 PATCH。
    - 列表无匹配（品牌新会话尚无对话行）：抛出含「尚未建立」的 `ApiException`。`applySelection` 将其视为 **pending**（本地保留人格）；`_flushPendingPersona` 不阻断发送，并在首条消息流 `done` 后重试绑定。

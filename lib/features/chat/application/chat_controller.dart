@@ -220,6 +220,8 @@ class ChatController extends StateNotifier<ChatState> {
     return ChatSelection(
       configId: profile.configId,
       configName: profile.configName,
+      providerId: profile.selectedProviderId,
+      modelId: profile.selectedModelId,
       modelName: profile.displayModel,
     );
   }
@@ -428,9 +430,13 @@ class ChatController extends StateNotifier<ChatState> {
       return;
     }
     state = state.copyWith(
-      selection: state.selection.copyWith(
+      selection: ChatSelection(
         configId: currentProfile.configId,
         configName: currentProfile.configName,
+        personaId: state.selection.personaId,
+        personaName: state.selection.personaName,
+        providerId: currentProfile.selectedProviderId,
+        modelId: currentProfile.selectedModelId,
         modelName: currentProfile.displayModel,
       ),
     );
@@ -661,6 +667,8 @@ class ChatController extends StateNotifier<ChatState> {
       sessionId: session.id,
       configId: selection.configId ?? currentProfile.configId,
       configName: selection.configName ?? currentProfile.configName,
+      selectedProvider: selection.providerId,
+      selectedModel: selection.modelId,
       attachments: attachments,
       enableReasoning:
           _ref.read(settingsControllerProvider).activityDisplay !=
@@ -1813,6 +1821,9 @@ class ChatController extends StateNotifier<ChatState> {
             configId: selection.configId,
             configName: selection.configName,
             displayModel: selection.modelName,
+            selectedProviderId: selection.providerId,
+            selectedModelId: selection.modelId,
+            clearSelectedModel: selection.modelId == null,
           ),
         );
 

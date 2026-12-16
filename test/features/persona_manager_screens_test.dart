@@ -122,17 +122,24 @@ class _ApplyFailAfterSuccessClient extends _ApplyClient {
 }
 
 class _SendStopClient extends _ApplyClient {
+  String? lastSelectedProvider;
+  String? lastSelectedModel;
+
   @override
   Stream<ChatStreamEvent> streamChat({
     required String message,
     String? sessionId,
     String? configId,
     String? configName,
+    String? selectedProvider,
+    String? selectedModel,
     List<AttachmentRef> attachments = const [],
     bool enableReasoning = true,
     bool enableStreaming = true,
     CancelToken? cancelToken,
   }) async* {
+    lastSelectedProvider = selectedProvider;
+    lastSelectedModel = selectedModel;
     throw ApiException(message: 'stop after flush');
   }
 }
@@ -691,6 +698,37 @@ void main() {
 
     await controller.send('hello');
     expect(client.applyCalls, 1);
+  });
+
+  test('send forwards selected provider and model like WebChat', () async {
+    final bootstrap = await _bootstrap();
+    final client = _SendStopClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'conv-1',
+      session: ChatSession(
+        id: 'conv-1',
+        title: 'Chat',
+        updatedAt: _epoch,
+      ),
+      selection: const ChatSelection(
+        providerId: 'nvidia',
+        modelId: 'google/gemma-3-12b-it',
+        modelName: 'google/gemma-3-12b-it',
+      ),
+    );
+
+    await controller.send('hello');
+    expect(client.lastSelectedProvider, 'nvidia');
+    expect(client.lastSelectedModel, 'google/gemma-3-12b-it');
   });
 
   test('applySelection succeeds when conversation exists', () async {
