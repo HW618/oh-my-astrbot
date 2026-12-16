@@ -201,6 +201,10 @@ class ChatController extends StateNotifier<ChatState> {
   /// Local persona is selected but not yet bound on the server.
   bool _personaBindPending = false;
 
+  /// Conversation id of the last successful server persona bind.
+  /// Skip rebind only when this matches the current conversation.
+  String? _boundPersonaConversationId;
+
   static const Duration _recoveryPollInterval = Duration(seconds: 2);
   static const int _maxRecoveryAttempts = 60;
   static const Duration _snapshotInterval = Duration(seconds: 1);
@@ -454,6 +458,8 @@ class ChatController extends StateNotifier<ChatState> {
     _turnProfileId = null;
     _activeAssistantId = null;
     _pendingUserText = null;
+    _personaBindPending = false;
+    _boundPersonaConversationId = null;
     state = ChatState(selection: _selectionFromProfile(profile));
   }
 
@@ -1812,15 +1818,21 @@ class ChatController extends StateNotifier<ChatState> {
 
     final personaId = selection.personaId;
     if (personaId == null) {
-      return const ApplySelectionResult.success();
-    }
-
-    final personaChanged = personaId != previous.personaId;
-    if (!personaChanged && !_personaBindPending) {
+      _boundPersonaConversationId = null;
       return const ApplySelectionResult.success();
     }
 
     final conversationId = state.session?.id ?? state.conversationId;
+    final personaChanged = personaId != previous.personaId;
+    final alreadyBoundOnConversation = !personaChanged &&
+        !_personaBindPending &&
+        conversationId != null &&
+        conversationId.isNotEmpty &&
+        conversationId == _boundPersonaConversationId;
+    if (alreadyBoundOnConversation) {
+      return const ApplySelectionResult.success();
+    }
+
     if (conversationId == null || conversationId.isEmpty) {
       // Explicit local pending bind; flushed in [send] after createSession.
       _personaBindPending = true;
@@ -1843,6 +1855,7 @@ class ChatController extends StateNotifier<ChatState> {
         conversationId: conversationId,
       );
       _personaBindPending = false;
+      _boundPersonaConversationId = conversationId;
       return const ApplySelectionResult.success();
     } on ApiException catch (error) {
       if (error.message.contains('尚未建立')) {
@@ -1908,6 +1921,7 @@ class ChatController extends StateNotifier<ChatState> {
         conversationId: conversationId,
       );
       _personaBindPending = false;
+      _boundPersonaConversationId = conversationId;
       return true;
     } on ApiException catch (error) {
       if (error.message.contains('尚未建立')) {

@@ -606,6 +606,59 @@ void main() {
     expect(controller.state.selection.personaId, 'writer');
   });
 
+  test(
+      'applySelection same persona after openSession rebinds conversation',
+      () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    controller.state = controller.state.copyWith(
+      conversationId: 'conv-1',
+      session: ChatSession(
+        id: 'conv-1',
+        title: 'First',
+        updatedAt: _epoch,
+      ),
+    );
+
+    final bound = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(bound.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 1);
+    expect(client.lastConversationId, 'conv-1');
+
+    await controller.openSession(
+      ChatSession(
+        id: 'conv-2',
+        title: 'Second',
+        updatedAt: _epoch,
+      ),
+    );
+    expect(controller.state.selection.personaId, 'reviewer');
+
+    final rebound = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+      ),
+    );
+    expect(rebound.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 2);
+    expect(client.lastConversationId, 'conv-2');
+  });
+
   test('send does not re-apply persona after successful bind', () async {
     final bootstrap = await _bootstrap();
     final client = _SendStopClient();
