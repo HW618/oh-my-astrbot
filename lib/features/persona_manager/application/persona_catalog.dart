@@ -12,6 +12,7 @@ class PersonaCatalogState {
     this.loading = false,
     this.error,
     this.loadedProfileId,
+    this.profileId,
     this.capability = PersonaWriteCapability.unknown,
   });
 
@@ -23,12 +24,26 @@ class PersonaCatalogState {
   /// Profile id the [personas] list was loaded for. Null while empty/cleared.
   final String? loadedProfileId;
 
+  /// Profile id this state (including loading/error) belongs to.
+  final String? profileId;
+
   bool get hasPersonas => personas.isNotEmpty;
   bool get canWrite => capability == PersonaWriteCapability.writable;
   bool get isReadOnly => capability == PersonaWriteCapability.readOnly;
 
   bool isFreshFor(String? profileId) =>
       profileId != null && loadedProfileId == profileId && hasPersonas;
+
+  bool belongsToProfile(String? profileId) {
+    if (profileId == null) {
+      return false;
+    }
+    final owner = this.profileId ?? loadedProfileId;
+    if (owner != null) {
+      return owner == profileId;
+    }
+    return !hasPersonas;
+  }
 
   PersonaCatalogState copyWith({
     List<PersonaInfo>? personas,
@@ -37,6 +52,7 @@ class PersonaCatalogState {
     bool clearError = false,
     String? loadedProfileId,
     bool clearLoadedProfileId = false,
+    String? profileId,
     PersonaWriteCapability? capability,
   }) =>
       PersonaCatalogState(
@@ -46,6 +62,7 @@ class PersonaCatalogState {
         loadedProfileId: clearLoadedProfileId
             ? null
             : (loadedProfileId ?? this.loadedProfileId),
+        profileId: profileId ?? this.profileId,
         capability: capability ?? this.capability,
       );
 }
@@ -58,6 +75,7 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
   String? _loadedProfileId;
   Future<void>? _inFlight;
   String? _inFlightProfileId;
+  int _loadToken = 0;
 
   String? get _profileId => _ref.read(profilesControllerProvider).active?.id;
 
@@ -99,7 +117,7 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
     }
     if (_loadedProfileId != profileId) {
       _loadedProfileId = null;
-      state = const PersonaCatalogState(loading: true);
+      state = PersonaCatalogState(loading: true, profileId: profileId);
       load(force: true);
     }
   }
@@ -111,24 +129,34 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
       state = const PersonaCatalogState(error: '尚未配置可用的实例。');
       return;
     }
+    final token = ++_loadToken;
 
     final profileChanged = _loadedProfileId != profileId;
     if (profileChanged) {
       _loadedProfileId = profileId;
-      state = const PersonaCatalogState(loading: true);
+      state = PersonaCatalogState(loading: true, profileId: profileId);
     } else if (force || !state.hasPersonas) {
-      state = state.copyWith(loading: true, clearError: true);
+      state = state.copyWith(
+        loading: true,
+        clearError: true,
+        profileId: profileId,
+      );
     } else {
-      state = state.copyWith(clearError: true);
+      state = state.copyWith(clearError: true, profileId: profileId);
     }
 
+    bool isCurrent() =>
+        mounted && token == _loadToken && _profileId == profileId;
     try {
       final client = await _ref.read(apiClientProvider.future);
-      if (_profileId != profileId) {
+      if (!isCurrent()) {
         return;
       }
       if (client == null) {
-        state = const PersonaCatalogState(error: '尚未配置可用的实例。');
+        state = PersonaCatalogState(
+          error: '尚未配置可用的实例。',
+          profileId: profileId,
+        );
         return;
       }
       final capabilityFuture = client
@@ -137,7 +165,7 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
           .catchError((Object _) => null);
       final personas = await client.fetchPersonas();
       final writable = await capabilityFuture;
-      if (_profileId != profileId) {
+      if (!isCurrent()) {
         return;
       }
       _loadedProfileId = profileId;
@@ -149,26 +177,29 @@ class PersonaCatalog extends StateNotifier<PersonaCatalogState> {
       state = PersonaCatalogState(
         personas: personas,
         loadedProfileId: profileId,
+        profileId: profileId,
         capability: capability,
       );
     } on ApiException catch (error) {
-      if (_profileId != profileId) {
+      if (!isCurrent()) {
         return;
       }
       state = PersonaCatalogState(
         personas: profileChanged ? const [] : state.personas,
         error: error.message,
         loadedProfileId: profileChanged ? null : state.loadedProfileId,
+        profileId: profileId,
         capability: state.capability,
       );
     } catch (error) {
-      if (_profileId != profileId) {
+      if (!isCurrent()) {
         return;
       }
       state = PersonaCatalogState(
         personas: profileChanged ? const [] : state.personas,
         error: error.toString(),
         loadedProfileId: profileChanged ? null : state.loadedProfileId,
+        profileId: profileId,
         capability: state.capability,
       );
     }

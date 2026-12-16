@@ -371,7 +371,8 @@ void main() {
     expect(options[1].active, isFalse);
   });
 
-  test('applyPersona resolves session id via conversations then patches with user_id',
+  test(
+      'applyPersona resolves session id via conversations then patches with user_id',
       () async {
     final setup = _client((options) {
       if (options.method == 'GET' && options.path == '/conversations') {
@@ -463,9 +464,59 @@ void main() {
         ),
       ),
     );
-    expect(setup.adapter.requests, hasLength(1));
-    expect(setup.adapter.requests.single.method, 'GET');
-    expect(setup.adapter.requests.single.path, '/conversations');
+    expect(setup.adapter.requests, isNotEmpty);
+    for (final request in setup.adapter.requests) {
+      expect(request.method, 'GET');
+      expect(request.path, '/conversations');
+      expect(request.queryParameters['page'], isNotNull);
+      expect(request.queryParameters['page_size'], 100);
+    }
+  });
+
+  test('applyPersona finds a conversation on a later page', () async {
+    final setup = _client((options) {
+      if (options.method == 'GET' && options.path == '/conversations') {
+        if (options.queryParameters['page'] == 1) {
+          return const _AdapterResponse(200, {
+            'status': 'ok',
+            'data': [
+              {
+                'cid': 'conv-page-1',
+                'user_id': 'webchat:admin!other-sess',
+              },
+            ],
+          });
+        }
+        return const _AdapterResponse(200, {
+          'status': 'ok',
+          'data': [
+            {
+              'cid': 'conv-page-2',
+              'user_id': 'webchat:admin!target-sess',
+            },
+          ],
+        });
+      }
+      return const _AdapterResponse(200, {'status': 'ok', 'data': {}});
+    });
+
+    await setup.client.applyPersona(
+      personaId: 'reviewer',
+      conversationId: 'target-sess',
+    );
+
+    expect(
+      setup.adapter.requests.map((r) => '${r.method} ${r.path}').toList(),
+      [
+        'GET /conversations',
+        'GET /conversations',
+        'PATCH /conversations/conv-page-2',
+      ],
+    );
+    expect(setup.adapter.requests[0].queryParameters['page'], 1);
+    expect(setup.adapter.requests[1].queryParameters['page'], 2);
+    final patch = setup.adapter.requests.last;
+    expect(patch.queryParameters, {'user_id': 'webchat:admin!target-sess'});
   });
 
   test('fetchPersonaSkillOptions maps resource metadata and active', () async {

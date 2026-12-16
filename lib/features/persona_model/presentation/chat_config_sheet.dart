@@ -98,6 +98,7 @@ class ChatConfigSheet extends ConsumerStatefulWidget {
 
 class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   bool _loading = true;
+  bool _dataLoaded = false;
   String? _error;
   List<ChatConfigProfile> _configs = const [];
   List<ModelInfo> _models = const [];
@@ -127,6 +128,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     final catalogFresh = catalog.isFreshFor(activeProfileId);
     if (cached != null) {
       _loading = false;
+      _dataLoaded = true;
       _applyLoadedData(
         configs: cached.configs,
         models: cached.models,
@@ -188,6 +190,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       if (mounted) {
         setState(() {
           _loading = false;
+          _dataLoaded = true;
           _error = '尚未配置可用的实例。';
         });
       }
@@ -225,6 +228,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     final selection = ref.read(chatControllerProvider).selection;
     setState(() {
       _loading = false;
+      _dataLoaded = true;
       _applyLoadedData(
         configs: configs,
         models: models,
@@ -261,6 +265,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   }
 
   Future<void> _apply() async {
+    if (_loading || !_dataLoaded) {
+      return;
+    }
     ChatConfigProfile? config;
     for (final item in _configs) {
       if (item.id == _configId) {
@@ -269,15 +276,16 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       }
     }
     final model = _model;
+    final current = ref.read(chatControllerProvider).selection;
     final selection = ChatSelection(
       configId: _configId,
       configName: _configName ?? config?.name,
       personaId: _personaId,
       personaName: _personaName,
-      providerId: model?.providerId,
-      providerName: model?.providerName,
-      modelId: model?.id,
-      modelName: model?.name,
+      providerId: model?.providerId ?? current.providerId,
+      providerName: model?.providerName ?? current.providerName,
+      modelId: model?.id ?? current.modelId,
+      modelName: model?.name ?? current.modelName,
     );
     final result =
         await ref.read(chatControllerProvider.notifier).applySelection(
@@ -310,10 +318,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     final profile = ref.watch(activeProfileProvider);
     final selection = ref.watch(chatControllerProvider).selection;
     final catalog = ref.watch(personaCatalogProvider);
-    final personas = catalog.personas;
+    final catalogMatchesProfile = catalog.belongsToProfile(profile?.id);
+    final personas =
+        catalogMatchesProfile ? catalog.personas : const <PersonaInfo>[];
     final warnings = [
       ..._warnings,
-      if (catalog.error != null) '人格：${catalog.error}',
+      if (catalogMatchesProfile && catalog.error != null) '人格：${catalog.error}',
     ];
     final displayModel = _model?.name ??
         (selection.modelName?.isNotEmpty == true
@@ -447,9 +457,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                     ),
                     if (personas.isEmpty)
                       Text(
-                        catalog.loading
-                            ? '正在加载人格列表…'
-                            : '当前 Scope 无法读取人格列表。',
+                        catalog.loading ? '正在加载人格列表…' : '当前 Scope 无法读取人格列表。',
                         style: TextStyle(fontSize: 11.5, color: colors.subtle),
                       )
                     else
@@ -596,7 +604,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
           child: SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: _loading ? null : _apply,
+              onPressed: _loading || !_dataLoaded ? null : _apply,
               child: const Text('应用配置'),
             ),
           ),

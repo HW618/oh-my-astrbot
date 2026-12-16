@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -44,6 +45,16 @@ class _SheetClient extends AstrBotApiClient {
   @override
   Future<List<PersonaInfo>> fetchPersonas() async {
     fetchPersonasCalls += 1;
+    return const [];
+  }
+}
+
+class _GatedSheetClient extends _SheetClient {
+  final Completer<void> configsGate = Completer<void>();
+
+  @override
+  Future<List<ChatConfigProfile>> fetchConfigProfiles() async {
+    await configsGate.future;
     return const [];
   }
 }
@@ -124,7 +135,8 @@ void main() {
     expect(client.fetchPersonasCalls, 0);
   });
 
-  testWidgets('sheet apply failure snacks error and stays open', (tester) async {
+  testWidgets('sheet apply failure snacks error and stays open',
+      (tester) async {
     SharedPreferences.setMockInitialValues({
       'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
       'astrbot_active_profile_v1': 'p1',
@@ -169,6 +181,143 @@ void main() {
     expect(find.textContaining('服务器拒绝'), findsOneWidget);
     expect(find.text('配置已应用'), findsNothing);
     expect(find.text('应用配置'), findsOneWidget);
+  });
+
+  testWidgets('sheet apply keeps saved model override when models are missing',
+      (tester) async {
+    final savedProfile = profile.copyWith(
+      displayModel: 'Model One',
+      selectedProviderId: 'nvidia',
+      selectedModelId: 'm1',
+    );
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([savedProfile.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    final bootstrap = await AppBootstrap.load();
+    final client = _SheetClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(ref, const []),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          initialRoute: '/sheet',
+          routes: {
+            '/': (context) => const Scaffold(body: Text('home')),
+            '/sheet': (context) => const Scaffold(body: ChatConfigSheet()),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Model One'), findsWidgets);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChatConfigSheet)),
+    );
+    await tester.tap(find.text('应用配置'));
+    await tester.pumpAndSettle();
+
+    final updated = container.read(profilesControllerProvider).active!;
+    expect(updated.selectedProviderId, 'nvidia');
+    expect(updated.selectedModelId, 'm1');
+    expect(updated.displayModel, 'Model One');
+  });
+
+  testWidgets('sheet disables apply until configs and models finish loading',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson()]),
+      'astrbot_active_profile_v1': 'p1',
+    });
+    final bootstrap = await AppBootstrap.load();
+    final client = _GatedSheetClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              const [
+                PersonaInfo(
+                  id: 'writer',
+                  name: 'Writer Chip',
+                  systemPrompt: 'write',
+                ),
+              ],
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: ChatConfigSheet()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Writer Chip'), findsOneWidget);
+    final button = find.widgetWithText(FilledButton, '应用配置');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+
+    client.configsGate.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
+  testWidgets('sheet hides cached personas from another profile',
+      (tester) async {
+    const profile2 = ServerProfile(
+      id: 'p2',
+      name: 'Work',
+      baseUrl: 'http://127.0.0.1:6186',
+      username: 'admin',
+    );
+    SharedPreferences.setMockInitialValues({
+      'astrbot_profiles_v1': jsonEncode([profile.toJson(), profile2.toJson()]),
+      'astrbot_active_profile_v1': 'p2',
+    });
+    final bootstrap = await AppBootstrap.load();
+    final client = _SheetClient();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bootstrapProvider.overrideWithValue(bootstrap),
+          apiClientProvider.overrideWith((ref) async => client),
+          personaCatalogProvider.overrideWith(
+            (ref) => _SeededCatalog(
+              ref,
+              const [
+                PersonaInfo(
+                  id: 'old',
+                  name: 'Old Chip',
+                  systemPrompt: 'old',
+                ),
+              ],
+              profileId: 'p1',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: ChatConfigSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Old Chip'), findsNothing);
   });
 
   testWidgets('sheet 管理 pops then opens /personas', (tester) async {

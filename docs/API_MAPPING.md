@@ -137,7 +137,7 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
    - **会话级规则覆盖**：调用 `POST /api/v1/sessions/rules`（`scope=data`，`SessionRuleRequest`: `umo`, `rule_key`, `rule_value`, `profile_id`）或 `PATCH /api/v1/conversations/{conversation_id}`（`scope=data`，`ConversationPatchRequest` 含 `persona_id`、`title`）。
    - **重生成/子线程临时换模型**：同样传 `selected_provider` 与 `selected_model`（`scope=chat`）。
 3. **客户端 `applyPersona` / `applySelection` 合同（2026-12-16 已对 live 验证）**：
-   - 有 `conversationId`（或会话 `session.id`）时：先 `GET /conversations`，将传入 id 解析为真实 `cid`（优先 `cid == id`，否则 `user_id` 含 `!{session_id}`），再 `PATCH /conversations/{cid}?user_id={matched.user_id|profile.username}`，body `{persona_id}`。`user_id` 查询参数为 OpenAPI 必填；聊天 `session_id` ≠ 对话 `cid`，不可直接 PATCH。
+   - 有 `conversationId`（或会话 `session.id`）时：先分页遍历 `GET /conversations`（`page` 从 1 起、`page_size=100`，遇空页或重复页停止），将传入 id 解析为真实 `cid`（优先 `cid == id`，否则 `user_id` 含 `!{session_id}`），再 `PATCH /conversations/{cid}?user_id={matched.user_id|profile.username}`，body `{persona_id}`。`user_id` 查询参数为 OpenAPI 必填；聊天 `session_id` ≠ 对话 `cid`，不可直接 PATCH。
    - 列表无匹配（品牌新会话尚无对话行）：抛出含「尚未建立」的 `ApiException`。`applySelection` 将其视为 **pending**（本地保留人格）；`_flushPendingPersona` 不阻断发送，并在首条消息流 `done` 后重试绑定。
    - 仅有 `umo`、无 `conversationId` 时（legacy）：`POST /sessions/rules`。live 上该路径对 persona 返回业务错误「Use config_overrides…」，有 `conversationId` 时不走此路径。
    - 两者皆无：`applySelection` 返回 **pending**（本地保留人格），**不**调用网络。

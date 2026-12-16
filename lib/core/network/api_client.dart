@@ -961,39 +961,73 @@ class AstrBotApiClient {
   ///
   /// Live webchat embeds the session id inside conversation `user_id`
   /// (`…!{session_id}`). Brand-new sessions have no conversation row yet.
+  /// Conversation lists are paginated, so scan pages until the target appears
+  /// or the server repeats/empties a page.
   Future<({String cid, String userId})?> _resolveConversationTarget(
     String id,
   ) async {
-    final response = await _guard(() => _dio.get<dynamic>('/conversations'));
-    final list = _extractList(response.data, const ['conversations', 'items']);
-    Map<String, dynamic>? byCid;
-    Map<String, dynamic>? bySession;
-    for (final item in list) {
-      if (item is! Map) {
-        continue;
-      }
-      final map = _asMap(item);
-      final cid = '${map['cid'] ?? map['id'] ?? ''}';
-      final userId = '${map['user_id'] ?? ''}';
-      if (cid == id) {
-        byCid = map;
+    const pageSize = 100;
+    final seen = <String>{};
+    for (var page = 1; page <= 100; page++) {
+      final response = await _guard(
+        () => _dio.get<dynamic>(
+          '/conversations',
+          queryParameters: {'page': page, 'page_size': pageSize},
+        ),
+      );
+      final list =
+          _extractList(response.data, const ['conversations', 'items']);
+      if (list.isEmpty) {
         break;
       }
-      if (userId.contains('!$id')) {
-        bySession ??= map;
+      Map<String, dynamic>? bySession;
+      for (final item in list) {
+        if (item is! Map) {
+          continue;
+        }
+        final map = _asMap(item);
+        final cid = '${map['cid'] ?? map['id'] ?? ''}';
+        final userId = '${map['user_id'] ?? ''}';
+        if (cid == id) {
+          return _conversationTarget(map);
+        }
+        if (bySession == null && userId.contains('!$id')) {
+          bySession = map;
+        }
+      }
+      if (bySession != null) {
+        return _conversationTarget(bySession);
+      }
+      var newEntries = 0;
+      for (final item in list) {
+        if (item is! Map) {
+          continue;
+        }
+        final map = _asMap(item);
+        final key = '${map['cid'] ?? map['id'] ?? ''}|'
+            '${map['user_id'] ?? ''}|'
+            '${map['session_id'] ?? ''}|'
+            '${map['title'] ?? ''}';
+        if (seen.add(key)) {
+          newEntries++;
+        }
+      }
+      if (newEntries == 0) {
+        break;
       }
     }
-    final match = byCid ?? bySession;
-    if (match == null) {
-      return null;
-    }
+    return null;
+  }
+
+  ({String cid, String userId})? _conversationTarget(
+    Map<String, dynamic> match,
+  ) {
     final cid = '${match['cid'] ?? match['id'] ?? ''}';
     if (cid.isEmpty) {
       return null;
     }
     final matchedUserId = '${match['user_id'] ?? ''}';
-    final userId =
-        matchedUserId.isNotEmpty ? matchedUserId : profile.username;
+    final userId = matchedUserId.isNotEmpty ? matchedUserId : profile.username;
     return (cid: cid, userId: userId);
   }
 
