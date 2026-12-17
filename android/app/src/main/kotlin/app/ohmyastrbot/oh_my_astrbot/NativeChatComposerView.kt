@@ -146,20 +146,26 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
 
         editText = EditText(context).apply {
             background = null
+            // Theme editTextStyle often forces ~48dp minHeight, which makes
+            // ~15sp text look like half the field. Crush min height and keep
+            // padding tight so the pill tracks the glyph size, not Material's
+            // default text-field box.
+            minHeight = 0
+            minimumHeight = 0
             minLines = 1
             maxLines = 5
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.2f)
-            setLineSpacing(0f, 1.28f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setLineSpacing(0f, 1.0f)
             setTextColor(colors.ink)
             setHintTextColor(colors.subtle)
             hint = "继续追问…"
             includeFontPadding = false
-            setPadding(dp(2), dp(12), dp(4), dp(12))
+            setPadding(dp(2), dp(4), dp(4), dp(4))
             isVerticalScrollBarEnabled = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             applyCursorColor(this, colors.accent)
@@ -217,26 +223,22 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
 
         val inputRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.BOTTOM
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
             addView(
                 attachButton,
-                LayoutParams(dp(48), dp(48)).apply {
-                    marginStart = dp(4)
-                    bottomMargin = dp(3)
+                LayoutParams(dp(36), dp(36)).apply {
+                    marginStart = dp(2)
                 },
             )
             addView(
                 editText,
-                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                    topMargin = dp(4)
-                    bottomMargin = dp(4)
-                },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(
                 actionButton,
-                LayoutParams(dp(37), dp(37)).apply {
+                LayoutParams(dp(30), dp(30)).apply {
                     marginEnd = dp(6)
-                    bottomMargin = dp(6)
                 },
             )
         }

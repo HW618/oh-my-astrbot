@@ -19,6 +19,7 @@ import 'package:oh_my_astrbot/features/chat/presentation/widgets/composer.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/command_palette.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/empty_chat_view.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/message_view.dart';
+import 'package:oh_my_astrbot/features/persona_model/application/model_catalog.dart';
 import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
 import 'package:oh_my_astrbot/features/sessions/presentation/sessions_drawer.dart';
@@ -633,16 +634,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     _loadDraftIfNeeded();
     _jumpToBottom();
+    unawaited(_prefetchChatConfigCatalog());
     if (mounted) {
       setState(() {});
     }
   }
 
+  /// Warms the profile-scoped config/model cache so opening the sheet does not
+  /// wait on N provider-source round-trips.
+  Future<void> _prefetchChatConfigCatalog() async {
+    final profileId = ref.read(activeProfileProvider)?.id;
+    if (profileId == null || ChatConfigCatalogCache.isFresh(profileId)) {
+      return;
+    }
+    final client = await ref.read(apiClientProvider.future);
+    if (client == null || !mounted) {
+      return;
+    }
+    try {
+      await refreshChatConfigCatalog(client: client, profileId: profileId);
+    } catch (_) {
+      // Prefetch is best-effort; the sheet can still load on demand.
+    }
+  }
+
+  String _composerSessionKey() =>
+      ref.read(chatControllerProvider).session?.id ?? 'new';
+
+  /// Cancels a pending debounce and immediately writes the current composer
+  /// text under [sessionKey] (defaults to the active session).
+  void _flushComposerDraft({String? sessionKey}) {
+    _draftTimer?.cancel();
+    _draftTimer = null;
+    final key = sessionKey ?? _composerSessionKey();
+    unawaited(
+      ref.read(chatControllerProvider.notifier).saveDraft(
+            _composerController.text,
+            sessionKey: key,
+          ),
+    );
+  }
+
   void _loadDraftIfNeeded({bool force = false}) {
-    final key = ref.read(chatControllerProvider).session?.id ?? 'new';
+    final key = _composerSessionKey();
     if (!force && key == _lastSessionKey) {
       return;
     }
+    // Drop any debounce from the previous session so it cannot write the old
+    // text into the newly selected session key.
+    _draftTimer?.cancel();
+    _draftTimer = null;
     _lastSessionKey = key;
     final draft = ref.read(chatControllerProvider.notifier).loadDraft();
     _setComposerText(draft);
@@ -655,8 +696,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _onComposerChanged(String text) {
     _updatePaletteQuery(text);
     _draftTimer?.cancel();
+    final sessionKey = _composerSessionKey();
     _draftTimer = Timer(const Duration(milliseconds: 450), () {
-      ref.read(chatControllerProvider.notifier).saveDraft(text);
+      if (!mounted) {
+        return;
+      }
+      // Ignore stale timers that outlived a session switch.
+      if (_composerSessionKey() != sessionKey) {
+        return;
+      }
+      ref.read(chatControllerProvider.notifier).saveDraft(
+            text,
+            sessionKey: sessionKey,
+          );
     });
   }
 
@@ -719,6 +771,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     _haptic();
+    // Sending clears the server-side draft; cancel any pending local write so
+    // a debounce cannot resurrect the just-sent text after the session id
+    // changes from `new` → real id.
+    _draftTimer?.cancel();
+    _draftTimer = null;
     await ref.read(chatControllerProvider.notifier).send(
           text,
           attachments: refs,
@@ -1027,7 +1084,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _newChat() async {
     _focusComposer();
+    final leavingKey = _composerSessionKey();
+    _draftTimer?.cancel();
+    _draftTimer = null;
+    // Persist draft for a real conversation we are leaving; discard the shared
+    // `new` slot so "新建对话" always starts blank instead of restoring the
+    // previous unsent text.
+    if (leavingKey != 'new') {
+      await ref.read(chatControllerProvider.notifier).saveDraft(
+            _composerController.text,
+            sessionKey: leavingKey,
+          );
+    }
     ref.read(chatControllerProvider.notifier).newChat();
+    await ref.read(chatControllerProvider.notifier).clearDraft(sessionKey: 'new');
     if (mounted) {
       context.go('/chat');
     }
@@ -1036,13 +1106,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       setState(_attachments.clear);
       _syncNativeComposerState();
     }
-    _lastSessionKey = null;
-    _loadDraftIfNeeded(force: true);
+    _lastSessionKey = 'new';
   }
 
   Future<void> _openSession(ChatSession session) async {
     _haptic();
     _focusComposer();
+    final leavingKey = _composerSessionKey();
+    if (leavingKey != session.id) {
+      _flushComposerDraft(sessionKey: leavingKey);
+    } else {
+      _draftTimer?.cancel();
+      _draftTimer = null;
+    }
     await ref.read(chatControllerProvider.notifier).openSession(session);
     if (mounted) {
       context.go('/chat/${session.id}');
@@ -1274,6 +1350,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     ref.listen(chatControllerProvider, (previous, next) {
       if (previous?.session?.id != next.session?.id) {
+        // Session id changed outside _openSession/_newChat (e.g. first send
+        // creates a real id). Cancel any debounce bound to the old key before
+        // swapping the composer contents.
+        _draftTimer?.cancel();
+        _draftTimer = null;
         _loadDraftIfNeeded();
       }
       if (next.sending && previous?.sending != true) {
@@ -1439,20 +1520,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 ),
               ),
             ),
-            // Visual mirrors sit above scrolled message items (for translucent
-            // modal/drawer scrims when native chrome hides) while staying
-            // non-interactive behind the native top bar and composer.
+            // Visual mirrors only paint when native chrome is gone (drawer /
+            // modal scrims). While the native composer reports a non-zero
+            // height they stay offstage — otherwise the Flutter mirror's
+            // taller pill border leaks as a ghost curve above the input.
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               child: IgnorePointer(
                 child: ExcludeFocus(
-                  child: ColoredBox(
-                    color: colors.bg,
-                    child: SafeArea(
-                      bottom: false,
-                      child: _buildTopBarSection(profile: profile),
+                  child: ValueListenableBuilder<NativeChatMetrics>(
+                    valueListenable: _nativeChrome.metrics,
+                    builder: (context, metrics, _) => Offstage(
+                      offstage: _shouldShowNativeChrome ||
+                          metrics.topBarHeightDp > 0,
+                      child: ColoredBox(
+                        color: colors.bg,
+                        child: SafeArea(
+                          bottom: false,
+                          child: _buildTopBarSection(profile: profile),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1485,12 +1574,35 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             );
                           }
                         });
-                        return ComposerVisualMirror(
-                          controller: _composerController,
-                          sending: sending,
-                          attachments: _attachments,
-                          hintText: hintText,
-                          bottomPadding: metrics.navBarBottomDp,
+                        final hideMirror = _shouldShowNativeChrome ||
+                            metrics.composerHeightDp > 0;
+                        final height = metrics.composerHeightDp > 0
+                            ? metrics.composerHeightDp
+                            : MediaQuery.paddingOf(context).bottom + 78;
+                        // Keep the mirror mounted (for overlay scrims) but
+                        // offstage while native chrome covers it. An opaque
+                        // filler blocks scrolled content from peeking through.
+                        return Stack(
+                          children: [
+                            if (hideMirror)
+                              ColoredBox(
+                                color: colors.bg,
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  height: height,
+                                ),
+                              ),
+                            Offstage(
+                              offstage: hideMirror,
+                              child: ComposerVisualMirror(
+                                controller: _composerController,
+                                sending: sending,
+                                attachments: _attachments,
+                                hintText: hintText,
+                                bottomPadding: metrics.navBarBottomDp,
+                              ),
+                            ),
+                          ],
                         );
                       },
                     ),

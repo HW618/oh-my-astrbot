@@ -325,7 +325,23 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.byType(ComposerVisualMirror), findsOneWidget);
+    // Mirror stays mounted for overlay scrims, but is offstage while native
+    // chrome covers it (avoids a ghost border above the input).
+    expect(
+      find.byType(ComposerVisualMirror, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widgetList<Offstage>(
+            find.ancestor(
+              of: find.byType(ComposerVisualMirror, skipOffstage: false),
+              matching: find.byType(Offstage, skipOffstage: false),
+            ),
+          )
+          .any((widget) => widget.offstage),
+      isTrue,
+    );
     // The full-screen stack holds only positioned children plus the collapsed
     // palette placeholder. It must keep the viewport size instead of shrinking
     // to the placeholder's 0x0 bounds.

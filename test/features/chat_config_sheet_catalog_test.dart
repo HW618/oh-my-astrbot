@@ -14,6 +14,7 @@ import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
+import 'package:oh_my_astrbot/features/persona_model/application/model_catalog.dart';
 import 'package:oh_my_astrbot/features/persona_model/presentation/chat_config_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -82,6 +83,8 @@ class _FailingApplyChat extends ChatController {
 }
 
 void main() {
+  tearDown(ChatConfigCatalogCache.debugReset);
+
   const profile = ServerProfile(
     id: 'p1',
     name: 'Home',

@@ -164,7 +164,7 @@ class ComposerVisualMirror extends StatelessWidget {
             showMic: showMic,
             attachments: attachments,
             inputChild: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 rawText.isEmpty ? hintText : rawText,
                 maxLines: 5,
@@ -173,11 +173,11 @@ class ComposerVisualMirror extends StatelessWidget {
                     ? TextStyle(
                         color: colors.subtle,
                         fontSize: 15,
-                        height: 1.45,
+                        height: 1.25,
                       )
                     : TextStyle(
                         fontSize: 15.2,
-                        height: 1.45,
+                        height: 1.25,
                         color: colors.ink,
                       ),
               ),
@@ -327,7 +327,7 @@ class _ComposerState extends State<Composer> {
         textInputAction: TextInputAction.newline,
         style: TextStyle(
           fontSize: 15.2,
-          height: 1.45,
+          height: 1.25,
           color: colors.ink,
         ),
         cursorColor: colors.accent,
@@ -336,13 +336,14 @@ class _ComposerState extends State<Composer> {
           hintStyle: TextStyle(
             color: colors.subtle,
             fontSize: 15,
+            height: 1.25,
           ),
           filled: false,
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
         ),
       ),
     );
@@ -416,26 +417,31 @@ class _ComposerChromeShell extends StatelessWidget {
                     ),
                   ),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 3),
+                      padding: const EdgeInsets.only(left: 4),
                       child: IconButton(
                         onPressed: enabled ? onAttach : null,
                         icon: const Icon(Icons.add_rounded, size: 22),
                         color: colors.muted,
                         tooltip: '添加附件',
-                        splashRadius: 22,
+                        splashRadius: 20,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 40,
+                          height: 40,
+                        ),
+                        padding: EdgeInsets.zero,
                       ),
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(vertical: 2),
                         child: inputChild,
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(right: 6, bottom: 3),
+                      padding: const EdgeInsets.only(right: 6),
                       child: sending
                           ? _RoundAction(
                               key: const ValueKey('stop'),
@@ -527,8 +533,8 @@ class _RoundAction extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox(
-            width: 37,
-            height: 37,
+            width: 34,
+            height: 34,
             child: Icon(icon, size: iconSize, color: foreground),
           ),
         ),
