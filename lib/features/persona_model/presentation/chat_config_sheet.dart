@@ -5,10 +5,10 @@ import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
-import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/persona_manager/application/persona_catalog.dart';
+import 'package:oh_my_astrbot/features/persona_model/application/model_catalog.dart';
 import 'package:oh_my_astrbot/features/persona_model/application/model_search.dart';
 import 'package:oh_my_astrbot/shared/widgets/common.dart';
 
@@ -63,32 +63,6 @@ Future<RegenerateChoice?> showRegenerateSheet(
   );
 }
 
-class _ChatConfigCacheEntry {
-  const _ChatConfigCacheEntry({
-    required this.configs,
-    required this.models,
-  });
-
-  final List<ChatConfigProfile> configs;
-  final List<ModelInfo> models;
-}
-
-final Expando<_ChatConfigCacheEntry> _chatConfigCache =
-    Expando<_ChatConfigCacheEntry>('chat_config_cache');
-final Expando<List<ModelInfo>> _modelsCache =
-    Expando<List<ModelInfo>>('models_cache');
-
-Future<List<ModelInfo>> _loadAllModels(AstrBotApiClient client) async {
-  final providers = await client.fetchProviders();
-  final results = await Future.wait([
-    for (final provider in providers)
-      client.fetchProviderModels(provider).catchError((_) => <ModelInfo>[]),
-  ]);
-  final all = [for (final models in results) ...models];
-  _modelsCache[client] = all;
-  return all;
-}
-
 class ChatConfigSheet extends ConsumerStatefulWidget {
   const ChatConfigSheet({super.key});
 
@@ -119,12 +93,13 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     _personaId = selection.personaId;
     _personaName = selection.personaName;
 
-    // Expando still caches configs/models. Personas come from
+    // Profile-scoped catalog cache paints immediately; personas come from
     // personaCatalogProvider (watched in build).
-    final cachedClient = ref.read(apiClientProvider).valueOrNull;
-    final cached = cachedClient == null ? null : _chatConfigCache[cachedClient];
-    final catalog = ref.read(personaCatalogProvider);
     final activeProfileId = ref.read(activeProfileProvider)?.id;
+    final cached = activeProfileId == null
+        ? null
+        : ChatConfigCatalogCache.read(activeProfileId);
+    final catalog = ref.read(personaCatalogProvider);
     final catalogFresh = catalog.isFreshFor(activeProfileId);
     if (cached != null) {
       _loading = false;
@@ -185,8 +160,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   }
 
   Future<void> _load() async {
+    final profileId = ref.read(activeProfileProvider)?.id;
     final client = await ref.read(apiClientProvider.future);
-    if (client == null) {
+    if (client == null || profileId == null) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -196,16 +172,33 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       }
       return;
     }
-    final warnings = <String>[];
 
+    // Fresh in-memory / disk cache: skip the network round-trip entirely.
+    if (ChatConfigCatalogCache.isFresh(profileId) && _dataLoaded) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
+
+    // Stale disk cache already painted the sheet — refresh quietly without a
+    // full-sheet spinner so cold starts feel instant.
+    final quietRefresh = _dataLoaded;
+    if (!quietRefresh && mounted) {
+      setState(() => _loading = true);
+    }
+
+    final warnings = <String>[];
     final results = await Future.wait([
       client.fetchConfigProfiles().catchError((Object error) {
         if (error is ApiException) {
           warnings.add('配置方案：${error.message}');
+        } else {
+          warnings.add('配置方案不可用');
         }
         return <ChatConfigProfile>[];
       }),
-      _loadAllModels(client).catchError((Object error) {
+      loadAllProviderModels(client).catchError((Object error) {
         if (error is ApiException) {
           warnings.add('模型：${error.message}');
         } else {
@@ -220,9 +213,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     }
     final configs = results[0] as List<ChatConfigProfile>;
     final models = results[1] as List<ModelInfo>;
-    _chatConfigCache[client] = _ChatConfigCacheEntry(
-      configs: configs,
-      models: models,
+    ChatConfigCatalogCache.write(
+      profileId,
+      ChatConfigSnapshot(configs: configs, models: models),
     );
 
     final selection = ref.read(chatControllerProvider).selection;
@@ -1082,9 +1075,9 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   @override
   void initState() {
     super.initState();
-    final cachedClient = ref.read(apiClientProvider).valueOrNull;
+    final profileId = ref.read(activeProfileProvider)?.id;
     final cachedModels =
-        cachedClient == null ? null : _modelsCache[cachedClient];
+        profileId == null ? null : ChatConfigCatalogCache.readModels(profileId);
     if (cachedModels != null) {
       _models = cachedModels;
       _loading = false;
@@ -1099,8 +1092,9 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   }
 
   Future<void> _load() async {
+    final profileId = ref.read(activeProfileProvider)?.id;
     final client = await ref.read(apiClientProvider.future);
-    if (client == null) {
+    if (client == null || profileId == null) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -1109,8 +1103,15 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
       }
       return;
     }
+    if (ChatConfigCatalogCache.isFresh(profileId) && _models.isNotEmpty) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+      return;
+    }
     try {
-      final models = await _loadAllModels(client);
+      final models = await loadAllProviderModels(client);
+      ChatConfigCatalogCache.writeModels(profileId, models);
       if (!mounted) {
         return;
       }

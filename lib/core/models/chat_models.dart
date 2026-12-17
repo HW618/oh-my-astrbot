@@ -842,6 +842,14 @@ class ChatConfigProfile {
                 ?.toString(),
         isDefault: json['is_default'] == true || json['default'] == true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        if (modelName != null) 'model': modelName,
+        if (description != null) 'description': description,
+        'is_default': isDefault,
+      };
 }
 
 class PersonaSelectionEntry {
@@ -1201,6 +1209,15 @@ class ModelInfo {
         supportsThinking: json['supports_thinking'] == true ||
             json['enable_reasoning'] == true,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        if (providerId != null) 'provider_id': providerId,
+        if (providerName != null) 'provider_name': providerName,
+        if (contextWindow != null) 'context_window': contextWindow,
+        'supports_thinking': supportsThinking,
+      };
 }
 
 class ProviderInfo {

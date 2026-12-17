@@ -664,6 +664,70 @@ void main() {
     expect(controller.state.selection.modelName, 'Model 2');
   });
 
+  test('applySelection model-only without conversation succeeds', () async {
+    final bootstrap = await _bootstrap();
+    final client = _ApplyClient();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+        apiClientProvider.overrideWith((ref) async => client),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    // Brand-new chat: persona kept locally from a prior pending bind, but no
+    // conversation id yet. Changing only the model must not require a send.
+    controller.state = controller.state.copyWith(
+      selection: const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+        modelId: 'm1',
+        modelName: 'Model 1',
+      ),
+    );
+
+    final result = await controller.applySelection(
+      const ChatSelection(
+        personaId: 'reviewer',
+        personaName: 'Reviewer',
+        modelId: 'm2',
+        modelName: 'Model 2',
+      ),
+    );
+
+    expect(result.kind, ApplySelectionKind.success);
+    expect(client.applyCalls, 0);
+    expect(controller.state.selection.modelId, 'm2');
+    expect(controller.state.selection.modelName, 'Model 2');
+    expect(controller.state.selection.personaId, 'reviewer');
+  });
+
+  test('saveDraft can target an explicit session key after switch', () async {
+    final bootstrap = await _bootstrap();
+    final container = ProviderContainer(
+      overrides: [
+        bootstrapProvider.overrideWithValue(bootstrap),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final controller = container.read(chatControllerProvider.notifier);
+    await controller.saveDraft('left behind', sessionKey: 'sess-old');
+    controller.state = controller.state.copyWith(
+      session: ChatSession(
+        id: 'sess-new',
+        title: 'New',
+        updatedAt: _epoch,
+      ),
+    );
+    await controller.saveDraft('current', sessionKey: 'sess-new');
+
+    expect(bootstrap.drafts.read(_profile.id, 'sess-old'), 'left behind');
+    expect(bootstrap.drafts.read(_profile.id, 'sess-new'), 'current');
+    expect(controller.loadDraft(), 'current');
+  });
+
   test('applySelection different persona still calls applyPersona', () async {
     final bootstrap = await _bootstrap();
     final client = _ApplyClient();

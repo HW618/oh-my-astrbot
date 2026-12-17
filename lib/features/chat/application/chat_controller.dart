@@ -406,7 +406,11 @@ class ChatController extends StateNotifier<ChatState> {
     return _bootstrap.drafts.read(currentProfile.id, _sessionKey);
   }
 
-  Future<void> saveDraft(String text) async {
+  /// Persists [text] for [sessionKey], or the active session when omitted.
+  ///
+  /// Callers that flush before a session switch must pass the *previous* key;
+  /// [_sessionKey] already reflects the destination after [openSession]/[newChat].
+  Future<void> saveDraft(String text, {String? sessionKey}) async {
     final currentProfile = profile;
     if (currentProfile == null) {
       return;
@@ -414,15 +418,22 @@ class ChatController extends StateNotifier<ChatState> {
     if (!_ref.read(settingsControllerProvider).saveDrafts) {
       return;
     }
-    await _bootstrap.drafts.write(currentProfile.id, _sessionKey, text);
+    await _bootstrap.drafts.write(
+      currentProfile.id,
+      sessionKey ?? _sessionKey,
+      text,
+    );
   }
 
-  Future<void> clearDraft() async {
+  Future<void> clearDraft({String? sessionKey}) async {
     final currentProfile = profile;
     if (currentProfile == null) {
       return;
     }
-    await _bootstrap.drafts.clear(currentProfile.id, _sessionKey);
+    await _bootstrap.drafts.clear(
+      currentProfile.id,
+      sessionKey ?? _sessionKey,
+    );
   }
 
   void syncSelectionFromProfile() {
@@ -1845,16 +1856,24 @@ class ChatController extends StateNotifier<ChatState> {
     }
 
     final personaChanged = personaId != previous.personaId;
-    final alreadyBoundOnConversation = !personaChanged &&
-        !_personaBindPending &&
-        conversationId != null &&
-        conversationId.isNotEmpty &&
-        conversationId == _boundPersonaConversationId;
-    if (alreadyBoundOnConversation) {
-      return const ApplySelectionResult.success();
+    final hasConversation =
+        conversationId != null && conversationId.isNotEmpty;
+
+    // Model/config-only updates must succeed on a brand-new chat (no session
+    // yet). Persona rebind is only required when the persona itself changed,
+    // a prior bind is still pending against a real conversation, or the same
+    // persona id was carried onto a different conversation via openSession.
+    if (!personaChanged) {
+      if (!hasConversation) {
+        return const ApplySelectionResult.success();
+      }
+      if (!_personaBindPending &&
+          conversationId == _boundPersonaConversationId) {
+        return const ApplySelectionResult.success();
+      }
     }
 
-    if (conversationId == null || conversationId.isEmpty) {
+    if (!hasConversation) {
       // Explicit local pending bind; flushed in [send] after createSession.
       _personaBindPending = true;
       return const ApplySelectionResult.pending(
