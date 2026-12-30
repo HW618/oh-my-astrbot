@@ -2,7 +2,9 @@
 
 > 本文档基于用户提供的真实 `openapi.json`（`AstrBot OpenAPI v1.0.0`，OpenAPI `3.1.0`，共 `248` 个路由 Path）自动解析整理，并结合运行中实例的真实响应校准，作为 **Oh My AstrBot** 客户端开发的接口映射权威参考。
 >
-> 最后更新：2026-12-16。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)。
+> 2026-12-30 补充：v0.3.0 以 AstrBot `4.30.5`（上游源码快照 `4a7cd5f`，最新稳定 tag `v4.30.5`）为兼容基线，新增 Config Profile 编辑与插件配置契约；该组接口目前来自上游源码核对，尚无真实实例抓包样本，已在 §2.6 明确标注。
+>
+> 最后更新：2026-12-30。实现状态见 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)，v0.3.0 客户端行为见 [封板设计](./superpowers/specs/2026-12-30-v0.3.0-release-design.md) 与 [客户端契约](./superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)。
 
 ---
 
@@ -40,6 +42,8 @@
 - `GET /provider-sources/{id}/models`
 - `PATCH /conversations/{id}`、`POST /sessions/rules`
 - `POST /chat/sessions/batch-delete`、插件重载、Bot/MCP 测试、`POST /im/messages`
+- `GET /config-profiles/schema`、`GET/PUT /config-profiles/{config_id}`（含 2FA step-up）
+- `GET/PUT /plugins/{plugin_id}/config`、`GET /plugins/{plugin_id}/config/schema`（v0.3.0 新增，来自 AstrBot 4.30.5 上游源码）
 
 ---
 
@@ -178,6 +182,42 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 - 安装结果以安装成功后重新请求 `GET /plugins` 为准：`install_source.market_plugin_id` → 归一化 `repo` → `root_dir_name`（同名不唯一时不用）三级匹配，最多重试 2 次（800ms / 1.6s）；超时或断网显示“尚未收到服务器结果”，不本地标记成功。
 - `/plugins` 已安装条目用于关联的字段：`name`（API handle）、`display_name`（仅展示）、`repo`、`author`、`root_dir_name`、`marketplace_name`、`install_source.{market_plugin_id,install_method}`、`updates_enabled`、`update_disabled_reason`、`installed_at`。
 
+### 2.6 配置管理与模型刷新（v0.3.0）
+
+> **证据边界**：本节 Config Profile 与插件配置路径来自 AstrBot `4.30.5` 上游源码（`astrbot/dashboard/api/config_profiles.py`、`astrbot/dashboard/api/plugins.py`、`astrbot/dashboard/services/config_service.py`）及 Dashboard 调用代码；尚未在当前仓库的真实实例 fixture 中锁定响应。实现时须补脱敏 fixture 或在验证记录中说明未完成真实抓包。
+
+#### 配置管理接口
+
+| 客户端能力 | HTTP 方法与路径 | Scope | 契约约束 |
+| :--- | :--- | :--- | :--- |
+| 读取 Config Profile Schema | `GET /api/v1/config-profiles/schema` | `config` | `data` 为 `{config, metadata}`；`metadata` 包含按分组组织的配置定义，v0.3.0 客户端只编辑 `metadata.ai_group` 可达字段。 |
+| 读取单个 Config Profile | `GET /api/v1/config-profiles/{config_id}` | `config` | `data` 为 `{config, metadata}`；`config` 是完整配置对象，客户端保存前必须保留其中所有未编辑字段。 |
+| 更新 Config Profile | `PUT /api/v1/config-profiles/{config_id}` | `config`（敏感字段另见 `config:edit_admin`） | **请求体是完整 config 对象本身，不是 `{config: ...}` 包装**；成功返回 `{status: "ok", message: ...}`。服务端校验配置并重载管线。支持 `X-2FA-Code` 头。无 ETag/版本字段，与 Web Dashboard 并发编辑时存在后写覆盖前写风险。 |
+| 2FA 挑战 | `PUT /api/v1/config-profiles/{config_id}` 的 401 响应 | — | HTTP `401` 且 `data.totp_required == true`：必须在通用 401 静默续登之前识别（兼容 `String`/`Map`/嵌套 `data`），并携带 `X-2FA-Code` 重试。带 `X-2FA-Code` 重试后若仍返回 `401`（验证码错误，可能不含 `totp_required`），也不得触发静默重新登录。该契约来自 `ConfigProfileService.update_profile`。 |
+| 读取配置列表 | `GET /api/v1/config-profiles` | `config` | 既有契约；`data.info_list` 仅返回 `id` / `name` / `path` 等元数据，完整配置需再调用详情接口。注意：当前客户端 `fetchConfigProfiles()` 仍保留 `/chat/configs` 回退，v0.3.0 实现时需核对是否清理。 |
+| 读取可用模型（手动刷新） | `GET /api/v1/providers`<br>`GET /api/v1/provider-sources/{source_id}/models` | `provider` | 接口本身无变化。客户端手动刷新时强制绕过 15 分钟缓存，按 `provider_source_id` 去重请求；Provider 自带非空 `models` 时优先使用内联列表。 |
+
+- 不纳入 v0.3.0 的配置接口：`POST/PATCH/DELETE /config-profiles*`、`/system-config*`、`/config-routes*`、`/plugins/config-files*` 与旧版 `/api/config/abconf*`。
+- 真实响应待补抓包项：Config Profile Schema/详情/PUT 成功与校验失败、`metadata.ai_group` 与 `config` JSON 的确切路径映射、`secret: true` 字段在 GET 中返回明文还是脱敏占位符（避免全量 PUT 把占位符写回覆盖真实密钥）、`totp_required` 及错误验证码 401 响应、403/404/405 错误结构。
+
+#### 插件配置接口
+
+| 客户端能力 | HTTP 方法与路径 | Scope | 契约约束 |
+| :--- | :--- | :--- | :--- |
+| 读取插件配置 | `GET /api/v1/plugins/{plugin_id}/config` | `plugin` | `plugin_id` 使用 `/plugins` 条目中的 `name`，不是 `display_name` 或市场 key。`data` 包含 `plugin_name`、`log_level`、`metadata`、`config`、`i18n`；没有注册配置的插件其 `config`/`metadata` 为空。 |
+| 读取插件配置 Schema | `GET /api/v1/plugins/{plugin_id}/config/schema` | `plugin` | 返回与配置读取相同的 `metadata` + `config` 结构；客户端应使用该结构渲染表单。 |
+| 保存插件配置 | `PUT /api/v1/plugins/{plugin_id}/config` | `plugin` | 请求体必须为 `{"config": <完整插件配置对象>}`。服务端校验配置、写入并自动热重载插件；成功返回服务端 `message`，校验或热重载失败会以错误信封/`status: error` 返回可读原因。客户端不得在保存后再额外触发一次重载。 |
+
+- 插件配置列表复用既有 `GET /api/v1/plugins`（`name` 为 API handle，客户端代码须使用 `PluginInfo.apiHandle` 并做 `Uri.encodeComponent`；`display_name` 仅展示）。插件配置文件读写与上传/删除接口不在 v0.3.0 范围。
+- 真实响应待补抓包项：插件配置读取、Schema、PUT 成功、校验失败、热重载失败及无配置插件空态。
+
+#### 聊天排队与 steer 边界
+
+- `OpenApiChatRequest` 现有字段（`message`、`session_id`、`config_id`、`config_name`、`selected_provider`、`selected_model` 等）不包含 per-message 的 queue/steer 模式，也没有公开的 steer 路由。
+- AstrBot 上游没有发送前的独立附件引用校验接口；队列项中的附件引用是否被服务端拒绝，只能在 `POST /chat` 的 HTTP 错误响应或 SSE `error` 帧中得知。
+- AstrBot 上游的 `agent.config.misc.follow_up_mode` 是配置级行为（可选 `steer` / `queue`，默认 `steer`），不是客户端可对单个请求选择的模式；v0.3.0 的排队是纯客户端本地 FIFO，不读写该配置。
+- 只有后续 AstrBot 公开 per-message steer/queue 契约并完成真实实例验证后，客户端才可重新评估“引导”能力。
+
 ---
 
 ## 3. 真实样本与待验证项
@@ -199,4 +239,5 @@ Oh My AstrBot 已统一使用 **AstrBot Dashboard 管理员账号**登录，不�
 
 1. `POST /api/v1/chat`（`enable_streaming: true`）的真实 SSE 帧：确认 `run_id`、`session_id`、`message_id`、`reasoning`、`tool_call`、`plain`、`inline_genui`、`end`/`error` 的准确字段。
 2. 写接口与附件链路：停止、编辑、重生成、上传/下载、Provider Models、会话规则、批量删除、插件重载、Bot/MCP 测试、IM 发送；Persona `POST/PUT/DELETE` 与 `GET /tools` 的真实响应/错误边界。
-3. 自签名 HTTPS、TOTP、401 静默续登在真机网络下的端到端行为。
+3. v0.3.0 配置链路：`GET /config-profiles/schema`、`GET/PUT /config-profiles/{config_id}`（含 `totp_required` 与 403/404/405）、`GET/PUT /plugins/{plugin_id}/config` 与 `/config/schema` 的真实响应、校验失败和热重载失败语义。
+4. 自签名 HTTPS、TOTP、401 静默续登在真机网络下的端到端行为。

@@ -1,14 +1,14 @@
 # 实现状态
 
-> 本文档以 `dev` 分支的实际代码为准，记录“已经能用”“部分可用”“尚未实现”的边界。产品意图与里程碑见 [PRD](PRD.md)，接口契约见 [API_MAPPING](API_MAPPING.md)。
+> 本文档以 `dev` 分支的实际代码为准，记录“已经能用”“部分可用”“尚未实现”的边界。产品意图与里程碑见 [PRD](PRD.md)，接口契约见 [API_MAPPING](API_MAPPING.md)，v0.3.0 范围与状态契约见 [封板设计](superpowers/specs/2026-12-30-v0.3.0-release-design.md) 和 [客户端契约](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)。
 
 | 文档属性 | 内容 |
 | :--- | :--- |
-| **代码基线** | `dev` 分支 `c2e20b2`（2026-12-16） |
-| **应用版本** | `0.2.0+3`（`pubspec.yaml`） |
-| **目标版本** | v1.0 稳定化（Android，面向本人与朋友） |
-| **验证结果** | `flutter analyze` 无告警；`flutter test` 233 项通过 |
-| **更新日期** | 2026-12-16 |
+| **代码基线** | `dev` 分支 `89c329b`（2026-12-30） |
+| **应用版本** | `0.3.0+4`（`pubspec.yaml`） |
+| **目标版本** | v0.3.0 封板（待实现） / v1.0 稳定化（Android，面向本人与朋友） |
+| **验证结果** | `flutter analyze` 无告警；`flutter test` 263 项通过、1 项失败（未改动区域：`chat_config_sheet_catalog_test.dart`） |
+| **更新日期** | 2026-12-30 |
 
 图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
 
@@ -47,6 +47,7 @@
 | 重新生成 | ✅ | `lib/features/persona_model/` | 支持临时覆盖 provider / model |
 | `/` 命令面板 | ✅ | `lib/features/chat/presentation/widgets/command_palette.dart` | `GET /api/v1/commands`；按名称/别名/描述/插件过滤 |
 | 进入对话自动聚焦输入框 | ✅ | `ChatScreen._focusComposer` | 冷启动、切换/新建会话、从设置/运维/Artifact 返回时自动弹出 IME；对话路由无转场，切换会话先聚焦再加载；生成回复期间不抢焦点 |
+| 本地 FIFO 排队（含附件） | ⏳ | — | v0.3.0 封板范围；生成中默认入队、待发送项可编辑/删除、附件上传后入队、成功后自动下一条、停止/失败/冷启动暂停；不做重排、跨设备同步与 steer |
 | 块级 Markdown 缓存 | ⏳ | — | v1.0 工作流 B；当前流式增量会重建整条消息 |
 | 图片内存/磁盘缓存 | ⏳ | — | 当前依赖 Flutter 默认图片缓存 |
 
@@ -75,6 +76,9 @@
 | Persona 切换 | ✅ | `ChatConfigSheet` / 人格管理 | `applySelection` → success/pending/failure；无会话时本地 pending，首条消息后 flush；PATCH 失败回滚人格 |
 | Persona 管理 | ✅ | `lib/features/persona_manager/` | 列表/搜索/详情/应用；创建/编辑/删除与能力门控（OpenAPI 路由探测 + `OPTIONS /personas` 回退，403/404/405 只读降级）；完整 `system_prompt`、自定义报错、成对预设对话（奇数项阻止保存并可补全）；工具/MCP 连接器与 Skills 选择（全部/部分/不使用、来源分组与成员子集、保留旧版与未列出选择）；默认人格不可删除；不修改默认模型 |
 | Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
+| 模型目录手动刷新 | ⏳ | — | v0.3.0 封板范围；对话配置页与重新生成弹窗共用刷新入口；只刷新 Provider/模型目录，绕过 15 分钟 TTL，部分失败显式提示，当前模型失效时要求重选 |
+| AI 配置管理（现有 Profile） | ⏳ | — | v0.3.0 封板范围；只编辑 `ai_group` Schema，完整配置回写并保留非 AI 字段，支持 2FA step-up 与未保存确认 |
+| 插件配置表单与热重载 | ⏳ | — | v0.3.0 封板范围；按插件配置 Schema 编辑已安装插件配置，保存后由 AstrBot 校验并热重载；不做配置文件与插件卸载删数据 |
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
 | 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
@@ -87,6 +91,7 @@
 | 能力 | 状态 | 代码位置 | 说明 |
 | :--- | :--- | :--- | :--- |
 | 深浅色主题 / 跟随系统 | ✅ | `lib/app/theme/` | 暖纸浅色 + 暖炭黑暗色 |
+| 卡通应用图标 | ⏳ | — | v0.3.0 封板范围；独立卡通吉祥物 + Android adaptive/legacy + iOS 全尺寸 + monochrome |
 | 触觉反馈 / 键盘自适应 | ✅ | `ChatScreen`、`SettingsScreen` | 发送、切换、证书信任；键盘弹出保持最新回复可见 |
 | 设置项 | ✅ | `SettingsScreen` | 流式输出、过程展示三态（自动折叠 / 始终展开 / 隐藏，旧开关自动迁移）、自动滚动、草稿、触感、实例、证书、退出 |
 | CI | ✅ | `.github/workflows/ci.yml` | push / PR 执行 analyze + test |
@@ -141,6 +146,16 @@
 | D 安全与凭据 | ⏳ | 安全存储、退出清理 | 应用锁、仅 JWT 模式、凭据审计、诊断脱敏 |
 | E 最小发布工程 | 🟡 | CI | 签名 APK、诊断导出、安装/升级文档、本地错误记录 |
 
+### 3.1 v0.3.0 封板范围（尚未实现）
+
+| 能力 | 状态 | 验收依据 |
+| :--- | :--- | :--- |
+| 卡通应用图标 | ⏳ | [封板设计 §3.1](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §2](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
+| 手动刷新可用模型 | ⏳ | [封板设计 §3.2](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §3](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
+| AI 配置与插件配置管理 | ⏳ | [封板设计 §3.3](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §4](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)、[API 映射 §2.6](API_MAPPING.md) |
+| 本地 FIFO 排队（含附件） | ⏳ | [封板设计 §3.4](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §5](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
+| 引导（steer） | ❌ | AstrBot `4.30.5` 无公开 per-message 契约，按封板决策本版不做 |
+
 ---
 
 ## 4. 已知限制
@@ -164,6 +179,9 @@ flutter analyze
 flutter test --reporter compact
 ```
 
-当前结果：`No issues found!`；`All tests passed!`（124 项）。
+当前验证（2026-12-30，分支 `fix/v0.3.0-design-review`）：
+
+- `flutter analyze`：`No issues found!`
+- `flutter test --reporter compact`：`264 All tests passed!`（已修复 `ChatConfigSheet._load` 中 `catalogFresh` 仍置位 `_loading = true` 的回归，原失败项 `chat_config_sheet_catalog_test.dart` 已恢复通过）。
 
 真实实例抓包与脱敏流程见 [test/fixtures/README.md](../test/fixtures/README.md)。

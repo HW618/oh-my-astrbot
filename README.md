@@ -2,7 +2,7 @@
 
 一个面向 **AstrBot** 自托管实例的 AI 原生移动客户端，使用 Flutter 构建，Android 优先，交互与阅读体验对标 Claude Mobile。客户端直接连接 AstrBot OpenAPI v1（`/api/v1`），使用 Dashboard 管理员账号登录，不要求单独生成 API Key。
 
-> **当前状态（2026-12-16）**：`dev` 分支，应用版本 `0.2.0+3`，处于 v1.0 稳定化阶段。`flutter analyze` 无告警，`flutter test` 233 项全部通过。
+> **当前状态（2026-12-30）**：`dev` 分支，应用版本 `0.3.0+4`。v0.3.0 已完成封板设计与客户端契约，功能尚未实现；实际能力与验证结果以 [实现状态](docs/IMPLEMENTATION_STATUS.md) 为准。
 >
 > 已实现与未实现边界以 [实现状态](docs/IMPLEMENTATION_STATUS.md) 为准；产品意图见 [PRD](docs/PRD.md)，接口契约见 [API 映射](docs/API_MAPPING.md)。
 
@@ -108,6 +108,8 @@ flutter test --reporter compact
 - [实现状态](docs/IMPLEMENTATION_STATUS.md)：当前代码到底实现了什么、哪些只是计划
 - [产品需求文档（PRD）](docs/PRD.md)：定位、用户、功能需求与里程碑
 - [OpenAPI 接口映射](docs/API_MAPPING.md)：鉴权、Scope、接口路径与真实响应要点
+- [v0.3.0 封板设计](docs/superpowers/specs/2026-12-30-v0.3.0-release-design.md)：图标、模型刷新、配置管理与本地排队的范围、信息架构和交互
+- [v0.3.0 客户端契约](docs/superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)：状态机、数据归属、持久化与验收不变量
 - [原型说明](docs/prototype/README.md)：高保真原型与 Flutter 实现的映射
 - [v1.0 稳定发布设计](docs/superpowers/specs/2026-12-07-v1-stability-release-design.md)：契约、性能、可靠性、安全与发布工作流
 - [Fixture 抓包与脱敏](test/fixtures/README.md)
