@@ -181,9 +181,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       return;
     }
 
-    // Stale disk cache already painted the sheet — refresh quietly without a
-    // full-sheet spinner so cold starts feel instant.
-    final quietRefresh = _dataLoaded;
+    // Stale disk cache or fresh persona catalog already painted the sheet —
+    // refresh quietly without a full-sheet spinner so cached UI stays visible
+    // while apply remains disabled until configs and models finish loading.
+    final catalogFresh =
+        ref.read(personaCatalogProvider).isFreshFor(profileId);
+    final quietRefresh = _dataLoaded || catalogFresh;
     if (!quietRefresh && mounted) {
       setState(() => _loading = true);
     }
