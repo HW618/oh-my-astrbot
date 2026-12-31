@@ -381,6 +381,8 @@ InstalledMarketLink buildMarketLink(MarketPlugin market, PluginInfo installed) {
   );
 }
 
+final RegExp _scpRepoPattern = RegExp(r'^git@([^:]+):(.+)$');
+
 /// Normalizes repository URLs so `https://GitHub.com/a/b.git/` and
 /// `github.com/a/b` compare equal.
 String? normalizeRepoUrl(String? raw) {
@@ -403,7 +405,7 @@ String? normalizeRepoUrl(String? raw) {
     }
     return path.isEmpty ? uri.host : '${uri.host}$path';
   }
-  final scp = RegExp(r'^git@([^:]+):(.+)$').firstMatch(value);
+  final scp = _scpRepoPattern.firstMatch(value);
   if (scp != null) {
     value = '${scp.group(1)}/${scp.group(2)}';
   }

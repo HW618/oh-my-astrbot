@@ -24,6 +24,14 @@ class ProfileRepository {
   final Map<String, String?> _tokenCache = {};
   final Map<String, DateTime?> _expiryCache = {};
 
+  final Map<String, Future<String?>> _passwordInFlight = {};
+  final Map<String, Future<String?>> _tokenInFlight = {};
+  final Map<String, Future<DateTime?>> _expiryInFlight = {};
+
+  final Map<String, int> _passwordGen = {};
+  final Map<String, int> _tokenGen = {};
+  final Map<String, int> _expiryGen = {};
+
   static const _profilesKey = 'astrbot_profiles_v1';
   static const _activeKey = 'astrbot_active_profile_v1';
 
@@ -64,21 +72,48 @@ class ProfileRepository {
     }
   }
 
+  Future<void> warmCredentials(String profileId) async {
+    await Future.wait([
+      readPassword(profileId).then<void>((_) {}, onError: (Object _) {}),
+      readToken(profileId).then<void>((_) {}, onError: (Object _) {}),
+      readTokenExpiry(profileId).then<void>((_) {}, onError: (Object _) {}),
+    ]);
+  }
+
   Future<void> savePassword(String profileId, String password) async {
+    _passwordGen[profileId] = (_passwordGen[profileId] ?? 0) + 1;
+    _passwordInFlight.remove(profileId);
     _passwordCache[profileId] = password;
     await _secureStorage.savePassword(profileId, password);
   }
 
-  Future<String?> readPassword(String profileId) async {
+  Future<String?> readPassword(String profileId) {
     if (_passwordCache.containsKey(profileId)) {
-      return _passwordCache[profileId];
+      return Future<String?>.value(_passwordCache[profileId]);
     }
-    final value = await _secureStorage.readPassword(profileId);
-    _passwordCache[profileId] = value;
-    return value;
+    final pending = _passwordInFlight[profileId];
+    if (pending != null) {
+      return pending;
+    }
+    final gen = _passwordGen[profileId] ?? 0;
+    late final Future<String?> future;
+    future = _secureStorage.readPassword(profileId).then((value) {
+      if ((_passwordGen[profileId] ?? 0) == gen) {
+        _passwordCache[profileId] = value;
+      }
+      return value;
+    }).whenComplete(() {
+      if (identical(_passwordInFlight[profileId], future)) {
+        _passwordInFlight.remove(profileId);
+      }
+    });
+    _passwordInFlight[profileId] = future;
+    return future;
   }
 
   Future<void> deletePassword(String profileId) async {
+    _passwordGen[profileId] = (_passwordGen[profileId] ?? 0) + 1;
+    _passwordInFlight.remove(profileId);
     _passwordCache[profileId] = null;
     await _secureStorage.deletePassword(profileId);
   }
@@ -88,36 +123,80 @@ class ProfileRepository {
     String token,
     DateTime expiresAt,
   ) async {
+    _tokenGen[profileId] = (_tokenGen[profileId] ?? 0) + 1;
+    _expiryGen[profileId] = (_expiryGen[profileId] ?? 0) + 1;
+    _tokenInFlight.remove(profileId);
+    _expiryInFlight.remove(profileId);
     _tokenCache[profileId] = token;
     _expiryCache[profileId] = expiresAt;
     await _secureStorage.saveSession(profileId, token, expiresAt);
   }
 
-  Future<String?> readToken(String profileId) async {
+  Future<String?> readToken(String profileId) {
     if (_tokenCache.containsKey(profileId)) {
-      return _tokenCache[profileId];
+      return Future<String?>.value(_tokenCache[profileId]);
     }
-    final token = await _secureStorage.readToken(profileId);
-    _tokenCache[profileId] = token;
-    return token;
+    final pending = _tokenInFlight[profileId];
+    if (pending != null) {
+      return pending;
+    }
+    final gen = _tokenGen[profileId] ?? 0;
+    late final Future<String?> future;
+    future = _secureStorage.readToken(profileId).then((token) {
+      if ((_tokenGen[profileId] ?? 0) == gen) {
+        _tokenCache[profileId] = token;
+      }
+      return token;
+    }).whenComplete(() {
+      if (identical(_tokenInFlight[profileId], future)) {
+        _tokenInFlight.remove(profileId);
+      }
+    });
+    _tokenInFlight[profileId] = future;
+    return future;
   }
 
-  Future<DateTime?> readTokenExpiry(String profileId) async {
+  Future<DateTime?> readTokenExpiry(String profileId) {
     if (_expiryCache.containsKey(profileId)) {
-      return _expiryCache[profileId];
+      return Future<DateTime?>.value(_expiryCache[profileId]);
     }
-    final expiry = await _secureStorage.readTokenExpiry(profileId);
-    _expiryCache[profileId] = expiry;
-    return expiry;
+    final pending = _expiryInFlight[profileId];
+    if (pending != null) {
+      return pending;
+    }
+    final gen = _expiryGen[profileId] ?? 0;
+    late final Future<DateTime?> future;
+    future = _secureStorage.readTokenExpiry(profileId).then((expiry) {
+      if ((_expiryGen[profileId] ?? 0) == gen) {
+        _expiryCache[profileId] = expiry;
+      }
+      return expiry;
+    }).whenComplete(() {
+      if (identical(_expiryInFlight[profileId], future)) {
+        _expiryInFlight.remove(profileId);
+      }
+    });
+    _expiryInFlight[profileId] = future;
+    return future;
   }
 
   Future<void> deleteSession(String profileId) async {
+    _tokenGen[profileId] = (_tokenGen[profileId] ?? 0) + 1;
+    _expiryGen[profileId] = (_expiryGen[profileId] ?? 0) + 1;
+    _tokenInFlight.remove(profileId);
+    _expiryInFlight.remove(profileId);
     _tokenCache[profileId] = null;
     _expiryCache[profileId] = null;
     await _secureStorage.deleteSession(profileId);
   }
 
   Future<void> deleteCredentials(String profileId) async {
+    _passwordGen[profileId] = (_passwordGen[profileId] ?? 0) + 1;
+    _tokenGen[profileId] = (_tokenGen[profileId] ?? 0) + 1;
+    _expiryGen[profileId] = (_expiryGen[profileId] ?? 0) + 1;
+    _passwordInFlight.remove(profileId);
+    _tokenInFlight.remove(profileId);
+    _expiryInFlight.remove(profileId);
     _passwordCache[profileId] = null;
     _tokenCache[profileId] = null;
     _expiryCache[profileId] = null;

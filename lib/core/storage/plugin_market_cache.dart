@@ -87,6 +87,8 @@ class PluginMarketCache {
     return directory;
   }
 
+  static final RegExp _unsafeKeyChars = RegExp(r'[^A-Za-z0-9_-]');
+
   static String _key(String profileId) =>
-      profileId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      profileId.replaceAll(_unsafeKeyChars, '_');
 }

@@ -111,7 +111,9 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
     private val arrowUpDrawable: ArrowUpIconDrawable
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val thumbnailExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val thumbnailExecutorLazy = lazy { Executors.newSingleThreadExecutor() }
+    private val thumbnailExecutor: ExecutorService
+        get() = thumbnailExecutorLazy.value
     private val thumbnailCache = LruCache<String, Bitmap>(24)
 
     init {
@@ -472,7 +474,9 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
     }
 
     fun dispose() {
-        thumbnailExecutor.shutdownNow()
+        if (thumbnailExecutorLazy.isInitialized()) {
+            thumbnailExecutorLazy.value.shutdownNow()
+        }
         thumbnailCache.evictAll()
     }
 

@@ -25,6 +25,14 @@ class ParsedSession {
 /// common OpenAI / AstrBot segment shapes and degrades gracefully.
 class ChatHistoryParser {
   static final RegExp _whitespacePattern = RegExp(r'\s+');
+  static final RegExp _markdownLinkPattern = RegExp(r'\[([^\]]+)\]\([^)]+\)');
+  static final RegExp _blockquotePattern = RegExp(r'(^|\n)\s{0,3}>\s?');
+  static final RegExp _hrLinePattern = RegExp(r'(^|\n)\s*-{3,}\s*(?=\n|$)');
+  static final RegExp _emphasisCharsPattern = RegExp(r'[#*_`~]+');
+  static final RegExp _listBulletPattern = RegExp(r'(^|\s)[-*+]\s+');
+  static final RegExp _inlineHrPattern = RegExp(r'(^|\s)-{3,}(?=\s|$)');
+  static const int _maxPreviewCacheEntries = 128;
+  static final Map<String, String> _previewCache = {};
 
   static Map<String, dynamic> _asMap(Map raw) =>
       raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
@@ -413,20 +421,35 @@ class ChatHistoryParser {
     return null;
   }
 
-  static String plainPreviewText(String raw) => _plainPreviewText(raw);
+  static String plainPreviewText(String raw) {
+    if (raw.length > 512) {
+      return _plainPreviewText(raw);
+    }
+    final cached = _previewCache.remove(raw);
+    if (cached != null) {
+      _previewCache[raw] = cached;
+      return cached;
+    }
+    final result = _plainPreviewText(raw);
+    if (_previewCache.length >= _maxPreviewCacheEntries) {
+      _previewCache.remove(_previewCache.keys.first);
+    }
+    _previewCache[raw] = result;
+    return result;
+  }
 
   static String _plainPreviewText(String raw) {
     return raw
         .replaceAllMapped(
-          RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+          _markdownLinkPattern,
           (match) => match.group(1) ?? '',
         )
-        .replaceAll(RegExp(r'(^|\n)\s{0,3}>\s?'), '\n')
-        .replaceAll(RegExp(r'(^|\n)\s*-{3,}\s*(?=\n|$)'), '\n')
-        .replaceAll(RegExp(r'[#*_`~]+'), ' ')
+        .replaceAll(_blockquotePattern, '\n')
+        .replaceAll(_hrLinePattern, '\n')
+        .replaceAll(_emphasisCharsPattern, ' ')
         .replaceAll('|', ' ')
-        .replaceAll(RegExp(r'(^|\s)[-*+]\s+'), ' ')
-        .replaceAll(RegExp(r'(^|\s)-{3,}(?=\s|$)'), ' ')
+        .replaceAll(_listBulletPattern, ' ')
+        .replaceAll(_inlineHrPattern, ' ')
         .replaceAll(_whitespacePattern, ' ')
         .trim();
   }

@@ -50,11 +50,18 @@ flutter run
 ## 构建与分发
 
 ```bash
-# 调试包
-flutter build apk --debug
+# 推荐：优化后的分架构 Release 包（AOT、R8 混淆压缩、资源裁剪、SO 压缩、符号分离）
+./tool/build_release_apk.sh
+# 等价命令：
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
 
-# 产物
-build/app/outputs/flutter-apk/app-debug.apk
+# 产物（现代 Android 手机推荐安装 app-arm64-v8a-release.apk）
+build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+build/app/outputs/flutter-apk/app-x86_64-release.apk
+
+# 仅开发调试用（约 166 MB，包含 JIT kernel_blob、三架构引擎与 Vulkan 校验层，启动和运行明显慢于 Release）
+flutter build apk --debug
 ```
 
 当前 `android/app/build.gradle.kts` 仍使用模板默认的 **debug 签名**，因此构建出的包只适合本人/朋友内部分发，不能上架或长期对外安装。正式分发前需要配置 keystore 与 `key.properties`（均不应入库）。

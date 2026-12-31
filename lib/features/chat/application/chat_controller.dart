@@ -238,6 +238,56 @@ class ChatController extends StateNotifier<ChatState> {
   static const int _maxRecoveryAttempts = 60;
   static const Duration _snapshotInterval = Duration(seconds: 1);
   static const Duration _streamFlushInterval = Duration(milliseconds: 24);
+  static const int _maxSessionHistoryCacheEntries = 10;
+
+  final Map<String, List<ChatMessage>> _sessionHistoryCache = {};
+
+  String? _historyCacheKey(String? sessionId, {String? profileId}) {
+    final owner = profileId ?? _turnProfileId ?? profile?.id;
+    if (owner == null || owner.isEmpty || sessionId == null || sessionId.isEmpty) {
+      return null;
+    }
+    return '$owner::$sessionId';
+  }
+
+  List<ChatMessage>? _readSessionHistoryCache(String sessionId, {String? profileId}) {
+    final key = _historyCacheKey(sessionId, profileId: profileId);
+    if (key == null) {
+      return null;
+    }
+    final cached = _sessionHistoryCache.remove(key);
+    if (cached != null) {
+      _sessionHistoryCache[key] = cached;
+    }
+    return cached;
+  }
+
+  void _writeSessionHistoryCache(
+    String? sessionId,
+    List<ChatMessage> messages, {
+    String? profileId,
+  }) {
+    final key = _historyCacheKey(sessionId, profileId: profileId);
+    if (key == null) {
+      return;
+    }
+    if (messages.isEmpty) {
+      _sessionHistoryCache.remove(key);
+      return;
+    }
+    _sessionHistoryCache.remove(key);
+    if (_sessionHistoryCache.length >= _maxSessionHistoryCacheEntries) {
+      _sessionHistoryCache.remove(_sessionHistoryCache.keys.first);
+    }
+    _sessionHistoryCache[key] = List<ChatMessage>.unmodifiable(messages);
+  }
+
+  void _removeSessionHistoryCache(String sessionId, {String? profileId}) {
+    final key = _historyCacheKey(sessionId, profileId: profileId);
+    if (key != null) {
+      _sessionHistoryCache.remove(key);
+    }
+  }
 
   static ServerProfile? _activeProfile(Ref ref) =>
       ref.read(profilesControllerProvider).active;
@@ -704,14 +754,26 @@ class ChatController extends StateNotifier<ChatState> {
     _snapshotTimer?.cancel();
     _snapshotTimer = null;
     _resetStreamBuffer();
-    _sessionEpoch++;
-    _turnProfileId = profile?.id;
+    final epoch = ++_sessionEpoch;
+    final currentProfileId = profile?.id;
+    _turnProfileId = currentProfileId;
     _activeAssistantId = null;
     _pendingUserText = null;
+    if (force) {
+      _removeSessionHistoryCache(session.id, profileId: currentProfileId);
+    }
+    final pendingBeforeLoad = currentProfileId == null
+        ? null
+        : _pendingStore.read(currentProfileId, session.id);
+    final hasPendingForSession = pendingBeforeLoad != null &&
+        pendingBeforeLoad.sessionId == session.id;
+    final cachedMessages = (!force && !hasPendingForSession)
+        ? _readSessionHistoryCache(session.id, profileId: currentProfileId)
+        : null;
     state = state.copyWith(
       session: session,
-      messages: const [],
-      loading: true,
+      messages: cachedMessages ?? const [],
+      loading: cachedMessages == null,
       sending: false,
       clearError: true,
       clearRunId: true,
@@ -724,11 +786,13 @@ class ChatController extends StateNotifier<ChatState> {
     restoreQueueForCurrentSession(pauseReason: '已切换会话，队列已暂停。');
 
     final client = await _client();
+    if (!mounted || _sessionEpoch != epoch) {
+      return;
+    }
     if (client == null) {
-      if (!mounted) {
-        return;
-      }
+      _sessionHistoryCache.clear();
       state = state.copyWith(
+        messages: const [],
         loading: false,
         error: '请先在设置中配置一个可用的 AstrBot 实例。',
       );
@@ -737,13 +801,19 @@ class ChatController extends StateNotifier<ChatState> {
 
     try {
       final parsed = await client.getSession(session.id);
-      if (!mounted) {
+      if (!mounted || _sessionEpoch != epoch) {
         return;
       }
       final loaded = _sessionAfterHistoryLoad(session, parsed.session);
+      final loadedMessages = _messagesAfterHistoryLoad(parsed);
+      _writeSessionHistoryCache(
+        loaded.id.isEmpty ? session.id : loaded.id,
+        loadedMessages,
+        profileId: currentProfileId,
+      );
       state = state.copyWith(
         session: loaded,
-        messages: _messagesAfterHistoryLoad(parsed),
+        messages: loadedMessages,
         loading: false,
         clearError: true,
       );
@@ -1184,6 +1254,10 @@ class ChatController extends StateNotifier<ChatState> {
         return;
       }
       final existing = state.session;
+      final loadedMessages = _messagesAfterHistoryLoad(parsed);
+      final resolvedSessionId =
+          parsed.session.id.isEmpty ? (existing?.id ?? sessionId) : parsed.session.id;
+      _writeSessionHistoryCache(resolvedSessionId, loadedMessages);
       state = state.copyWith(
         session: parsed.session.copyWith(
           id: parsed.session.id.isEmpty ? existing?.id : parsed.session.id,
@@ -1191,7 +1265,7 @@ class ChatController extends StateNotifier<ChatState> {
               ? (existing?.title ?? '新对话')
               : parsed.session.title,
         ),
-        messages: _messagesAfterHistoryLoad(parsed),
+        messages: loadedMessages,
         loading: false,
         sending: false,
         interrupted: false,
@@ -1382,6 +1456,9 @@ class ChatController extends StateNotifier<ChatState> {
         messages = [...messages, partial];
       }
     }
+    final resolvedSessionId =
+        parsed.session.id.isEmpty ? existing?.id : parsed.session.id;
+    _writeSessionHistoryCache(resolvedSessionId, messages);
     state = state.copyWith(
       session: parsed.session.copyWith(
         id: parsed.session.id.isEmpty ? existing?.id : parsed.session.id,
@@ -1974,6 +2051,7 @@ class ChatController extends StateNotifier<ChatState> {
         clearError: true,
       ),
     );
+    _writeSessionHistoryCache(state.session?.id, state.messages);
     state = state.copyWith(stopped: stopped);
   }
 
@@ -1988,6 +2066,7 @@ class ChatController extends StateNotifier<ChatState> {
           .copyWith(streaming: false)
           .copyWith(parts: [...chatMessage.parts, ErrorPart(message)]),
     );
+    _writeSessionHistoryCache(state.session?.id, state.messages);
   }
 
   void _ensureSession(String? firstUserText) {
@@ -2323,6 +2402,7 @@ class ChatController extends StateNotifier<ChatState> {
       ...message.parts.whereType<ImagePart>(),
     ];
     messages[index] = message.copyWith(parts: parts);
+    _writeSessionHistoryCache(session?.id, messages);
     state = state.copyWith(messages: messages, clearError: true);
 
     if (session == null || message.id.startsWith('local-')) {

@@ -165,6 +165,7 @@ final apiClientProvider = FutureProvider<AstrBotApiClient?>((ref) async {
     return null;
   }
   final repository = ref.watch(bootstrapProvider).profiles;
+  await repository.warmCredentials(active.id);
   final auth = AstrBotAuthService(profile: active, repository: repository);
   if (!await auth.hasStoredPassword()) {
     return null;

@@ -204,27 +204,30 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     }
 
     final warnings = <String>[];
-    List<ChatConfigProfile> configs = const [];
-    try {
-      configs = await client.fetchConfigProfiles();
-    } catch (error) {
-      if (error is ApiException) {
-        warnings.add('配置方案：${error.message}');
-      } else {
-        warnings.add('配置方案不可用');
-      }
-    }
-
+    final configsFuture = client.fetchConfigProfiles().then<List<ChatConfigProfile>>(
+      (value) {
+        if (value.isNotEmpty) {
+          ChatConfigCatalogCache.writeConfigs(profileId, value);
+        }
+        return value;
+      },
+      onError: (Object error) {
+        if (error is ApiException) {
+          warnings.add('配置方案：${error.message}');
+        } else {
+          warnings.add('配置方案不可用');
+        }
+        return const <ChatConfigProfile>[];
+      },
+    );
+    final results = await Future.wait<Object?>([
+      configsFuture,
+      ref.read(modelCatalogProvider.notifier).ensureLoaded(),
+    ]);
     if (!mounted) {
       return;
     }
-    if (configs.isNotEmpty) {
-      ChatConfigCatalogCache.writeConfigs(profileId, configs);
-    }
-    await ref.read(modelCatalogProvider.notifier).ensureLoaded();
-    if (!mounted) {
-      return;
-    }
+    final configs = results[0] as List<ChatConfigProfile>;
     final catalog = ref.read(modelCatalogProvider);
     var models = catalog.models;
     if (models.isEmpty) {

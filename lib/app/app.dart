@@ -21,8 +21,8 @@ class OhMyAstrBotApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Oh My AstrBot',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: themeMode == ThemeMode.dark ? AppTheme.dark : AppTheme.light,
+      darkTheme: themeMode == ThemeMode.light ? null : AppTheme.dark,
       themeMode: themeMode,
       routerConfig: router,
       locale: const Locale('zh', 'CN'),

@@ -68,6 +68,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _overlayHeld = false;
   bool _pendingInitialNativeFocus = false;
   double _statusBannerHeight = 0;
+  AppColors? _lastSyncedColors;
+  bool? _lastSyncedDark;
+  bool? _lastSyncedChromeActive;
 
   static final RegExp _whitespacePattern = RegExp(r'\s');
 
@@ -192,6 +195,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final colors = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    _lastSyncedColors = colors;
+    _lastSyncedDark = isDark;
     unawaited(_nativeChrome.updateTheme(colors, isDark: isDark));
 
     final profile = ref.read(profilesControllerProvider).active;
@@ -274,6 +279,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     final active = _shouldShowNativeChrome;
+    _lastSyncedChromeActive = active;
     unawaited(
       _nativeChrome.setChromeActive(
         active: active,
@@ -623,7 +629,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     _bootstrapped = true;
     final sessionsNotifier = ref.read(sessionsControllerProvider.notifier);
-    unawaited(sessionsNotifier.refresh(silent: true));
+    unawaited(
+      sessionsNotifier.refresh(silent: true).whenComplete(() {
+        if (mounted) {
+          unawaited(_prefetchChatConfigCatalog());
+        }
+      }),
+    );
 
     String? sessionId;
     try {
@@ -664,7 +676,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _loadDraftIfNeeded();
     chatNotifier.restoreQueueForCurrentSession(coldStart: true);
     _jumpToBottom();
-    unawaited(_prefetchChatConfigCatalog());
     if (mounted) {
       setState(() {});
     }
@@ -1646,13 +1657,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     if (_nativeChromeAttached) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_nativeChromeAttached) {
-          return;
-        }
-        unawaited(_nativeChrome.updateTheme(colors, isDark: isDark));
-        _syncChromeActivation();
-      });
+      final shouldBeActive = _shouldShowNativeChrome;
+      if (!identical(_lastSyncedColors, colors) ||
+          _lastSyncedDark != isDark ||
+          _lastSyncedChromeActive != shouldBeActive) {
+        _lastSyncedColors = colors;
+        _lastSyncedDark = isDark;
+        _lastSyncedChromeActive = shouldBeActive;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_nativeChromeAttached) {
+            return;
+          }
+          unawaited(_nativeChrome.updateTheme(colors, isDark: isDark));
+          _syncChromeActivation();
+        });
+      }
 
       return Scaffold(
         resizeToAvoidBottomInset: false,

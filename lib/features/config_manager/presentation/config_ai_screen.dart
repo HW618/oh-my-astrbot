@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/core/models/capability_status.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/config_manager/domain/config_draft.dart';
 import 'package:oh_my_astrbot/features/config_manager/domain/config_json.dart';
@@ -25,6 +27,36 @@ class ConfigAiScreen extends ConsumerStatefulWidget {
   ConsumerState<ConfigAiScreen> createState() => _ConfigAiScreenState();
 }
 
+Future<Map<String, dynamic>?>? _cachedAiI18nFuture;
+
+Map<String, dynamic>? _decodeAiI18nJson(String raw) {
+  final decoded = jsonDecode(raw);
+  if (decoded is Map<String, dynamic>) {
+    return decoded;
+  }
+  if (decoded is Map) {
+    return Map<String, dynamic>.from(decoded);
+  }
+  return null;
+}
+
+Future<Map<String, dynamic>?> _loadAiI18nCached() {
+  return _cachedAiI18nFuture ??= () async {
+    try {
+      final raw = await rootBundle
+          .loadString('assets/i18n/config-metadata.zh-CN.json');
+      try {
+        return await Isolate.run(() => _decodeAiI18nJson(raw));
+      } catch (_) {
+        return _decodeAiI18nJson(raw);
+      }
+    } catch (_) {
+      _cachedAiI18nFuture = null;
+      return null;
+    }
+  }();
+}
+
 class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
   CapabilityStatus _capability = CapabilityStatus.unknown;
   String? _error;
@@ -35,6 +67,11 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
   final Set<String> _revealed = {};
   String? _saveMessage;
   Map<String, dynamic>? _aiI18n;
+  List<SchemaField> _cachedFields = const [];
+  Map<String, dynamic>? _cachedFieldsMetadata;
+  Map<String, dynamic>? _cachedFieldsI18n;
+  String? _cachedFieldsRuntime;
+  int _loadToken = 0;
 
   @override
   void initState() {
@@ -80,28 +117,40 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
     }
   }
 
-  Future<Map<String, dynamic>?> _loadAiI18n() async {
-    try {
-      final raw = await rootBundle
-          .loadString('assets/i18n/config-metadata.zh-CN.json');
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        return decoded;
-      }
-      if (decoded is Map) {
-        return Map<String, dynamic>.from(decoded);
-      }
-    } catch (_) {}
-    return null;
+  Future<Map<String, dynamic>?> _loadAiI18n() => _loadAiI18nCached();
+
+  List<SchemaField> _fieldsForDraft(ConfigDraft? draft) {
+    if (draft == null) {
+      return const <SchemaField>[];
+    }
+    final metadata = draft.schema.metadata;
+    final runtime = readDotted(draft.draftConfig, 'agent.runtime')?.toString();
+    if (identical(metadata, _cachedFieldsMetadata) &&
+        identical(_aiI18n, _cachedFieldsI18n) &&
+        runtime == _cachedFieldsRuntime) {
+      return _cachedFields;
+    }
+    _cachedFieldsMetadata = metadata;
+    _cachedFieldsI18n = _aiI18n;
+    _cachedFieldsRuntime = runtime;
+    return _cachedFields = fieldsFromAiMetadata(
+      metadata,
+      i18n: _aiI18n,
+      runtime: runtime,
+    );
   }
 
   Future<void> _load({String? profileId}) async {
+    final token = ++_loadToken;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final client = await ref.read(apiClientProvider.future);
+      if (!mounted || token != _loadToken) {
+        return;
+      }
       if (client == null) {
         setState(() {
           _loading = false;
@@ -110,9 +159,36 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
         });
         return;
       }
-      _aiI18n ??= await _loadAiI18n();
-      final profiles = await client.fetchManagedConfigProfiles();
-      final schemaDetail = await client.fetchConfigProfileSchema();
+      final knownId = profileId ?? _selectedId;
+      Object? knownDetailError;
+      final i18nFuture = _aiI18n != null
+          ? Future<Map<String, dynamic>?>.value(_aiI18n)
+          : _loadAiI18n();
+      final profilesFuture = client.fetchManagedConfigProfiles();
+      final schemaFuture = client.fetchConfigProfileSchema();
+      final knownDetailFuture = knownId == null
+          ? Future<ConfigProfileDetail?>.value(null)
+          : client.fetchConfigProfile(knownId).then<ConfigProfileDetail?>(
+              (value) => value,
+              onError: (Object error) {
+                knownDetailError = error;
+                return null;
+              },
+            );
+
+      final results = await Future.wait<Object?>([
+        i18nFuture,
+        profilesFuture,
+        schemaFuture,
+        knownDetailFuture,
+      ]);
+      if (!mounted || token != _loadToken) {
+        return;
+      }
+      _aiI18n = results[0] as Map<String, dynamic>?;
+      final profiles = results[1] as List<ChatConfigProfile>;
+      final schemaDetail = results[2] as ConfigProfileDetail;
+      final knownDetail = results[3] as ConfigProfileDetail?;
       final schema = ConfigSchemaSnapshot(
         config: schemaDetail.config,
         metadata: schemaDetail.metadata,
@@ -125,13 +201,29 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
         });
         return;
       }
-      final selected = profileId ??
-          _selectedId ??
-          profiles
+      final knownStillExists =
+          knownId != null && profiles.any((item) => item.id == knownId);
+      final selected = knownStillExists
+          ? knownId
+          : profiles
               .firstWhere((item) => item.isDefault,
                   orElse: () => profiles.first)
               .id;
-      final detail = await client.fetchConfigProfile(selected);
+      final ConfigProfileDetail detail;
+      if (selected == knownId) {
+        if (knownDetail != null) {
+          detail = knownDetail;
+        } else if (knownDetailError != null) {
+          throw knownDetailError!;
+        } else {
+          detail = await client.fetchConfigProfile(selected);
+        }
+      } else {
+        detail = await client.fetchConfigProfile(selected);
+      }
+      if (!mounted || token != _loadToken) {
+        return;
+      }
       final draft = ConfigDraft.fromLoaded(
         configId: selected,
         currentConfig: detail.config,
@@ -148,7 +240,7 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
         _loading = false;
       });
     } on ApiException catch (error) {
-      if (!mounted) {
+      if (!mounted || token != _loadToken) {
         return;
       }
       setState(() {
@@ -163,7 +255,7 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
                 : capabilityMessage(_capability, detail: error.message));
       });
     } catch (error) {
-      if (!mounted) {
+      if (!mounted || token != _loadToken) {
         return;
       }
       setState(() {
@@ -270,13 +362,15 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
     if (client == null) {
       return;
     }
-    await ref.read(modelCatalogProvider.notifier).ensureLoaded();
-    List<ProviderInfo> providers = const [];
-    try {
-      providers = await client.fetchProviders();
-    } catch (_) {
-      providers = const [];
-    }
+    final providersFuture = client.fetchProviders().then<List<ProviderInfo>>(
+      (value) => value,
+      onError: (Object _) => const <ProviderInfo>[],
+    );
+    final results = await Future.wait<Object?>([
+      ref.read(modelCatalogProvider.notifier).ensureLoaded(),
+      providersFuture,
+    ]);
+    final providers = results[1] as List<ProviderInfo>;
     if (!mounted) {
       return;
     }
@@ -500,14 +594,7 @@ class _ConfigAiScreenState extends ConsumerState<ConfigAiScreen> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final draft = _draft;
-    final fields = draft == null
-        ? const <SchemaField>[]
-        : fieldsFromAiMetadata(
-            draft.schema.metadata,
-            i18n: _aiI18n,
-            runtime:
-                readDotted(draft.draftConfig, 'agent.runtime')?.toString(),
-          );
+    final fields = _fieldsForDraft(draft);
     final canSave = _capability == CapabilityStatus.available &&
         draft != null &&
         draft.isDirty &&

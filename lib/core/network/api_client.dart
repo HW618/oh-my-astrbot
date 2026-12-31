@@ -137,6 +137,10 @@ class AstrBotApiClient {
   final AccessTokenProvider tokenProvider;
   late final Dio _dio;
   String? _workingConfigPath;
+  bool? _cachedPersonaWriteSupport;
+  Future<bool?>? _personaWriteProbeInFlight;
+
+  static final RegExp _trailingSlashesPattern = RegExp(r'/+$');
 
   static Map<String, dynamic> _asMap(Map raw) =>
       raw is Map<String, dynamic> ? raw : Map<String, dynamic>.from(raw);
@@ -863,7 +867,31 @@ class AstrBotApiClient {
   /// with 405) even when POST exists. Falls back to `OPTIONS /personas`.
   /// Returns `true` when write routes are confirmed, `false` when the instance
   /// is demonstrably read-only, and `null` when capability is unknown.
-  Future<bool?> probePersonaWriteSupport() async {
+  Future<bool?> probePersonaWriteSupport() {
+    final cached = _cachedPersonaWriteSupport;
+    if (cached != null) {
+      return Future<bool?>.value(cached);
+    }
+    final pending = _personaWriteProbeInFlight;
+    if (pending != null) {
+      return pending;
+    }
+    late final Future<bool?> future;
+    future = _probePersonaWriteSupportUncached().then((result) {
+      if (result != null) {
+        _cachedPersonaWriteSupport = result;
+      }
+      return result;
+    }).whenComplete(() {
+      if (identical(_personaWriteProbeInFlight, future)) {
+        _personaWriteProbeInFlight = null;
+      }
+    });
+    _personaWriteProbeInFlight = future;
+    return future;
+  }
+
+  Future<bool?> _probePersonaWriteSupportUncached() async {
     final fromSchema = await _probePersonaWriteSupportFromOpenApi();
     if (fromSchema != null) {
       return fromSchema;
@@ -894,7 +922,7 @@ class AstrBotApiClient {
       Map? byId;
       Map? item;
       for (final entry in paths.entries) {
-        final path = entry.key.toString().replaceFirst(RegExp(r'/+$'), '');
+        final path = entry.key.toString().replaceFirst(_trailingSlashesPattern, '');
         final value = entry.value;
         if (value is! Map) {
           continue;
