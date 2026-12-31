@@ -144,5 +144,14 @@ void main() {
       expect(event.type, ChatStreamEventType.meta);
       expect(event.savedMessageId, '44');
     });
+
+    test('treats AstrBot HTTP chat JSON error envelopes as errors', () {
+      final event = map(
+        '{"status":"error","message":"Missing key: session_id or conversation_id"}',
+      );
+      expect(event.type, ChatStreamEventType.error);
+      expect(event.error, contains('session_id'));
+      expect(event.text, isNull);
+    });
   });
 }

@@ -10,6 +10,7 @@
 - SSE 流：`chat_stream.sse`（当前为合成样本，真实抓包待补）
 - 登录：`auth_login.json`
 - 配置：`config_profiles.json`、`personas.json`、`providers.json`
+- v0.3.0 源码契约样本（无真实实例抓包）：`config_profile_schema.json`、`config_profile_detail.json`、`plugin_config.json`
 - 运维：`bots.json`、`bots_stats.json`、`mcp_servers.json`、`plugins.json`、`skills.json`、`im_bots.json`
 
 ## 当前覆盖

@@ -685,7 +685,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                           ),
                           const Spacer(),
                           Text(
-                            'v0.1 · M1',
+                            'v0.3.0',
                             style: AppTheme.mono(
                               size: 9,
                               letterSpacing: 0.5,
@@ -726,9 +726,11 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       _FieldLabel(
                         label: '服务器地址',
                         trailing: Text(
-                          _normalizedUrl().startsWith('http://')
-                              ? 'HTTP'
-                              : 'HTTPS',
+                          _normalizedUrl().isEmpty
+                              ? '未填写'
+                              : (_normalizedUrl().startsWith('http://')
+                                  ? 'HTTP'
+                                  : 'HTTPS'),
                           style: AppTheme.mono(
                             size: 9.5,
                             letterSpacing: 0.6,
@@ -741,13 +743,15 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                         controller: _urlController,
                         hint: 'https://astrbot.example.com',
                         keyboardType: TextInputType.url,
-                        suffix: Text(
-                          isPrivate ? '内网' : '公网',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: colors.subtle,
-                          ),
-                        ),
+                        suffix: _normalizedUrl().isEmpty
+                            ? null
+                            : Text(
+                                isPrivate ? '内网' : '公网',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: colors.subtle,
+                                ),
+                              ),
                       ),
                       const SizedBox(height: 14),
                       _FieldLabel(

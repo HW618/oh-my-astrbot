@@ -153,5 +153,22 @@ void main() {
       expect(parsed.messages, hasLength(1));
       expect(parsed.messages.single.text, 'ok');
     });
+
+    test('keeps an empty assistant reply so a stopped turn can be retried', () {
+      final parsed = ChatHistoryParser.parseSession(
+        {
+          'messages': [
+            {'id': 'u1', 'role': 'user', 'content': '请只回复：收到'},
+            {'id': 'a1', 'role': 'assistant', 'content': ''},
+          ],
+        },
+        fallbackSessionId: 's-empty',
+      );
+
+      expect(parsed.messages, hasLength(2));
+      expect(parsed.messages.last.role, ChatRole.assistant);
+      expect(parsed.messages.last.id, 'a1');
+      expect(parsed.messages.last.text, isEmpty);
+    });
   });
 }

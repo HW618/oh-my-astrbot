@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class ApiException implements Exception {
   ApiException({
     required this.message,
@@ -7,6 +9,7 @@ class ApiException implements Exception {
     this.isTlsError = false,
     this.fingerprint,
     this.host,
+    this.totpRequired = false,
   });
 
   final String message;
@@ -16,6 +19,7 @@ class ApiException implements Exception {
   final bool isTlsError;
   final String? fingerprint;
   final String? host;
+  final bool totpRequired;
 
   bool get isUnauthorized => statusCode == 401;
   bool get isForbidden => statusCode == 403;
@@ -29,8 +33,11 @@ class ApiException implements Exception {
     final message = extractMessage(body);
     if (status == 401) {
       return ApiException(
-        message: message ?? '登录已失效，请重新输入面板密码。',
+        message: totpRequiredFromBody(body)
+            ? (message ?? '该操作需要 TOTP 验证码。')
+            : (message ?? '登录已失效，请重新输入面板密码。'),
         statusCode: status,
+        totpRequired: totpRequiredFromBody(body),
       );
     }
     if (status == 403) {
@@ -41,10 +48,44 @@ class ApiException implements Exception {
         scope: scope,
       );
     }
+    if (status == 524 || status == 522 || status == 504) {
+      return ApiException(
+        message: message ?? '实例响应超时，请稍后重试。',
+        statusCode: status,
+        isNetworkError: true,
+      );
+    }
     return ApiException(
       message: message ?? '请求失败${status != null ? '（HTTP $status）' : ''}',
       statusCode: status,
     );
+  }
+
+  static bool totpRequiredFromBody(dynamic body) {
+    final data = parseEnvelopeData(body);
+    return data?['totp_required'] == true;
+  }
+
+  /// Parses String / Map / nested `data` envelopes the same way as
+  /// [AstrBotAuthService.dataMap].
+  static Map<String, dynamic>? parseEnvelopeData(dynamic body) {
+    dynamic current = body;
+    if (current is String) {
+      try {
+        current = jsonDecode(current);
+      } catch (_) {
+        return null;
+      }
+    }
+    if (current is! Map) {
+      return null;
+    }
+    final map = Map<String, dynamic>.from(current);
+    final data = map['data'];
+    if (data is Map) {
+      return Map<String, dynamic>.from(data);
+    }
+    return map;
   }
 
   static String? extractMessage(dynamic body) {

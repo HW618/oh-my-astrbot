@@ -257,6 +257,19 @@ class DraftRepository {
     all.remove(key);
     await _preferences.setString(_draftsKey, jsonEncode(all));
   }
+
+  Future<void> clearProfile(String profileId) async {
+    final all = _all();
+    final prefix = '$profileId::';
+    final keys = all.keys.where((key) => key.startsWith(prefix)).toList();
+    if (keys.isEmpty) {
+      return;
+    }
+    for (final key in keys) {
+      all.remove(key);
+    }
+    await _preferences.setString(_draftsKey, jsonEncode(all));
+  }
 }
 
 /// Caches the recent session list for instant cold-start rendering.
@@ -302,5 +315,10 @@ class SessionCache {
       _key(profileId),
       jsonEncode(trimmed.map((session) => session.toJson()).toList()),
     );
+  }
+
+  Future<void> clear(String profileId) async {
+    _cache.remove(profileId);
+    await _preferences.remove(_key(profileId));
   }
 }

@@ -12,6 +12,9 @@ import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
 import 'package:oh_my_astrbot/core/network/chat_stream_event.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 import 'package:oh_my_astrbot/core/storage/pending_run_store.dart';
+import 'package:oh_my_astrbot/features/chat/data/queued_prompt_store.dart';
+import 'package:oh_my_astrbot/features/chat/domain/queued_prompt.dart';
+import 'package:oh_my_astrbot/features/persona_model/application/model_catalog.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
 
 /// Outcome of [ChatController.applySelection].
@@ -76,6 +79,11 @@ class ChatState {
     this.interrupted = false,
     this.recoveryPhase = ChatRecoveryPhase.none,
     this.serverRunning = false,
+    this.queue = const [],
+    this.queuePhase = QueuePhase.idle,
+    this.queuePauseReason,
+    this.sendOrigin = SendOrigin.user,
+    this.preparingSend = false,
   });
 
   final List<ChatMessage> messages;
@@ -93,6 +101,13 @@ class ChatState {
 
   /// Whether the server last reported the run as still active.
   final bool serverRunning;
+  final List<QueuedPrompt> queue;
+  final QueuePhase queuePhase;
+  final String? queuePauseReason;
+  final SendOrigin sendOrigin;
+  final bool preparingSend;
+
+  bool get busy => sending || preparingSend;
 
   bool get recovering => recoveryPhase != ChatRecoveryPhase.none;
 
@@ -125,6 +140,12 @@ class ChatState {
     bool? interrupted,
     ChatRecoveryPhase? recoveryPhase,
     bool? serverRunning,
+    List<QueuedPrompt>? queue,
+    QueuePhase? queuePhase,
+    String? queuePauseReason,
+    bool clearQueuePauseReason = false,
+    SendOrigin? sendOrigin,
+    bool? preparingSend,
   }) =>
       ChatState(
         messages: messages ?? this.messages,
@@ -142,6 +163,13 @@ class ChatState {
         interrupted: interrupted ?? this.interrupted,
         recoveryPhase: recoveryPhase ?? this.recoveryPhase,
         serverRunning: serverRunning ?? this.serverRunning,
+        queue: queue ?? this.queue,
+        queuePhase: queuePhase ?? this.queuePhase,
+        queuePauseReason: clearQueuePauseReason
+            ? null
+            : (queuePauseReason ?? this.queuePauseReason),
+        sendOrigin: sendOrigin ?? this.sendOrigin,
+        preparingSend: preparingSend ?? this.preparingSend,
       );
 }
 
@@ -234,18 +262,185 @@ class ChatController extends StateNotifier<ChatState> {
   String get _sessionKey => state.session?.id ?? 'new';
 
   PendingRunStore get _pendingStore => _bootstrap.pendingRuns;
+  QueuedPromptStore get _queueStore => _bootstrap.queuedPrompts;
+
+  bool _preparingSend = false;
+  bool _autoAdvanceAllowed = true;
+  int _sendAttempt = 0;
 
   PendingRun? _pendingRun() {
     final currentProfile = profile;
     if (currentProfile == null) {
       return null;
     }
+    final sessionId = state.session?.id;
+    if (sessionId != null && sessionId.isNotEmpty) {
+      return _pendingStore.read(currentProfile.id, sessionId);
+    }
     return _pendingStore.read(currentProfile.id);
   }
 
   /// The conversation with an unfinished generation, if the last session was
   /// interrupted by a process death or a suspended socket.
-  String? get pendingSessionId => _pendingRun()?.sessionId;
+  String? get pendingSessionId {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return null;
+    }
+    return _pendingStore.read(currentProfile.id)?.sessionId;
+  }
+
+  String get _queueSessionId => state.session?.id ?? 'new';
+
+  void restoreQueueForCurrentSession({
+    bool coldStart = false,
+    String? pauseReason,
+  }) {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return;
+    }
+    final items = _queueStore.read(currentProfile.id, _queueSessionId);
+    if (items.isEmpty) {
+      state = state.copyWith(
+        queue: const [],
+        queuePhase: QueuePhase.idle,
+        clearQueuePauseReason: true,
+      );
+      return;
+    }
+    final shouldPause = coldStart || pauseReason != null;
+    state = state.copyWith(
+      queue: items,
+      queuePhase: shouldPause ? QueuePhase.paused : state.queuePhase,
+      queuePauseReason: coldStart
+          ? '冷启动后队列已暂停，请确认后继续。'
+          : (pauseReason ?? state.queuePauseReason),
+    );
+  }
+
+  Future<void> enqueuePrompt({
+    required String text,
+    required List<AttachmentRef> attachments,
+  }) async {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return;
+    }
+    if (attachments.any((item) => item.id.isEmpty)) {
+      state = state.copyWith(error: '附件尚未上传完成，不能加入队列。');
+      return;
+    }
+    final seq = _queueStore.nextSeq();
+    final item = QueuedPrompt(
+      id: 'q-$seq',
+      profileId: currentProfile.id,
+      sessionId: _queueSessionId,
+      text: text.trim(),
+      attachments: attachments,
+      createdAt: DateTime.now(),
+      seq: seq,
+    );
+    final next = [...state.queue, item]..sort(compareQueuedPrompt);
+    await _queueStore.write(currentProfile.id, _queueSessionId, next);
+    state = state.copyWith(
+      queue: next,
+      queuePhase: state.sending || _preparingSend
+          ? QueuePhase.running
+          : state.queuePhase,
+    );
+  }
+
+  Future<void> updateQueuedPrompt(QueuedPrompt item) async {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return;
+    }
+    final next = [
+      for (final existing in state.queue)
+        if (existing.id == item.id) item else existing,
+    ]..sort(compareQueuedPrompt);
+    await _queueStore.write(currentProfile.id, _queueSessionId, next);
+    state = state.copyWith(queue: next);
+  }
+
+  Future<void> deleteQueuedPrompt(String id) async {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return;
+    }
+    final next = [
+      for (final item in state.queue)
+        if (item.id != id) item,
+    ];
+    await _queueStore.write(currentProfile.id, _queueSessionId, next);
+    state = state.copyWith(
+      queue: next,
+      queuePhase: next.isEmpty ? QueuePhase.idle : state.queuePhase,
+      clearQueuePauseReason: next.isEmpty,
+    );
+  }
+
+  Future<void> pauseQueue(String reason) async {
+    if (state.queue.isEmpty && !state.sending) {
+      state = state.copyWith(
+        queuePhase: QueuePhase.idle,
+        clearQueuePauseReason: true,
+      );
+      return;
+    }
+    state = state.copyWith(
+      queuePhase: QueuePhase.paused,
+      queuePauseReason: reason,
+    );
+  }
+
+  Future<void> continueQueue() async {
+    if (state.queue.isEmpty) {
+      state = state.copyWith(
+        queuePhase: QueuePhase.idle,
+        clearQueuePauseReason: true,
+      );
+      return;
+    }
+    if (_pendingRun() != null || state.recovering) {
+      state = state.copyWith(
+        queuePhase: QueuePhase.paused,
+        queuePauseReason: '请先等待上一轮生成恢复完成。',
+      );
+      return;
+    }
+    if (_isCurrentModelStale()) {
+      state = state.copyWith(
+        error: '当前模型不可用，请重新选择后再继续队列。',
+        queuePhase: QueuePhase.paused,
+        queuePauseReason: '当前模型不可用',
+      );
+      return;
+    }
+    state = state.copyWith(
+      queuePhase: QueuePhase.running,
+      clearQueuePauseReason: true,
+    );
+    await _sendQueueHead();
+  }
+
+  void setAutoAdvanceAllowed(bool allowed) {
+    _autoAdvanceAllowed = allowed;
+  }
+
+  bool _isCurrentModelStale() {
+    final selection = state.selection;
+    if ((selection.modelId == null || selection.modelId!.isEmpty) &&
+        (selection.modelName == null || selection.modelName!.isEmpty)) {
+      return false;
+    }
+    return _ref.read(modelCatalogProvider.notifier).isCurrentModelStale(
+          providerId: selection.providerId,
+          modelId: selection.modelId,
+          modelName: selection.modelName,
+        );
+  }
 
   ChatMessage? _messageById(String? id) {
     if (id == null) {
@@ -279,11 +474,13 @@ class ChatController extends StateNotifier<ChatState> {
     if (ownerId == null || _disposed) {
       return;
     }
-    final pending = _pendingStore.read(ownerId);
+    final sessionId = state.session?.id;
+    final pending = sessionId == null
+        ? _pendingStore.read(ownerId)
+        : _pendingStore.read(ownerId, sessionId);
     if (!state.sending && pending == null) {
       return;
     }
-    final sessionId = state.session?.id;
     final assistantId = _activeAssistantId ?? pending?.assistantId;
     if (sessionId == null || sessionId.isEmpty || assistantId == null) {
       return;
@@ -308,8 +505,8 @@ class ChatController extends StateNotifier<ChatState> {
     if (token != _pendingToken) {
       // The turn finished (or was superseded) while this write was queued.
       // Drop the record only when it is still ours.
-      if (_pendingStore.read(ownerId)?.assistantId == assistantId) {
-        await _pendingStore.clear(ownerId);
+      if (_pendingStore.read(ownerId, sessionId)?.assistantId == assistantId) {
+        await _pendingStore.clear(ownerId, sessionId);
       }
     }
   }
@@ -334,7 +531,11 @@ class ChatController extends StateNotifier<ChatState> {
     if (ownerId == null) {
       return;
     }
-    await _pendingStore.clear(ownerId);
+    final sessionId = state.session?.id;
+    if (sessionId == null || sessionId.isEmpty) {
+      return;
+    }
+    await _pendingStore.clear(ownerId, sessionId);
     _pendingUserText = null;
   }
 
@@ -351,6 +552,14 @@ class ChatController extends StateNotifier<ChatState> {
   Future<void> handleAppPaused() async {
     _backgroundedAt ??= DateTime.now();
     await persistStreamSnapshot();
+    setAutoAdvanceAllowed(false);
+    if (state.queue.isNotEmpty && !state.busy) {
+      unawaited(pauseQueue('应用进入后台，队列已暂停。'));
+    }
+  }
+
+  void handleQueueForeground() {
+    setAutoAdvanceAllowed(true);
   }
 
   void _cancelRecovery() {
@@ -478,7 +687,9 @@ class ChatController extends StateNotifier<ChatState> {
     _pendingUserText = null;
     _personaBindPending = false;
     _boundPersonaConversationId = null;
+    _preparingSend = false;
     state = ChatState(selection: _selectionFromProfile(profile));
+    restoreQueueForCurrentSession(pauseReason: '已切换会话，队列已暂停。');
   }
 
   Future<void> openSession(ChatSession session, {bool force = false}) async {
@@ -510,6 +721,7 @@ class ChatController extends StateNotifier<ChatState> {
       interrupted: false,
       serverRunning: false,
     );
+    restoreQueueForCurrentSession(pauseReason: '已切换会话，队列已暂停。');
 
     final client = await _client();
     if (client == null) {
@@ -528,16 +740,17 @@ class ChatController extends StateNotifier<ChatState> {
       if (!mounted) {
         return;
       }
+      final loaded = _sessionAfterHistoryLoad(session, parsed.session);
       state = state.copyWith(
-        session: parsed.session.copyWith(
-          title: parsed.session.title.isEmpty
-              ? session.displayTitle
-              : parsed.session.title,
-        ),
-        messages: parsed.messages,
+        session: loaded,
+        messages: _messagesAfterHistoryLoad(parsed),
         loading: false,
         clearError: true,
       );
+      _ref.read(sessionsControllerProvider.notifier).upsertSession(loaded);
+      if (!parsed.session.hasCustomTitle && loaded.hasCustomTitle) {
+        unawaited(_persistSessionTitle(loaded.id, loaded.title));
+      }
       // A conversation opened from the drawer can still have a generation the
       // server has not finished; keep syncing it until the answer is saved.
       final pending = _pendingRun();
@@ -571,31 +784,59 @@ class ChatController extends StateNotifier<ChatState> {
   Future<void> send(
     String rawText, {
     List<AttachmentRef> attachments = const [],
+    SendOrigin origin = SendOrigin.user,
+    QueuedPrompt? queued,
   }) async {
     final text = rawText.trim();
     if (text.isEmpty && attachments.isEmpty) {
       return;
     }
-    if (state.sending) {
+    if (state.sending || _preparingSend) {
+      return;
+    }
+    if (origin == SendOrigin.user && _isCurrentModelStale()) {
+      state = state.copyWith(error: '当前模型不可用，请重新选择后再发送。');
       return;
     }
 
+    final sendAttempt = ++_sendAttempt;
+    _preparingSend = true;
+    state = state.copyWith(
+      sendOrigin: origin,
+      preparingSend: true,
+      stopped: false,
+      clearError: true,
+    );
+
     final client = await _client();
+    if (_abortStoppedSend(sendAttempt)) {
+      return;
+    }
     if (client == null) {
-      state = state.copyWith(error: '尚未配置可用的 AstrBot 实例。');
+      _preparingSend = false;
+      state = state.copyWith(
+        preparingSend: false,
+        error: '尚未配置可用的 AstrBot 实例。',
+      );
       return;
     }
 
     final currentProfile = profile;
     if (currentProfile == null) {
-      state = state.copyWith(error: '尚未配置 AstrBot 实例。');
+      _preparingSend = false;
+      state = state.copyWith(
+        preparingSend: false,
+        error: '尚未配置 AstrBot 实例。',
+      );
       return;
     }
 
     // AstrBot's `/chat` route rejects messages without a session, and the
     // dashboard creates one before the first send. Do the same so a brand new
     // conversation no longer fails with "missing key: session_id".
-    await clearDraft();
+    if (origin == SendOrigin.user) {
+      await clearDraft();
+    }
     _cancelRecovery();
     _clearRecoveryHint();
     _autoResumedRuns.clear();
@@ -603,6 +844,9 @@ class ChatController extends StateNotifier<ChatState> {
     // a snapshot from another profile is never touched here.
     _turnProfileId = currentProfile.id;
     await _clearPending();
+    if (_abortStoppedSend(sendAttempt)) {
+      return;
+    }
     final existing = state.session;
     final ChatSession session;
     if (existing != null && existing.id.isNotEmpty) {
@@ -610,10 +854,18 @@ class ChatController extends StateNotifier<ChatState> {
     } else {
       final created = await client.createSession();
       if (!mounted) {
+        _preparingSend = false;
+        return;
+      }
+      if (_abortStoppedSend(sendAttempt)) {
         return;
       }
       if (created == null || created.id.isEmpty) {
-        state = state.copyWith(error: '无法创建新对话，请稍后重试。');
+        _preparingSend = false;
+        state = state.copyWith(
+          preparingSend: false,
+          error: '无法创建新对话，请稍后重试。',
+        );
         return;
       }
       session = created.copyWith(title: '新对话', updatedAt: DateTime.now());
@@ -623,10 +875,24 @@ class ChatController extends StateNotifier<ChatState> {
         clearError: true,
       );
       _ref.read(sessionsControllerProvider.notifier).upsertSession(session);
+      await _queueStore.migrateSession(
+        profileId: currentProfile.id,
+        fromSessionId: 'new',
+        toSessionId: session.id,
+      );
+      restoreQueueForCurrentSession();
     }
 
     // Flush a pending local persona bind now that a conversation id exists.
     if (!await _flushPendingPersona(client, session.id)) {
+      _preparingSend = false;
+      state = state.copyWith(preparingSend: false);
+      if (origin == SendOrigin.queueAuto) {
+        unawaited(pauseQueue('人格绑定失败，队列已暂停。'));
+      }
+      return;
+    }
+    if (_abortStoppedSend(sendAttempt)) {
       return;
     }
 
@@ -664,6 +930,7 @@ class ChatController extends StateNotifier<ChatState> {
     state = state.copyWith(
       messages: [...state.messages, userMessage, assistantMessage],
       sending: true,
+      preparingSend: false,
       clearError: true,
       stopped: false,
       resumable: false,
@@ -671,7 +938,14 @@ class ChatController extends StateNotifier<ChatState> {
       clearRunId: true,
       serverRunning: false,
     );
+    _preparingSend = false;
+    _ensureSession(text);
     await _persistPending(force: true);
+    if (origin == SendOrigin.user &&
+        state.queue.isNotEmpty &&
+        state.queuePhase == QueuePhase.idle) {
+      state = state.copyWith(queuePhase: QueuePhase.running);
+    }
 
     final selection = state.selection;
     final stream = client.streamChat(
@@ -693,6 +967,8 @@ class ChatController extends StateNotifier<ChatState> {
       assistantId: assistantId,
       firstUserText: text,
       profileId: currentProfile.id,
+      queued: queued,
+      placeholderUserId: userId,
     );
   }
 
@@ -702,6 +978,8 @@ class ChatController extends StateNotifier<ChatState> {
     String? firstUserText,
     bool isResume = false,
     String? profileId,
+    QueuedPrompt? queued,
+    String? placeholderUserId,
   }) async {
     _activeAssistantId = assistantId;
     _lastEventAt = DateTime.now();
@@ -710,10 +988,18 @@ class ChatController extends StateNotifier<ChatState> {
     final epoch = _sessionEpoch;
     Object? failure;
     var done = false;
+    var committed = queued == null;
     try {
       await for (final event in stream) {
         if (!mounted || _disposed) {
           break;
+        }
+        if (!committed &&
+            queued != null &&
+            _streamError == null &&
+            event.type != ChatStreamEventType.error) {
+          await _commitQueueHead(queued);
+          committed = true;
         }
         _handleEvent(event);
         if (event.type == ChatStreamEventType.done) {
@@ -743,6 +1029,17 @@ class ChatController extends StateNotifier<ChatState> {
         );
         await _flushPendingPersonaForSession(sessionId, surfaceError: false);
       }
+      return;
+    }
+
+    if (!committed && queued != null) {
+      _rollbackQueuePlaceholders(
+        userId: placeholderUserId,
+        assistantId: assistantId,
+      );
+      state = state.copyWith(sending: false, clearRunId: true);
+      await _clearPending(profileId: profileId);
+      await pauseQueue('队列消息发送失败，已保留队首。');
       return;
     }
 
@@ -786,6 +1083,11 @@ class ChatController extends StateNotifier<ChatState> {
       );
       await _clearPending(profileId: profileId);
       await _flushPendingPersonaIfNeeded();
+      if (queued != null && !committed && _streamError == null) {
+        await _commitQueueHead(queued);
+      }
+      await _reloadHistoryIfReplyMissing();
+      unawaited(_maybeAutoAdvanceQueue());
     } else if (state.stopped) {
       _finishAssistant(stopped: true);
       _clearRecoveryHint();
@@ -814,6 +1116,93 @@ class ChatController extends StateNotifier<ChatState> {
     _ensureSession(firstUserText);
   }
 
+  /// Stops a send that the user cancelled while the conversation was still
+  /// being created. Native chrome maps [ChatState.preparingSend] to the stop
+  /// button, so this race is reachable on the first message of a new chat.
+  bool _abortStoppedSend(int sendAttempt) {
+    if (sendAttempt == _sendAttempt && !state.stopped) {
+      return false;
+    }
+    _preparingSend = false;
+    state = state.copyWith(
+      preparingSend: false,
+      sending: false,
+    );
+    return true;
+  }
+
+  bool _assistantHasVisibleOutput(ChatMessage message) {
+    if (message.text.trim().isNotEmpty ||
+        message.reasoningText.trim().isNotEmpty) {
+      return true;
+    }
+    return message.parts.any(
+      (part) =>
+          part is ErrorPart ||
+          part is ToolCallPart ||
+          part is ArtifactPart ||
+          part is ImagePart,
+    );
+  }
+
+  /// When SSE ends without assistant text, the server may still have saved the
+  /// reply. Reload history so the first turn is not left blank.
+  Future<void> _reloadHistoryIfReplyMissing() async {
+    ChatMessage? assistant;
+    for (var index = state.messages.length - 1; index >= 0; index--) {
+      if (state.messages[index].isAssistant) {
+        assistant = state.messages[index];
+        break;
+      }
+    }
+    if (assistant != null && _assistantHasVisibleOutput(assistant)) {
+      return;
+    }
+    final sessionId = state.session?.id;
+    if (sessionId == null || sessionId.isEmpty) {
+      return;
+    }
+    final client = await _client();
+    if (client == null || !mounted || _disposed) {
+      return;
+    }
+    try {
+      final parsed = await client.getSession(sessionId);
+      if (!mounted || _disposed || state.session?.id != sessionId) {
+        return;
+      }
+      if (!_hasAnswerForLastUser(parsed.messages) && !parsed.isRunning) {
+        return;
+      }
+      if (parsed.isRunning && !_hasAnswerForLastUser(parsed.messages)) {
+        state = state.copyWith(
+          interrupted: true,
+          recoveryPhase: ChatRecoveryPhase.silent,
+          serverRunning: true,
+        );
+        await _recoverSession(sessionId: sessionId);
+        return;
+      }
+      final existing = state.session;
+      state = state.copyWith(
+        session: parsed.session.copyWith(
+          id: parsed.session.id.isEmpty ? existing?.id : parsed.session.id,
+          title: parsed.session.title.trim().isEmpty
+              ? (existing?.title ?? '新对话')
+              : parsed.session.title,
+        ),
+        messages: _messagesAfterHistoryLoad(parsed),
+        loading: false,
+        sending: false,
+        interrupted: false,
+        serverRunning: parsed.isRunning,
+      );
+    } on ApiException {
+      // Keep the local turn; the empty assistant already shows that nothing
+      // arrived on the stream.
+    }
+  }
+
   /// A transport failure can be reconciled with server history. Anything the
   /// server rejected (4xx / business error) is final and must be shown.
   bool _isRecoverable(Object failure) =>
@@ -832,12 +1221,14 @@ class ChatController extends StateNotifier<ChatState> {
     );
     await _clearPending(profileId: profileId);
     await _flushPendingPersonaIfNeeded();
+    unawaited(pauseQueue('当前请求失败，队列已暂停。'));
   }
 
   Future<void> _recoverFromInterruption({bool allowResume = true}) async {
     final sessionId =
         state.session?.id ?? state.conversationId ?? _pendingRun()?.sessionId;
     _startRecoveryHint();
+    unawaited(pauseQueue('连接中断，队列已暂停。'));
     if (allowResume && state.runId != null && !state.sending) {
       if (_autoResumedRuns.add(state.runId!)) {
         if (await resumeRun()) {
@@ -1020,7 +1411,7 @@ class ChatController extends StateNotifier<ChatState> {
       return false;
     }
     final pending = _pendingRun();
-    if (pending == null || state.sending) {
+    if (pending == null || state.sending || _preparingSend || state.preparingSend) {
       return false;
     }
     _cancelRecovery();
@@ -1067,7 +1458,14 @@ class ChatController extends StateNotifier<ChatState> {
     }
     final backgroundedAt = _backgroundedAt;
     _backgroundedAt = null;
-    if (state.sending) {
+    handleQueueForeground();
+    if (!state.busy &&
+        !state.recovering &&
+        state.queuePhase == QueuePhase.running &&
+        state.queue.isNotEmpty) {
+      unawaited(_maybeAutoAdvanceQueue());
+    }
+    if (state.sending || _preparingSend || state.preparingSend) {
       // A short switch can keep the live socket; if the OS already tore it
       // down, _consume sees the error and recovers automatically.
       await _persistPending(force: true);
@@ -1128,7 +1526,7 @@ class ChatController extends StateNotifier<ChatState> {
     if (ownerId == null) {
       return;
     }
-    final existing = _pendingStore.read(ownerId);
+    final existing = _pendingStore.read(ownerId, sessionId);
     final sameSession = existing?.sessionId == sessionId;
     final assistant = _messageById(assistantId);
     final userMessage = _firstUserMessage;
@@ -1616,6 +2014,54 @@ class ChatController extends StateNotifier<ChatState> {
     );
     state = state.copyWith(session: session);
     _ref.read(sessionsControllerProvider.notifier).upsertSession(session);
+    if (shouldReplaceTitle && title != '新对话') {
+      unawaited(_persistSessionTitle(sessionId, title));
+    }
+  }
+
+  ChatSession _sessionAfterHistoryLoad(
+    ChatSession previous,
+    ChatSession parsed,
+  ) {
+    final title = parsed.hasCustomTitle
+        ? parsed.title
+        : (parsed.displayTitle != '未命名对话'
+            ? parsed.displayTitle
+            : previous.displayTitle);
+    final preview = parsed.preview.trim().isNotEmpty
+        ? parsed.preview
+        : previous.preview;
+    return parsed.copyWith(title: title, preview: preview);
+  }
+
+  List<ChatMessage> _messagesAfterHistoryLoad(ParsedSession parsed) {
+    final messages = parsed.messages;
+    if (parsed.isRunning || messages.isEmpty || !messages.last.isUser) {
+      return messages;
+    }
+    final last = messages.last;
+    return [
+      ...messages,
+      ChatMessage(
+        id: '${last.sessionId ?? parsed.session.id}-missing-reply',
+        role: ChatRole.assistant,
+        parts: const [TextPart('')],
+        createdAt: last.createdAt.add(const Duration(milliseconds: 1)),
+        sessionId: last.sessionId ?? parsed.session.id,
+      ),
+    ];
+  }
+
+  Future<void> _persistSessionTitle(String sessionId, String title) async {
+    final client = await _client();
+    if (client == null) {
+      return;
+    }
+    try {
+      await client.renameSession(sessionId, title);
+    } on ApiException {
+      // Keep the local title; the next list refresh merges it back in.
+    }
   }
 
   void clearError() {
@@ -1642,8 +2088,11 @@ class ChatController extends StateNotifier<ChatState> {
     }
     // Mark the turn as stopped before cancelling so the stream teardown never
     // mistakes a user stop for an interruption to recover.
+    _preparingSend = false;
+    _sendAttempt++;
     state = state.copyWith(
       sending: false,
+      preparingSend: false,
       stopped: true,
       resumable: false,
       clearError: true,
@@ -1660,6 +2109,84 @@ class ChatController extends StateNotifier<ChatState> {
         // The SSE listener is already cancelled; a failed stop is non-fatal.
       }
     }
+    await pauseQueue('已停止生成，队列已暂停。');
+  }
+
+  Future<void> _commitQueueHead(QueuedPrompt queued) async {
+    final currentProfile = profile;
+    if (currentProfile == null) {
+      return;
+    }
+    final next = [
+      for (final item in state.queue)
+        if (item.id != queued.id) item,
+    ];
+    await _queueStore.write(currentProfile.id, queued.sessionId, next);
+    if (queued.sessionId != _queueSessionId) {
+      await _queueStore.write(currentProfile.id, _queueSessionId, next);
+    }
+    state = state.copyWith(
+      queue: next,
+      queuePhase: next.isEmpty
+          ? QueuePhase.idle
+          : (state.queuePhase == QueuePhase.paused
+              ? QueuePhase.paused
+              : QueuePhase.running),
+    );
+  }
+
+  void _rollbackQueuePlaceholders({
+    String? userId,
+    required String assistantId,
+  }) {
+    state = state.copyWith(
+      messages: [
+        for (final message in state.messages)
+          if (message.id != userId && message.id != assistantId) message,
+      ],
+    );
+  }
+
+  Future<void> _maybeAutoAdvanceQueue() async {
+    if (!_autoAdvanceAllowed) {
+      if (state.queue.isNotEmpty &&
+          state.queuePhase == QueuePhase.running &&
+          !state.busy) {
+        await pauseQueue('应用进入后台，队列已暂停。');
+      }
+      return;
+    }
+    if (state.queuePhase != QueuePhase.running ||
+        state.queue.isEmpty ||
+        state.sending ||
+        _preparingSend) {
+      if (state.queue.isEmpty) {
+        state = state.copyWith(
+          queuePhase: QueuePhase.idle,
+          clearQueuePauseReason: true,
+        );
+      }
+      return;
+    }
+    await _sendQueueHead();
+  }
+
+  Future<void> _sendQueueHead() async {
+    if (state.queue.isEmpty || state.sending || _preparingSend) {
+      return;
+    }
+    if (_isCurrentModelStale()) {
+      await pauseQueue('当前模型不可用，请重新选择后再继续队列。');
+      state = state.copyWith(error: '当前模型不可用，请重新选择后再发送。');
+      return;
+    }
+    final head = state.queue.first;
+    await send(
+      head.text,
+      attachments: head.attachments,
+      origin: SendOrigin.queueAuto,
+      queued: head,
+    );
   }
 
   /// Reattaches to a live run. Returns whether the attempt could start so an
@@ -1856,8 +2383,7 @@ class ChatController extends StateNotifier<ChatState> {
     }
 
     final personaChanged = personaId != previous.personaId;
-    final hasConversation =
-        conversationId != null && conversationId.isNotEmpty;
+    final hasConversation = conversationId != null && conversationId.isNotEmpty;
 
     // Model/config-only updates must succeed on a brand-new chat (no session
     // yet). Persona rebind is only required when the persona itself changed,

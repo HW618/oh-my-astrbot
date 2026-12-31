@@ -77,6 +77,18 @@ void main() {
             body: Text('ops-stub'),
           ),
         ),
+        GoRoute(
+          path: '/config-manager',
+          builder: (context, state) => const Scaffold(
+            body: Text('config-manager-stub'),
+          ),
+        ),
+        GoRoute(
+          path: '/settings',
+          builder: (context, state) => const Scaffold(
+            body: Text('settings-stub'),
+          ),
+        ),
       ],
     );
 
@@ -102,8 +114,12 @@ void main() {
     final personaY = tester.getTopLeft(find.text('人格管理')).dy;
     final marketY = tester.getTopLeft(find.text('插件市场')).dy;
     final opsY = tester.getTopLeft(find.text('轻运维')).dy;
+    final configY = tester.getTopLeft(find.text('配置管理')).dy;
+    final settingsY = tester.getTopLeft(find.text('设置')).dy;
     expect(personaY, lessThan(marketY));
     expect(marketY, lessThan(opsY));
+    expect(opsY, lessThan(configY));
+    expect(configY, lessThan(settingsY));
 
     await tester.tap(find.text('人格管理'));
     await tester.pumpAndSettle();

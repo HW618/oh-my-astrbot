@@ -663,7 +663,24 @@ class ChatSession {
         messageCount: messageCount ?? this.messageCount,
       );
 
-  String get displayTitle => title.trim().isEmpty ? '未命名对话' : title.trim();
+  String get displayTitle {
+    if (hasCustomTitle) {
+      return title.trim();
+    }
+    final fromPreview = preview.trim();
+    if (fromPreview.isNotEmpty) {
+      return fromPreview;
+    }
+    if (title.trim() == '新对话') {
+      return '新对话';
+    }
+    return '未命名对话';
+  }
+
+  bool get hasCustomTitle {
+    final named = title.trim();
+    return named.isNotEmpty && named != '未命名对话' && named != '新对话';
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -813,6 +830,7 @@ class ChatConfigProfile {
     this.modelName,
     this.description,
     this.isDefault = false,
+    this.path,
   });
 
   final String id;
@@ -820,6 +838,7 @@ class ChatConfigProfile {
   final String? modelName;
   final String? description;
   final bool isDefault;
+  final String? path;
 
   String get subtitle {
     final model = modelName?.trim();
@@ -840,7 +859,10 @@ class ChatConfigProfile {
         description:
             (json['description'] ?? json['desc'] ?? json['prompt_type'])
                 ?.toString(),
-        isDefault: json['is_default'] == true || json['default'] == true,
+        isDefault: json['is_default'] == true ||
+            json['default'] == true ||
+            (json['id']?.toString() == 'default'),
+        path: json['path']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -849,6 +871,7 @@ class ChatConfigProfile {
         if (modelName != null) 'model': modelName,
         if (description != null) 'description': description,
         'is_default': isDefault,
+        if (path != null) 'path': path,
       };
 }
 
@@ -1225,13 +1248,26 @@ class ProviderInfo {
     required this.id,
     required this.name,
     this.sourceId = '',
+    this.providerKey = '',
     this.models = const [],
   });
 
   final String id;
   final String name;
   final String sourceId;
+  final String providerKey;
   final List<ModelInfo> models;
+
+  /// Label used in model lists. Prefer the provider id (`nvidia`) over the
+  /// currently configured `provider · model` pair, which would otherwise repeat
+  /// on every model from that source.
+  String get catalogLabel {
+    final key = providerKey.trim();
+    if (key.isNotEmpty) {
+      return key;
+    }
+    return name;
+  }
 
   factory ProviderInfo.fromJson(Map<String, dynamic> json) {
     final explicitName = (json['name'] ?? json['provider_name'])?.toString();
@@ -1248,6 +1284,7 @@ class ProviderInfo {
       name: name.isEmpty ? 'Provider' : name,
       sourceId:
           (json['provider_source_id'] ?? json['provider_id'] ?? '').toString(),
+      providerKey: (provider ?? json['type'] ?? '').toString(),
       models: (json['models'] as List? ?? const [])
           .whereType<Map>()
           .map((model) => ModelInfo.fromJson(Map<String, dynamic>.from(model)))

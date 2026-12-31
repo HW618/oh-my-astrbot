@@ -1629,6 +1629,466 @@
     }
     [data-theme="dark"] .dialog-actions .primary.danger { color: #1a1917; }
 
+    /* ─── v0.3.0 ───────────────────────────────────────────────── */
+    .nav-divider { height: 1px; margin: 9px 5px; background: var(--line); }
+    .navitem .tag.v030 { background: var(--accent-soft); color: var(--accent-deep); }
+    .insp-v030 { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+
+    .icon-board { padding: 15px 18px 28px; }
+    .icon-hero {
+      position: relative;
+      overflow: hidden;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 86% 12%, rgba(201, 100, 66, 0.18), transparent 32%),
+        linear-gradient(145deg, var(--surface) 20%, var(--surface-soft));
+      box-shadow: var(--shadow-card);
+    }
+    .icon-hero::after {
+      content: "";
+      position: absolute;
+      right: -24px;
+      bottom: -34px;
+      width: 120px;
+      height: 120px;
+      border: 1px solid rgba(201, 100, 66, 0.16);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .icon-hero .overline { color: var(--accent-deep); }
+    .icon-hero h1 {
+      margin-top: 7px;
+      font-family: var(--font-display);
+      font-size: 26px;
+      font-weight: 500;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+    }
+    .icon-hero p {
+      max-width: 250px;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    .icon-hero-row { display: flex; align-items: center; gap: 14px; }
+    .icon-hero-row .copy { flex: 1; min-width: 0; }
+    .icon-hero-mark {
+      width: 98px;
+      height: 98px;
+      flex: 0 0 98px;
+      border-radius: 26px;
+      overflow: hidden;
+      box-shadow: 0 14px 28px rgba(20, 20, 19, 0.14);
+    }
+    .icon-hero-mark svg { display: block; width: 100%; height: 100%; }
+    .icon-section { margin-top: 20px; }
+    .icon-concept-scroll { display: flex; gap: 9px; overflow-x: auto; padding: 2px 1px 5px; scrollbar-width: none; }
+    .icon-concept-scroll::-webkit-scrollbar { display: none; }
+    .icon-concept {
+      position: relative;
+      width: 126px;
+      flex: 0 0 126px;
+      padding: 10px 9px 9px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background: var(--surface);
+      text-align: center;
+    }
+    .icon-concept.selected { border-color: var(--accent); background: var(--accent-faint); box-shadow: 0 0 0 2px var(--accent-faint); }
+    .icon-concept .thumb {
+      display: block;
+      width: 66px;
+      height: 66px;
+      margin: 0 auto 8px;
+      overflow: hidden;
+      border-radius: 18px;
+      background: var(--bg);
+      box-shadow: 0 4px 12px rgba(20, 20, 19, 0.08);
+    }
+    .icon-concept .thumb svg { display: block; width: 100%; height: 100%; }
+    .icon-concept .name { display: block; font-size: 11.5px; font-weight: 650; }
+    .icon-concept .desc { display: block; margin-top: 2px; color: var(--subtle); font-size: 9.5px; line-height: 1.35; }
+    .icon-concept .pick { display: inline-flex; margin-top: 6px; }
+    .icon-preview-card {
+      margin-top: 12px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+    }
+    .icon-preview-top { display: flex; align-items: center; gap: 12px; }
+    .icon-preview-top .icon-hero-mark { width: 64px; height: 64px; flex-basis: 64px; border-radius: 17px; }
+    .icon-preview-top .name { font-size: 13px; font-weight: 650; }
+    .icon-preview-top .meta { margin-top: 2px; color: var(--subtle); font-family: var(--font-mono); font-size: 9px; }
+    .icon-size-row { display: flex; align-items: flex-end; gap: 13px; margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--line); }
+    .icon-size { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--subtle); font-family: var(--font-mono); font-size: 8px; }
+    .icon-size .box { overflow: hidden; border-radius: 22%; background: var(--bg); box-shadow: 0 2px 6px rgba(20, 20, 19, 0.1); }
+    .icon-size .box svg { display: block; width: 100%; height: 100%; }
+    .icon-size.s24 .box { width: 24px; height: 24px; }
+    .icon-size.s48 .box { width: 48px; height: 48px; }
+    .icon-size.s80 .box { width: 80px; height: 80px; }
+    .platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+    .platform-card { padding: 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+    .platform-card .pt { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; }
+    .platform-card .pd { margin-top: 4px; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+    .mono-icon-preview { display: flex; align-items: center; gap: 10px; margin-top: 9px; padding: 10px; border-radius: 13px; background: var(--code-bg); color: var(--code-fg); }
+    .mono-icon-preview .box { width: 38px; height: 38px; flex: 0 0 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.12); }
+    .mono-icon-preview svg { width: 24px; height: 24px; }
+    .mono-icon-preview .mt { font-size: 10.5px; font-weight: 650; }
+    .mono-icon-preview .ms { margin-top: 1px; color: rgba(247, 244, 236, 0.72); font-size: 9px; }
+
+    .config-tabs { padding: 0 18px 12px; }
+    .config-tabs .seg { width: 100%; }
+    .config-body { padding-bottom: 14px; }
+    .config-banner { margin: 0 18px 12px; }
+    .config-profile-strip { display: flex; gap: 8px; padding: 2px 18px 12px; overflow-x: auto; scrollbar-width: none; }
+    .config-profile-strip::-webkit-scrollbar { display: none; }
+    .config-profile {
+      min-width: 128px;
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      text-align: left;
+      flex: 0 0 auto;
+    }
+    .config-profile.selected { border-color: var(--accent); background: var(--accent-faint); box-shadow: inset 0 0 0 1px var(--accent-faint); }
+    .config-profile .cp-name { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 650; }
+    .config-profile .cp-path { display: block; max-width: 190px; margin-top: 2px; color: var(--subtle); font-family: var(--font-mono); font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .config-profile .cp-current { display: none; }
+    .config-profile.selected .cp-current { display: inline-flex; }
+    .config-profile-meta { margin: 0 18px 10px; color: var(--subtle); font-size: 9px; line-height: 1.5; }
+    .config-section { padding: 0 18px; }
+    .config-card {
+      margin-bottom: 10px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+    }
+    .config-card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+    .config-card-head .cc-main { flex: 1; min-width: 0; }
+    .config-card-head .cc-title { font-size: 12.5px; font-weight: 650; }
+    .config-card-head .cc-sub { margin-top: 2px; color: var(--subtle); font-size: 9.5px; line-height: 1.4; }
+    .cfg-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+    .cfg-row:first-child { border-top: 0; padding-top: 0; }
+    .cfg-row:last-child { padding-bottom: 0; }
+    .cfg-row .cfg-main { flex: 1; min-width: 0; }
+    .cfg-row .cfg-name { display: block; font-size: 12px; font-weight: 600; }
+    .cfg-row .cfg-help { display: block; margin-top: 2px; color: var(--subtle); font-size: 9.5px; line-height: 1.4; }
+    .cfg-select {
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--bg);
+    }
+    .cfg-select .value { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cfg-select .ic { color: var(--subtle); }
+    .cfg-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--bg); }
+    .cfg-stepper button { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+    .cfg-stepper button:hover { background: var(--surface-soft); color: var(--ink); }
+    .cfg-stepper .val { min-width: 34px; text-align: center; font-family: var(--font-mono); font-size: 10.5px; }
+    .cfg-textarea {
+      width: 100%;
+      min-height: 70px;
+      resize: none;
+      padding: 10px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      outline: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 11.5px;
+      line-height: 1.55;
+    }
+    .cfg-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-faint); }
+    .cfg-textarea:focus-visible { outline: none; }
+    .cfg-secret {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 42px;
+      padding: 0 7px 0 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--bg);
+    }
+    .cfg-secret .secret-val { flex: 1; min-width: 0; color: var(--ink-2); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; }
+    .cfg-secret .cfg-secret-input {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      padding: 0 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      outline: 0;
+      background: var(--surface);
+      color: var(--ink-2);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .cfg-secret .cfg-secret-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-faint); }
+    .cfg-secret .textbtn { font-size: 10px; padding: 7px; }
+    .cfg-readonly {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .cfg-readonly .ic { flex: 0 0 auto; margin-top: 1px; color: var(--subtle); }
+    .cfg-readonly strong { display: block; color: var(--ink-2); font-size: 10.5px; }
+    .config-savebar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px 15px;
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+      box-shadow: 0 -8px 24px rgba(20, 20, 19, 0.04);
+    }
+    .config-savebar .cs-status { flex: 1; min-width: 0; }
+    .config-savebar .cs-main { display: block; font-size: 10.5px; font-weight: 650; }
+    .config-savebar .cs-sub { display: block; margin-top: 1px; color: var(--subtle); font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .config-savebar .primary { width: auto; min-height: 40px; padding: 9px 14px; font-size: 11.5px; border-radius: 12px; }
+    .config-savebar .secondary { min-height: 40px; padding: 8px 11px; font-size: 10.5px; }
+    .config-savebar .iconbtn { width: 34px; height: 34px; flex-basis: 34px; border: 1px solid var(--line); }
+    .config-footnote { margin: 0 18px; color: var(--subtle); font-size: 9.5px; line-height: 1.55; }
+    .config-form-readonly .cfg-row button,
+    .config-form-readonly .cfg-textarea,
+    .config-form-readonly .cfg-select,
+    .config-form-readonly .cfg-stepper button,
+    .config-form-readonly .cfg-secret .textbtn,
+    .config-form-readonly .cfg-secret-input,
+    .config-form-readonly .switch { pointer-events: none; opacity: 0.58; }
+    .config-empty { padding: 48px 28px 20px; text-align: center; }
+    .config-empty .empty-ic { width: 54px; height: 54px; margin: 0 auto 14px; display: grid; place-items: center; border-radius: 17px; background: var(--accent-soft); color: var(--accent-deep); }
+    .config-empty h3 { font-family: var(--font-display); font-size: 22px; font-weight: 500; }
+    .config-empty p { margin-top: 6px; color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+    .config-picker-list { display: flex; flex-direction: column; gap: 7px; margin-top: 11px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
+    .config-picker-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+      text-align: left;
+    }
+    .config-picker-option:hover { border-color: var(--line-strong); background: var(--surface-soft); }
+    .config-picker-option.selected { border-color: var(--accent); background: var(--accent-faint); }
+    .config-picker-option > span { flex: 1; min-width: 0; display: block; }
+    .config-picker-option strong { display: block; font-size: 12px; font-weight: 650; }
+    .config-picker-option em { display: block; margin-top: 2px; color: var(--subtle); font-size: 9.5px; font-style: normal; }
+    .config-picker-option .ic { flex: 0 0 auto; color: var(--accent); }
+    .plugin-list { display: flex; flex-direction: column; gap: 8px; }
+    .plugin-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface);
+      text-align: left;
+    }
+    .plugin-row:hover { border-color: var(--line-strong); }
+    .plugin-row .pi { width: 35px; height: 35px; flex: 0 0 35px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-soft); color: var(--ink-2); }
+    .plugin-row .pm { flex: 1; min-width: 0; display: block; }
+    .plugin-row .pn { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 650; }
+    .plugin-row .ps { display: block; margin-top: 2px; color: var(--subtle); font-family: var(--font-mono); font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .plugin-row .pd { display: block; margin-top: 2px; color: var(--muted); font-size: 9.5px; }
+
+    .refresh-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 9px 0;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.5;
+    }
+    .refresh-banner .ic { flex: 0 0 auto; margin-top: 1px; }
+    .refresh-banner.ok { color: var(--success); background: var(--success-soft); border-color: transparent; }
+    .refresh-banner.warn { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
+    .refresh-banner.bad { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+    .refresh-banner .rb-main { flex: 1; min-width: 0; }
+    .refresh-banner .rb-title { display: block; font-weight: 650; }
+    .refresh-banner .rb-sub { display: block; margin-top: 1px; opacity: 0.86; }
+    .refresh-banner .textbtn { flex: 0 0 auto; font-size: 10px; padding: 2px 0; }
+    .modelrow.stale { border-color: var(--danger); background: var(--danger-soft); }
+    .modelrow.stale .providerlogo { background: var(--danger); color: var(--bg); }
+    .modelrow .mm .ms.stale { color: var(--danger); }
+    .modelrow .pill { align-self: flex-start; }
+    .modelrow.selected { border-color: var(--accent); background: var(--accent-faint); }
+    .textbtn:disabled { opacity: 0.48; cursor: default; }
+    .optioncard.disabled { opacity: 0.62; cursor: not-allowed; background: var(--surface-soft); }
+    .optioncard.disabled.selected { border-color: var(--line-strong); background: var(--surface-soft); }
+    .optioncard.disabled.selected .radio::after { background: var(--subtle); }
+    .regen-footnote { margin-top: 9px; color: var(--subtle); font-size: 9.5px; line-height: 1.5; }
+    .default-model-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 7px;
+      padding: 9px 10px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 12px;
+      color: var(--ink-2);
+      text-align: left;
+    }
+    .default-model-option .dm { flex: 1; min-width: 0; }
+    .default-model-option .dmt { display: block; font-size: 10.5px; font-weight: 650; }
+    .default-model-option .dms { display: block; margin-top: 1px; color: var(--subtle); font-size: 9px; }
+
+    .more-list { padding: 0 18px 14px; }
+    .more-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 13px 3px;
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+    .more-item:first-child { border-top: 0; }
+    .more-item .mi { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 9px; background: var(--surface-soft); color: var(--ink-2); }
+    .more-item .mm { flex: 1; min-width: 0; }
+    .more-item .mt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+    .more-item .ms { display: block; margin-top: 1px; color: var(--subtle); font-size: 9.5px; }
+    .more-item.danger .mt { color: var(--danger); }
+    .more-item.danger .mi { background: var(--danger-soft); color: var(--danger); }
+
+    .code-input {
+      display: flex;
+      align-items: center;
+      min-height: 48px;
+      margin-top: 11px;
+      padding: 0 13px;
+      border: 1px solid var(--line-strong);
+      border-radius: 13px;
+      background: var(--bg);
+    }
+    .code-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-faint); }
+    .code-input input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 21px;
+      letter-spacing: 0.38em;
+    }
+    .dialog-error { display: none; margin-top: 9px; padding: 9px 10px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-size: 10.5px; line-height: 1.45; }
+    .dialog-error.show { display: block; }
+
+    .queue-panel {
+      margin-bottom: 8px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: 0 5px 16px rgba(20, 20, 19, 0.06);
+    }
+    .queue-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 7px; }
+    .queue-head .qh-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+    .queue-title { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle); }
+    .queue-state { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 9px; }
+    .queue-state.paused { color: var(--warning); }
+    .queue-state.paused .online-dot { background: var(--warning); box-shadow: 0 0 0 2px var(--warning-soft); }
+    .queue-items { border-top: 1px solid var(--line); }
+    .queue-item { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-top: 1px solid var(--line); }
+    .queue-item:first-child { border-top: 0; }
+    .queue-index { width: 19px; height: 19px; flex: 0 0 19px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-soft); color: var(--muted); font-family: var(--font-mono); font-size: 8px; }
+    .queue-item-main { flex: 1; min-width: 0; display: block; }
+    .queue-item-text { display: block; font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-item-meta { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--subtle); font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-item-meta .ic { width: 10px; height: 10px; }
+    .queue-item-actions { display: flex; align-items: center; gap: 1px; flex: 0 0 auto; }
+    .queue-item-actions button { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
+    .queue-item-actions button:hover { background: var(--surface-soft); color: var(--ink-2); }
+    .queue-item-actions button[data-remove-queue-item]:hover { background: var(--danger-soft); color: var(--danger); }
+    .queue-paused {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 9px;
+      border-top: 1px solid var(--line);
+      background: var(--warning-soft);
+      color: var(--warning);
+      font-size: 9.5px;
+      line-height: 1.4;
+    }
+    .queue-paused .qp-copy { flex: 1; min-width: 0; }
+    .queue-paused .textbtn { flex: 0 0 auto; color: var(--warning); font-size: 10px; text-decoration: underline; text-underline-offset: 2px; }
+    .composer.queue-active .quickrow { display: none; }
+    .composer.queue-active { padding-top: 4px; }
+    .upload-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+      padding: 7px 9px;
+      border: 1px dashed var(--line-strong);
+      border-radius: 12px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 9.5px;
+    }
+    .upload-strip .us-main { flex: 1; min-width: 0; }
+    .upload-strip .us-name { display: block; color: var(--ink-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .upload-strip .us-meta { display: block; margin-top: 1px; color: var(--subtle); font-size: 8.5px; }
+    .upload-strip .progress { width: 44px; height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .upload-strip .progress i { display: block; width: 64%; height: 100%; background: var(--accent); border-radius: inherit; }
+    .queuebtn {
+      min-height: 31px;
+      padding: 0 8px;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--ink-2);
+      font-size: 9.5px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    .queuebtn:hover { border-color: var(--accent); color: var(--accent-deep); }
+    .queuebtn:disabled { opacity: 0.46; cursor: not-allowed; }
+    .queuebtn .ic { width: 13px; height: 13px; }
+    .queue-edit-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+    .queue-attachment { display: inline-flex; align-items: center; gap: 5px; padding: 5px 6px 5px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 9.5px; }
+    .queue-attachment button { width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-soft); color: var(--subtle); }
+    .queue-attachment button:hover { background: var(--danger-soft); color: var(--danger); }
+    .queue-add-file { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; padding: 6px 9px; border: 1px dashed var(--line-strong); border-radius: 999px; color: var(--accent-deep); font-size: 10px; font-weight: 650; }
+
     @media (max-width: 980px) {
       body { padding: 12px; }
       .inspector { display: none; }
@@ -1685,6 +2145,7 @@
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M5 19.5h14"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 4v10M8.5 7.5 12 4l3.5 3.5"/><path d="M6 12.5V19h12v-6.5"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7.2 7.2 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.7a7.2 7.2 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7.2 7.2 0 0 0 2 1.2l.4 2.7h4.4l.4-2.7a7.2 7.2 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4.1 12 2.2-6H21"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="5" y="7.5" width="14" height="11" rx="4"/><path d="M12 3.5v4M8.5 12.5h.01M15.5 12.5h.01M9 16h6"/></symbol>
     <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5v4M15 3.5v4M7 7.5h10v3a5 5 0 0 1-10 0v-3ZM12 15.5v5"/></symbol>
@@ -1702,6 +2163,50 @@
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h4l1.5-2h5L16 8.5h4v10H4v-10Z"/><circle cx="12" cy="13.5" r="3"/></symbol>
     <symbol id="i-message" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 4V5Z"/></symbol>
     <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 6.5A2.5 2.5 0 1 0 6.5 9H9V6.5ZM9 15v2.5A2.5 2.5 0 1 1 6.5 15H9ZM15 6.5A2.5 2.5 0 1 1 17.5 9H15V6.5ZM15 15h2.5A2.5 2.5 0 1 1 15 17.5V15ZM9 9h6v6H9V9Z"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M5 6.5h9M5 11.5h7M5 16.5h9"/><path d="M17 8v9M14.5 14.5 17 17l2.5-2.5"/></symbol>
+    <symbol id="i-mascot-a" viewBox="0 0 160 160">
+      <rect width="160" height="160" fill="#FAF9F5"/>
+      <path d="M35 47c0-13 10-23 23-23h44c13 0 23 10 23 23v47c0 13-10 23-23 23H83l-24 20 5-20h-6c-13 0-23-10-23-23V47Z" fill="#C96442"/>
+      <rect x="49" y="49" width="62" height="43" rx="15" fill="#FFF7EF"/>
+      <circle cx="67" cy="69" r="5.5" fill="#312821"/>
+      <circle cx="93" cy="69" r="5.5" fill="#312821"/>
+      <path d="M70 82c6 5 14 5 20 0" fill="none" stroke="#C96442" stroke-width="4" stroke-linecap="round"/>
+      <path d="m121 31 4.5 11.5L137 47l-11.5 4.5L121 63l-4.5-11.5L105 47l11.5-4.5L121 31Z" fill="#E8B866"/>
+    </symbol>
+    <symbol id="i-mascot-b" viewBox="0 0 160 160">
+      <rect width="160" height="160" fill="#FAF9F5"/>
+      <path d="M80 42V26" stroke="#C96442" stroke-width="7" stroke-linecap="round"/>
+      <path d="m80 14 4.3 9.8 10.7 4.2-10.7 4.2L80 42l-4.3-9.8L65 28l10.7-4.2L80 14Z" fill="#E8B866"/>
+      <rect x="32" y="44" width="96" height="86" rx="31" fill="#C96442"/>
+      <rect x="45" y="58" width="70" height="44" rx="19" fill="#FFF7EF"/>
+      <circle cx="65" cy="79" r="6" fill="#312821"/>
+      <circle cx="95" cy="79" r="6" fill="#312821"/>
+      <path d="M67 96c8 6 18 6 26 0" fill="none" stroke="#C96442" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="43" cy="119" r="9" fill="#D97757"/>
+      <circle cx="117" cy="119" r="9" fill="#D97757"/>
+    </symbol>
+    <symbol id="i-mascot-c" viewBox="0 0 160 160">
+      <rect width="160" height="160" fill="#FAF9F5"/>
+      <path d="M34 44c0-13 10-23 23-23h46c13 0 23 10 23 23v48c0 13-10 23-23 23H82l-24 20 5-20h-6c-13 0-23-10-23-23V44Z" fill="#2E2924"/>
+      <circle cx="65" cy="68" r="6.5" fill="#FAF9F5"/>
+      <circle cx="97" cy="68" r="6.5" fill="#FAF9F5"/>
+      <path d="M69 84c7 8 17 8 24 0" fill="none" stroke="#D97757" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="m122 27 5 12 12 5-12 5-5 12-5-12-12-5 12-5 5-12Z" fill="#C96442"/>
+    </symbol>
+    <symbol id="i-mascot-mono" viewBox="0 0 160 160">
+      <defs>
+        <mask id="mascotMonoMask">
+          <rect width="160" height="160" fill="#fff"/>
+          <circle cx="67" cy="69" r="8" fill="#000"/>
+          <circle cx="93" cy="69" r="8" fill="#000"/>
+          <path d="M68 84c8 6 16 6 24 0" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+        </mask>
+      </defs>
+      <g mask="url(#mascotMonoMask)">
+        <path d="M35 47c0-13 10-23 23-23h44c13 0 23 10 23 23v47c0 13-10 23-23 23H83l-24 20 5-20h-6c-13 0-23-10-23-23V47Z" fill="currentColor"/>
+        <path d="m121 31 4.5 11.5L137 47l-11.5 4.5L121 63l-4.5-11.5L105 47l11.5-4.5L121 31Z" fill="currentColor"/>
+      </g>
+    </symbol>
   </svg>
 
   <aside class="inspector">
@@ -1764,6 +2269,37 @@
       </nav>
     </div>
 
+    <div class="insp-section insp-v030">
+      <div class="insp-label">v0.3.0 新界面</div>
+      <nav class="navlist">
+        <button class="navitem" data-nav="app-icon">
+          <svg class="ic"><use href="#i-sparkle"></use></svg>
+          <span class="navcopy"><span class="navtitle">应用图标</span><span class="navdesc">吉祥物概念与平台切图</span></span>
+          <span class="num">10</span>
+        </button>
+        <button class="navitem" data-nav="config-manager">
+          <svg class="ic"><use href="#i-sliders"></use></svg>
+          <span class="navcopy"><span class="navtitle">配置管理</span><span class="navdesc">抽屉入口 · AI / 插件配置</span></span>
+          <span class="tag v030">NEW</span>
+        </button>
+        <button class="navitem" data-nav="configs">
+          <svg class="ic"><use href="#i-settings"></use></svg>
+          <span class="navcopy"><span class="navtitle">AI 配置</span><span class="navdesc">设置子页 · Config Profile</span></span>
+          <span class="tag v030">NEW</span>
+        </button>
+        <button class="navitem" data-nav="model-refresh">
+          <svg class="ic"><use href="#i-refresh"></use></svg>
+          <span class="navcopy"><span class="navtitle">模型刷新</span><span class="navdesc">共享目录 / 部分失败 / 失效</span></span>
+          <span class="tag v030">NEW</span>
+        </button>
+        <button class="navitem" data-nav="queue">
+          <svg class="ic"><use href="#i-queue"></use></svg>
+          <span class="navcopy"><span class="navtitle">本地排队</span><span class="navdesc">FIFO · 附件 · 暂停恢复</span></span>
+          <span class="tag v030">NEW</span>
+        </button>
+      </nav>
+    </div>
+
     <div class="insp-section">
       <div class="insp-label">演示状态</div>
       <div class="insp-actions">
@@ -1799,6 +2335,44 @@
         <button class="mini-btn" data-persona-demo="unknown">未知门控</button>
         <button class="mini-btn" data-persona-demo="empty">空列表</button>
         <button class="mini-btn" data-persona-demo="no-results">无结果</button>
+      </div>
+    </div>
+
+    <div class="insp-section insp-v030">
+      <div class="insp-label">v0.3.0 演示状态</div>
+      <div class="insp-label" style="margin-top:12px">模型刷新</div>
+      <div class="insp-actions">
+        <button class="mini-btn" data-v030-demo="refresh-success">刷新成功</button>
+        <button class="mini-btn" data-v030-demo="refresh-partial">部分失败</button>
+        <button class="mini-btn" data-v030-demo="refresh-failed">刷新失败</button>
+        <button class="mini-btn" data-v030-demo="model-stale">当前模型失效</button>
+        <button class="mini-btn" data-v030-demo="regen">重新生成</button>
+        <button class="mini-btn" data-v030-demo="regen-stale">重新生成 · 失效</button>
+      </div>
+      <div class="insp-label" style="margin-top:12px">配置管理 · 抽屉入口 / 设置 / 轻运维</div>
+      <div class="insp-actions">
+        <button class="mini-btn" data-v030-demo="config-manager">配置管理入口</button>
+        <button class="mini-btn" data-v030-demo="config-ai">AI 配置</button>
+        <button class="mini-btn" data-v030-demo="config-runtime">执行器切换确认</button>
+        <button class="mini-btn" data-v030-demo="config-plugins">插件列表</button>
+        <button class="mini-btn" data-v030-demo="plugin-list-empty">无插件空态</button>
+        <button class="mini-btn" data-v030-demo="plugin-config">插件表单</button>
+        <button class="mini-btn" data-v030-demo="plugin-empty">无可配置项</button>
+        <button class="mini-btn" data-v030-demo="plugin-error">热重载失败</button>
+        <button class="mini-btn" data-v030-demo="config-2fa">TOTP 2FA 示例</button>
+        <button class="mini-btn" data-v030-demo="config-discard">放弃确认</button>
+        <button class="mini-btn" data-v030-demo="config-forbidden">无权限</button>
+        <button class="mini-btn" data-v030-demo="config-unsupported">版本不支持</button>
+        <button class="mini-btn" data-v030-demo="config-unknown">能力未知</button>
+        <button class="mini-btn" data-v030-demo="config-empty">空配置</button>
+      </div>
+      <div class="insp-label" style="margin-top:12px">本地排队</div>
+      <div class="insp-actions">
+        <button class="mini-btn" data-v030-demo="queue-running">运行中</button>
+        <button class="mini-btn" data-v030-demo="queue-paused">队列暂停</button>
+        <button class="mini-btn" data-v030-demo="queue-edit">编辑队列项</button>
+        <button class="mini-btn" data-v030-demo="queue-coldstart">冷启动恢复</button>
+        <button class="mini-btn" data-v030-demo="queue-uploading">附件上传中</button>
       </div>
     </div>
 
@@ -2023,6 +2597,11 @@
                   <span class="ft"><span class="ftt">轻运维</span><span class="fts">4 个服务在线 · 1 个告警</span></span>
                   <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
                 </button>
+                <button class="footrow" onclick="closeDrawer(); go('config-manager')">
+                  <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-sliders"></use></svg></span>
+                  <span class="ft"><span class="ftt">配置管理</span><span class="fts">AI 配置 · 插件配置</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
                 <button class="footrow" onclick="closeDrawer(); go('settings')">
                   <span class="square-icon" style="width:32px;height:32px;flex-basis:32px"><svg class="ic sm"><use href="#i-settings"></use></svg></span>
                   <span class="ft"><span class="ftt">设置</span><span class="fts">Home NAS · v1.0.0</span></span>
@@ -2073,12 +2652,27 @@
                   <button class="chip" data-persona-id="custom">自定义</button>
                 </div>
 
-                <div class="section-label" style="margin-top:16px"><span class="l">模型</span><span class="r">Provider</span></div>
-                <div class="modelrow">
+                <div class="section-label" style="margin-top:16px">
+                  <span class="l">模型</span>
+                  <span style="display:flex;align-items:center;gap:10px">
+                    <button class="textbtn" type="button" data-refresh-models><svg class="ic xs"><use href="#i-refresh"></use></svg>刷新模型</button>
+                    <span class="r">Provider</span>
+                  </span>
+                </div>
+                <div class="refresh-banner" id="selectorRefreshStatus" hidden></div>
+                <div class="modelrow" id="sheetModelRow">
                   <span class="providerlogo">A</span>
-                  <span class="mm"><span class="mt" id="sheetModel">Claude Sonnet 4.5</span><span class="ms">200K 上下文 · 支持 Thinking</span></span>
+                  <span class="mm">
+                    <span class="mt"><span id="sheetModel">Claude Sonnet 4.5</span> <span class="pill bad" id="sheetModelBadge" hidden>不可用</span></span>
+                    <span class="ms" id="sheetModelMeta">200K 上下文 · 支持 Thinking</span>
+                  </span>
                   <button class="textbtn" onclick="toast('打开模型列表（scope: provider）')">更换</button>
                 </div>
+                <button class="default-model-option" type="button" data-clear-model>
+                  <span class="square-icon" style="width:28px;height:28px;flex-basis:28px;border-radius:8px"><svg class="ic xs"><use href="#i-sparkle"></use></svg></span>
+                  <span class="dm"><span class="dmt">默认模型 / 跟随 Config Profile</span><span class="dms">清除临时 provider + model 覆盖</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
                 <div class="notice" style="margin-top:10px">
                   <svg class="ic sm"><use href="#i-sparkle"></use></svg>
                   <span>常规对话通过 Config Profile 切换；重新生成时可临时覆盖 <span class="mono">selected_provider</span> / <span class="mono">selected_model</span>。</span>
@@ -2086,6 +2680,231 @@
               </div>
               <div class="sheet-foot">
                 <button class="primary" data-apply-config>应用配置</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-overlay" id="moreOverlay">
+            <div class="scrim" data-close-more></div>
+            <div class="sheet" aria-label="对话菜单">
+              <div class="sheet-grab"></div>
+              <div class="sheet-head">
+                <h2>对话</h2>
+                <button class="iconbtn" aria-label="关闭" data-close-more><svg class="ic sm"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="sheet-body more-list">
+                <button class="more-item" type="button" data-more-action="new">
+                  <span class="mi"><svg class="ic sm"><use href="#i-plus"></use></svg></span>
+                  <span class="mm"><span class="mt">新建对话</span><span class="ms">从空白会话开始</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+                <button class="more-item" type="button" data-more-action="drawer">
+                  <span class="mi"><svg class="ic sm"><use href="#i-message"></use></svg></span>
+                  <span class="mm"><span class="mt">会话列表</span><span class="ms">搜索、切换与管理历史会话</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+                <button class="more-item" type="button" data-more-action="ops">
+                  <span class="mi"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                  <span class="mm"><span class="mt">轻运维</span><span class="ms">Bot / MCP / 插件 / Skill</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+                <button class="more-item" type="button" data-more-action="settings">
+                  <span class="mi"><svg class="ic sm"><use href="#i-settings"></use></svg></span>
+                  <span class="mm"><span class="mt">设置</span><span class="ms">多实例、主题、安全与偏好</span></span>
+                  <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-overlay" id="regenOverlay">
+            <div class="scrim" data-close-regen></div>
+            <div class="sheet" aria-label="重新生成">
+              <div class="sheet-grab"></div>
+              <div class="sheet-head">
+                <h2>重新生成</h2>
+                <button class="iconbtn" aria-label="关闭" data-close-regen><svg class="ic sm"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="sheet-body">
+                <div style="display:flex;align-items:center;gap:7px;margin-bottom:13px;color:var(--muted);font-size:10.5px">
+                  <i class="online-dot"></i>Home NAS · 默认配置
+                  <span class="pill" style="margin-left:auto">regenerate</span>
+                </div>
+
+                <div class="section-label"><span class="l">重生成方式</span><span class="r">仅本次</span></div>
+                <button class="optioncard selected" id="regenCurrentOption" type="button" data-regen-option="current">
+                  <span class="radio"></span>
+                  <span class="oc">
+                    <span class="ot">当前配置 <span class="pill accent">推荐</span><span class="pill bad" id="regenCurrentBadge" hidden>不可用</span></span>
+                    <span class="os" id="regenCurrentMeta">默认配置 · Claude Sonnet 4.5</span>
+                  </span>
+                </button>
+                <button class="optioncard" type="button" data-regen-option="override">
+                  <span class="radio"></span>
+                  <span class="oc">
+                    <span class="ot">临时覆盖模型</span>
+                    <span class="os">不改变当前 Config Profile 的默认模型</span>
+                  </span>
+                </button>
+
+                <div class="section-label" style="margin-top:16px">
+                  <span class="l">模型目录</span>
+                  <button class="textbtn" type="button" data-refresh-models><svg class="ic xs"><use href="#i-refresh"></use></svg>刷新模型</button>
+                </div>
+                <div class="refresh-banner" id="regenRefreshStatus" hidden></div>
+                <button class="modelrow" type="button" data-regen-model="Claude Opus 4.1" style="width:100%;text-align:left;margin-bottom:7px">
+                  <span class="providerlogo">A</span>
+                  <span class="mm"><span class="mt">Claude Opus 4.1</span><span class="ms">Anthropic · 200K · 可用</span></span>
+                  <span class="pill ok">可用</span>
+                </button>
+                <button class="modelrow" type="button" data-regen-model="GPT-5" style="width:100%;text-align:left;margin-bottom:7px">
+                  <span class="providerlogo">O</span>
+                  <span class="mm"><span class="mt">GPT-5</span><span class="ms">OpenAI · 128K · 可用</span></span>
+                  <span class="pill ok">可用</span>
+                </button>
+                <button class="modelrow" type="button" data-regen-model="Claude Sonnet 4.5 (cached)" style="width:100%;text-align:left">
+                  <span class="providerlogo">A</span>
+                  <span class="mm"><span class="mt">Claude Sonnet 4.5</span><span class="ms">保留自最近一次成功同步 · 来源部分失败</span></span>
+                  <span class="pill warn">缓存</span>
+                </button>
+                <button class="default-model-option" type="button" data-regen-default>
+                  <span class="square-icon" style="width:28px;height:28px;flex-basis:28px;border-radius:8px"><svg class="ic xs"><use href="#i-sparkle"></use></svg></span>
+                  <span class="dm"><span class="dmt">默认模型 / 跟随 Config Profile</span><span class="dms">清除覆盖，重新使用当前配置</span></span>
+                </button>
+                <div class="regen-footnote">刷新只更新模型目录，不重新请求 Config Profile 或 Persona。当前模型失效时，“当前配置”不可用，必须显式选择有效覆盖模型或先重选默认模型。</div>
+              </div>
+              <div class="sheet-foot">
+                <button class="primary" id="regenSubmitBtn" type="button" data-submit-regen>重新生成</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sheet-overlay" id="queueEditOverlay">
+            <div class="scrim" data-close-queue-edit></div>
+            <div class="sheet" aria-label="编辑待发送消息">
+              <div class="sheet-grab"></div>
+              <div class="sheet-head">
+                <h2>编辑待发送消息</h2>
+                <button class="iconbtn" aria-label="关闭" data-close-queue-edit><svg class="ic sm"><use href="#i-close"></use></svg></button>
+              </div>
+              <div class="sheet-body">
+                <div class="notice" style="margin-bottom:11px">
+                  <svg class="ic sm"><use href="#i-queue"></use></svg>
+                  <span>这里只编辑队列项，不会覆盖主输入框里的草稿与附件；保存后保持原队列位置。</span>
+                </div>
+                <div class="field">
+                  <label>消息内容 <span>FIFO 顺序保持不变</span></label>
+                  <textarea class="cfg-textarea" id="queueEditInput" rows="4" aria-label="编辑待发送消息">把 browser MCP 的超时日志也附在巡检报告后面，并标出重连耗时。</textarea>
+                </div>
+                <div class="field">
+                  <label>附件 <span id="queueEditAttachmentNote">已完成上传</span></label>
+                  <div class="queue-edit-attachments" id="queueEditAttachments">
+                    <span class="queue-attachment"><svg class="ic xs"><use href="#i-image"></use></svg>app-1042.png<button type="button" aria-label="移除附件" onclick="this.parentElement.remove()">×</button></span>
+                    <span class="queue-attachment"><svg class="ic xs"><use href="#i-file"></use></svg>browser-timeout.log<button type="button" aria-label="移除附件" onclick="this.parentElement.remove()">×</button></span>
+                  </div>
+                  <button class="queue-add-file" type="button" onclick="toast('选择并上传新附件；上传完成前不能保存编辑')"><svg class="ic xs"><use href="#i-plus"></use></svg>添加附件</button>
+                </div>
+                <div class="notice" style="margin-top:11px">
+                  <svg class="ic sm"><use href="#i-shield"></use></svg>
+                  <span>新附件必须先上传成功取得服务端引用，才能保存到队列项。删除队列项只移除本地记录，不删除已上传附件。</span>
+                </div>
+              </div>
+              <div class="sheet-foot" style="display:flex;gap:8px">
+                <button class="secondary" style="flex:1" type="button" data-close-queue-edit>取消</button>
+                <button class="primary" style="flex:1.4" type="button" data-save-queue-edit>保存修改</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="config2faOverlay">
+            <div class="scrim" data-close-2fa></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-label="受保护的 TOTP 配置需要二次验证">
+                <h3>受保护配置需要二次验证</h3>
+                <p>仅当请求修改 <span class="mono">dashboard.totp.enable / secret / recovery_code_hash</span> 且当前实例已启用 TOTP 时，服务端才返回 <span class="mono">401 + totp_required</span>。AI 配置保存不会触发此步骤。</p>
+                <div class="code-input">
+                  <input id="twoFactorCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6 位动态验证码" />
+                </div>
+                <div class="dialog-error" id="twoFactorError">验证码不正确。本次请求不会触发静默登录，草稿仍然保留，可以修改后重试。</div>
+                <div class="notice" style="margin-top:11px">
+                  <svg class="ic sm"><use href="#i-shield"></use></svg>
+                  <span>使用 <span class="mono">X-2FA-Code</span> 重试；验证码只接受 TOTP code，不接受 recovery code，且不会写入本地存储或日志。</span>
+                </div>
+                <div class="dialog-actions">
+                  <button class="secondary" type="button" data-close-2fa>取消</button>
+                  <button class="primary" type="button" onclick="verifyConfigTwoFactor()">验证并重试</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="configDiscardOverlay">
+            <div class="scrim" data-close-config-discard></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="configDiscardTitle">
+                <h3 id="configDiscardTitle">放弃未保存的修改？</h3>
+                <p id="configDiscardCopy">当前 AI 配置有 1 项未保存的修改。离开 AI 配置页或切换 Profile 前，需要确认是否放弃这些修改。</p>
+                <div class="notice warn" style="margin-top:11px">
+                  <svg class="ic sm"><use href="#i-alert"></use></svg>
+                  <span>放弃后，表单会恢复为最近一次从服务端读取的配置；已保存的内容不受影响。</span>
+                </div>
+                <div class="dialog-actions">
+                  <button class="secondary" type="button" data-close-config-discard>留在当前页</button>
+                  <button class="primary danger" type="button" onclick="confirmConfigDiscard()">放弃并继续</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="configPickerOverlay">
+            <div class="scrim" data-close-config-picker></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="configPickerTitle">
+                <h3 id="configPickerTitle">选择</h3>
+                <div class="config-picker-list" id="configPickerList"></div>
+                <div class="dialog-actions">
+                  <button class="secondary" type="button" data-close-config-picker>取消</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dialog-overlay" id="runtimeChangeOverlay">
+            <div class="scrim" data-close-runtime-change></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="runtimeChangeTitle">
+                <h3 id="runtimeChangeTitle">切换 Agent 执行器？</h3>
+                <p>切换 <span class="mono">agent.runtime</span> 后，会使用新执行器的 <span class="mono">runtime_defaults</span> 重置 <span class="mono">agent.config</span>，当前执行器的模型、工具与高级参数不会保留。</p>
+                <div class="config-picker-list" id="runtimeOptionList">
+                  <button class="config-picker-option selected" type="button" data-runtime-option="astrbot">
+                    <span><strong>内置 Agent</strong><em>astrbot · 默认</em></span>
+                    <svg class="ic sm"><use href="#i-check-circle"></use></svg>
+                  </button>
+                  <button class="config-picker-option" type="button" data-runtime-option="dify">
+                    <span><strong>Dify</strong><em>dify · 连接 Dify 应用</em></span>
+                    <svg class="ic sm"><use href="#i-check-circle"></use></svg>
+                  </button>
+                  <button class="config-picker-option" type="button" data-runtime-option="coze">
+                    <span><strong>Coze</strong><em>coze · 连接 Coze Bot</em></span>
+                    <svg class="ic sm"><use href="#i-check-circle"></use></svg>
+                  </button>
+                  <button class="config-picker-option" type="button" data-runtime-option="dashscope">
+                    <span><strong>阿里云百炼</strong><em>dashscope · 百炼应用</em></span>
+                    <svg class="ic sm"><use href="#i-check-circle"></use></svg>
+                  </button>
+                  <button class="config-picker-option" type="button" data-runtime-option="deerflow">
+                    <span><strong>DeerFlow</strong><em>deerflow · 运行参数</em></span>
+                    <svg class="ic sm"><use href="#i-check-circle"></use></svg>
+                  </button>
+                </div>
+                <label class="checkbox-row" style="margin-top:11px">
+                  <input type="checkbox" id="runtimeChangeAck" />
+                  <span>我了解切换会重置 <span class="mono">agent.config</span>，原执行器参数不会保留。</span>
+                </label>
+                <div class="dialog-actions">
+                  <button class="secondary" type="button" data-close-runtime-change>取消</button>
+                  <button class="primary" type="button" id="runtimeChangeConfirm" onclick="confirmRuntimeChange()" disabled>使用此执行器</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2512,6 +3331,13 @@
 
               <div id="opsPlugin" hidden>
                 <div class="ops-section">
+                  <button class="quick-action" type="button" style="width:100%;margin-top:0" onclick="openConfigPlugins(false, 'ops')">
+                    <span class="qi"><svg class="ic sm"><use href="#i-sliders"></use></svg></span>
+                    <span class="qa"><span class="qat">插件配置</span><span class="qas">读取插件 Schema · 保存后自动热重载 · 独立日志级别</span></span>
+                    <svg class="ic sm" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+                <div class="ops-section">
                   <div class="section-label"><span class="l">已安装插件</span><span class="r">12 启用 · 1 失败</span></div>
                   <div class="settings-card">
                     <div class="listrow" style="padding-left:13px;padding-right:13px">
@@ -2611,6 +3437,27 @@
               </div>
 
               <div class="settings-section">
+                <div class="section-label"><span class="l">配置管理</span><span class="r">AstrBot 4.30.5</span></div>
+                <div class="settings-card">
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="openConfigState('available')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-sliders"></use></svg></span>
+                    <span class="sr-main"><span class="srt">AI 配置</span><span class="srs">Config Profile · 模型、人格、能力与通用设置</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="openConfigPlugins(false, 'settings')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                    <span class="sr-main"><span class="srt">插件配置</span><span class="srs">已安装插件 · 打开轻运维插件配置列表</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="toast('系统配置（/system-config）API 存在但不在 v0.3.0 范围，请在 Web Dashboard 修改')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-shield"></use></svg></span>
+                    <span class="sr-main"><span class="srt">系统与安全</span><span class="srs">TOTP / SSL / 日志 · API 存在，本版主动排除</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section">
                 <div class="section-label"><span class="l">外观</span><span class="r">浅色</span></div>
                 <div class="seg" id="themeSeg" style="margin-bottom:2px">
                   <button data-theme-choice="light">浅色</button>
@@ -2691,6 +3538,564 @@
             </div>
           </section>
 
+          <section class="screen" data-screen="app-icon" data-od-id="screen-app-icon">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回对话" onclick="go('chat')"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">应用图标</span>
+                <span class="s">v0.3.0 · 品牌资源</span>
+              </div>
+              <button class="iconbtn" aria-label="图标资源说明" onclick="toast('概念稿确认后再导出 Android / iOS 切图')"><svg class="ic"><use href="#i-file"></use></svg></button>
+            </header>
+            <div class="screen-body icon-board">
+              <div class="icon-hero">
+                <div class="icon-hero-row">
+                  <div class="copy">
+                    <div class="overline">Oh My AstrBot mascot</div>
+                    <h1>对话气泡里的<br>圆角小机器人</h1>
+                    <p>独立卡通吉祥物，不复用 AstrBot 商标。暖米色与陶土橙延续现有设计令牌，不依赖细线或文字。</p>
+                    <div style="display:flex;gap:6px;margin-top:10px">
+                      <span class="pill accent" id="iconHeroBadge">方案 A · 推荐</span>
+                      <span class="pill">1024 × 1024</span>
+                    </div>
+                  </div>
+                  <div class="icon-hero-mark">
+                    <svg viewBox="0 0 160 160"><use id="iconHeroUse" href="#i-mascot-a"></use></svg>
+                  </div>
+                </div>
+              </div>
+
+              <div class="icon-section">
+                <div class="section-label"><span class="l">概念方向</span><span class="r">2–3 稿先行评审</span></div>
+                <div class="icon-concept-scroll">
+                  <button class="icon-concept selected" type="button" data-icon-concept="i-mascot-a" data-icon-label="方案 A · 推荐" data-icon-name="对话小机器人">
+                    <span class="thumb"><svg viewBox="0 0 160 160"><use href="#i-mascot-a"></use></svg></span>
+                    <span class="name">对话小机器人</span>
+                    <span class="desc">气泡轮廓 · 星芒</span>
+                    <span class="pill accent pick">推荐</span>
+                  </button>
+                  <button class="icon-concept" type="button" data-icon-concept="i-mascot-b" data-icon-label="方案 B · 活泼" data-icon-name="星芒天线机器人">
+                    <span class="thumb"><svg viewBox="0 0 160 160"><use href="#i-mascot-b"></use></svg></span>
+                    <span class="name">星芒天线</span>
+                    <span class="desc">圆角头部 · 更活泼</span>
+                    <span class="pill pick">备选</span>
+                  </button>
+                  <button class="icon-concept" type="button" data-icon-concept="i-mascot-c" data-icon-label="方案 C · 对比更强" data-icon-name="深色气泡脸">
+                    <span class="thumb"><svg viewBox="0 0 160 160"><use href="#i-mascot-c"></use></svg></span>
+                    <span class="name">深色气泡脸</span>
+                    <span class="desc">深炭轮廓 · 小尺寸更醒目</span>
+                    <span class="pill pick">备选</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="icon-preview-card">
+                <div class="icon-preview-top">
+                  <div class="icon-hero-mark"><svg viewBox="0 0 160 160"><use class="mascot-use" href="#i-mascot-a"></use></svg></div>
+                  <div>
+                    <div class="name" id="iconPreviewName">对话小机器人</div>
+                    <div class="meta">无文字 · 无阴影蒙版 · 系统裁切</div>
+                  </div>
+                  <span class="pill ok" style="margin-left:auto">24px 可辨识</span>
+                </div>
+                <div class="icon-size-row">
+                  <div class="icon-size s24"><span class="box"><svg viewBox="0 0 160 160"><use class="mascot-use" href="#i-mascot-a"></use></svg></span>24</div>
+                  <div class="icon-size s48"><span class="box"><svg viewBox="0 0 160 160"><use class="mascot-use" href="#i-mascot-a"></use></svg></span>48</div>
+                  <div class="icon-size s80"><span class="box"><svg viewBox="0 0 160 160"><use class="mascot-use" href="#i-mascot-a"></use></svg></span>80</div>
+                  <div style="margin-left:auto;text-align:right">
+                    <div class="overline">sRGB</div>
+                    <div class="mono" style="margin-top:3px;font-size:9px;color:var(--muted)">iOS 无透明通道</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="icon-section">
+                <div class="section-label"><span class="l">平台资源</span><span class="r">契约 §2</span></div>
+                <div class="platform-grid">
+                  <div class="platform-card">
+                    <div class="pt"><svg class="ic sm"><use href="#i-bot"></use></svg>Android adaptive</div>
+                    <div class="pd">108 × 108 dp 画布，核心图形位于中央 66 × 66 dp 安全区；保留 legacy mipmap。</div>
+                  </div>
+                  <div class="platform-card">
+                    <div class="pt"><svg class="ic sm"><use href="#i-monitor"></use></svg>iOS AppIcon</div>
+                    <div class="pd">1024 × 1024 主图与全尺寸资源，不预烘焙圆角，不含透明通道。</div>
+                  </div>
+                </div>
+                <div class="mono-icon-preview">
+                  <span class="box"><svg viewBox="0 0 160 160"><use href="#i-mascot-mono"></use></svg></span>
+                  <span>
+                    <span class="mt">Android monochrome / themed icon</span>
+                    <span class="ms">仅保留主体轮廓与眼部镂空，不依赖品牌色。</span>
+                  </span>
+                  <span class="pill" style="margin-left:auto">API 33+</span>
+                </div>
+                <div class="notice" style="margin-top:10px">
+                  <svg class="ic sm"><use href="#i-sparkle"></use></svg>
+                  <span>应用内 <span class="mono">AppLogo</span> 暂保留现有星芒标记；待吉祥物方向定稿后，再决定是否同步替换。</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="config-manager" data-od-id="screen-config-manager">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回" onclick="go('chat')"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">配置管理</span>
+                <span class="s"><i class="online-dot"></i>Home NAS · AstrBot 4.30.5</span>
+              </div>
+              <button class="iconbtn" aria-label="刷新配置能力" onclick="reloadConfigCapability()"><svg class="ic"><use href="#i-refresh"></use></svg></button>
+            </header>
+            <div class="screen-body">
+              <div class="settings-section">
+                <div class="section-label"><span class="l">配置入口</span><span class="r">当前实例</span></div>
+                <div class="settings-card">
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="openConfigState('available', 'config-manager')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-sliders"></use></svg></span>
+                    <span class="sr-main"><span class="srt">AI 配置</span><span class="srs">Config Profile · 仅编辑 ai_group 真实字段</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="openConfigPlugins(false, 'config-manager')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-plug"></use></svg></span>
+                    <span class="sr-main"><span class="srt">插件配置</span><span class="srs">已安装插件 · Config Schema、日志级别与热重载</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                  <button class="settings-row" style="width:100%;text-align:left" onclick="toast('系统配置（/system-config）API 存在但不在 v0.3.0 范围，请在 Web Dashboard 修改')">
+                    <span class="sr-icon"><svg class="ic sm"><use href="#i-shield"></use></svg></span>
+                    <span class="sr-main"><span class="srt">系统与安全</span><span class="srs">TOTP / SSL / 日志 · API 存在，本版主动排除</span></span>
+                    <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-section">
+                <div class="section-label"><span class="l">编辑范围</span><span class="r">真实 Schema</span></div>
+                <div class="notice">
+                  <svg class="ic sm"><use href="#i-sliders"></use></svg>
+                  <span>AI 配置提交完整 <span class="mono">config</span> 对象，但只修改 <span class="mono">metadata.ai_group</span> 可达字段；插件配置以 canonical <span class="mono">PUT /plugins/config</span> 保存，日志级别独立生效。</span>
+                </div>
+                <div class="notice" style="margin-top:10px">
+                  <svg class="ic sm"><use href="#i-shield"></use></svg>
+                  <span>普通 AI 保存不触发 2FA；仅受保护 <span class="mono">dashboard.totp.*</span> 路径触发 step-up。Profile CRUD、系统配置、配置路由与插件配置文件 API 真实存在，但 v0.3.0 主动排除。</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="configs" data-od-id="screen-configs">
+            <header class="topbar hairline">
+              <button class="iconbtn" id="configBackBtn" aria-label="返回设置" onclick="leaveConfigAi()"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">AI 配置</span>
+                <span class="s" id="configSourceLabel"><i class="online-dot"></i><span id="configSourceText">设置子页 · Home NAS · AstrBot 4.30.5</span></span>
+              </div>
+              <button class="iconbtn" aria-label="重新读取能力" onclick="reloadConfigCapability()"><svg class="ic"><use href="#i-refresh"></use></svg></button>
+            </header>
+
+            <div class="screen-body config-body">
+              <div class="notice config-banner" id="configCapabilityBanner" hidden>
+                <svg class="ic sm"><use href="#i-shield"></use></svg>
+                <span style="flex:1;min-width:0">
+                  <strong id="configBannerTitle" style="display:block;color:inherit">能力状态</strong>
+                  <span id="configBannerBody"></span>
+                </span>
+                <button class="textbtn" id="configBannerAction" type="button" hidden></button>
+              </div>
+
+              <div id="configAiPanel">
+                <div id="configForm">
+                  <div class="config-profile-strip" id="configProfileStrip">
+                    <button class="config-profile selected" type="button" data-config-profile="默认配置" title="default · data/cmd_config.json">
+                      <span class="cp-name">默认配置 <span class="pill accent cp-current">当前</span></span>
+                      <span class="cp-path">default · data/cmd_config.json</span>
+                    </button>
+                    <button class="config-profile" type="button" data-config-profile="代码助手" title="9c2f6e41-7b3a-4d8e-a1f5-0b6c9d2e4f10 · abconf_9c2f6e41-7b3a-4d8e-a1f5-0b6c9d2e4f10.json">
+                      <span class="cp-name">代码助手 <span class="pill accent cp-current">当前</span></span>
+                      <span class="cp-path">9c2f6e41-... · abconf_9c2f6e41-...json</span>
+                    </button>
+                    <button class="config-profile" type="button" data-config-profile="写作模式" title="4b7d1a92-5e83-4f0c-9a6d-2c8e1f3b7d54 · abconf_4b7d1a92-5e83-4f0c-9a6d-2c8e1f3b7d54.json">
+                      <span class="cp-name">写作模式 <span class="pill accent cp-current">当前</span></span>
+                      <span class="cp-path">4b7d1a92-... · abconf_4b7d1a92-...json</span>
+                    </button>
+                  </div>
+                  <p class="config-profile-meta">列表仅返回 <span class="mono">id / name / path</span>；进入后按 <span class="mono">GET /config-profiles/{id}</span> 读取完整 config，而 schema 中的 config 只是默认模板。</p>
+
+                  <div class="config-section">
+                    <div class="section-label">
+                      <span class="l">AI 配置 · <span id="configProfileName">默认配置</span></span>
+                      <span class="r" id="configDirtyLabel">已同步</span>
+                    </div>
+
+                    <div class="config-card">
+                      <div class="config-card-head">
+                        <span class="square-icon accent"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                        <span class="cc-main">
+                          <span class="cc-title">执行方式</span>
+                          <span class="cc-sub">仅编辑 <span class="mono">metadata.ai_group</span> 可达字段；<span class="mono">agent.runtime</span> 为 <span class="mono">_special: agent_runtime</span>。</span>
+                        </span>
+                        <span class="pill accent" id="configEditBadge">可编辑</span>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">启用 AI 能力</span>
+                          <span class="cfg-help"><span class="mono">provider_settings.enable</span> · 关闭后不调用模型</span>
+                        </span>
+                        <button class="switch on" type="button" aria-label="启用 AI 能力" aria-pressed="true"></button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">Agent 执行器</span>
+                          <span class="cfg-help"><span class="mono">agent.runtime</span> · 切换会重置 <span class="mono">agent.config</span></span>
+                        </span>
+                        <button class="cfg-select" type="button" style="max-width:148px" data-open-runtime-change aria-label="切换 Agent 执行器">
+                          <span class="value" id="runtimeValue">内置 Agent</span>
+                          <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                        </button>
+                      </div>
+                      <div class="notice warn" id="runtimeChangeNotice" hidden style="margin-top:10px">
+                        <svg class="ic sm"><use href="#i-alert"></use></svg>
+                        <span id="runtimeChangeNoticeText"></span>
+                      </div>
+                    </div>
+
+                    <div class="config-card">
+                      <div class="config-card-head">
+                        <span class="square-icon"><svg class="ic sm"><use href="#i-sparkle"></use></svg></span>
+                        <span class="cc-main">
+                          <span class="cc-title">模型</span>
+                          <span class="cc-sub">字段来自 <span class="mono">agent.config.model.*</span>；模型目录由现有 Provider 刷新流程维护。</span>
+                        </span>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">对话模型</span>
+                          <span class="cfg-help"><span class="mono">agent.config.model.provider_id</span> · <span class="mono">select_provider</span></span>
+                        </span>
+                        <button class="cfg-select" type="button" style="max-width:160px" data-open-config-picker="model" aria-label="选择对话模型">
+                          <span class="value" id="cfgModelValue">Claude Sonnet 4.5</span>
+                          <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                        </button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">回退模型</span>
+                          <span class="cfg-help"><span class="mono">agent.config.model.fallback_provider_ids</span> · <span class="mono">select_providers</span></span>
+                        </span>
+                        <button class="cfg-select" type="button" style="max-width:160px" data-open-config-picker="fallback" aria-label="选择回退模型">
+                          <span class="value" id="cfgFallbackValue">GPT-4.1 mini</span>
+                          <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                        </button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">请求重试次数</span>
+                          <span class="cfg-help"><span class="mono">agent.config.model.request_max_retries</span> · 0–5</span>
+                        </span>
+                        <span class="cfg-stepper" aria-label="请求重试次数">
+                          <button type="button" data-cfg-stepper="retries" data-step="-1">−</button>
+                          <span class="val" id="cfgRetriesVal">2</span>
+                          <button type="button" data-cfg-stepper="retries" data-step="1">+</button>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="config-card">
+                      <div class="config-card-head">
+                        <span class="square-icon"><svg class="ic sm"><use href="#i-brain"></use></svg></span>
+                        <span class="cc-main">
+                          <span class="cc-title">人格与能力</span>
+                          <span class="cc-sub"><span class="mono">agent.config.persona.*</span> 与 <span class="mono">provider_settings.*</span>；普通 secret 字段服务端可能返回明文，客户端必须本地遮盖。</span>
+                        </span>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">默认人格</span>
+                          <span class="cfg-help"><span class="mono">agent.config.persona.persona_id</span> · <span class="mono">select_persona</span></span>
+                        </span>
+                        <button class="cfg-select" type="button" style="max-width:148px" data-open-config-picker="persona" aria-label="选择默认人格">
+                          <span class="value" id="cfgPersonaValue">严谨分析师</span>
+                          <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                        </button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">联网搜索</span>
+                          <span class="cfg-help"><span class="mono">provider_settings.web_search</span></span>
+                        </span>
+                        <button class="switch on" type="button" aria-label="联网搜索" aria-pressed="true"></button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">搜索服务</span>
+                          <span class="cfg-help"><span class="mono">provider_settings.websearch_provider</span></span>
+                        </span>
+                        <button class="cfg-select" type="button" style="max-width:132px" data-open-config-picker="websearch" aria-label="选择搜索服务">
+                          <span class="value" id="cfgWebsearchValue">Tavily</span>
+                          <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                        </button>
+                      </div>
+                      <div class="cfg-row" style="display:block">
+                        <div class="cfg-main" style="margin-bottom:7px">
+                          <span class="cfg-name">Tavily API Key</span>
+                          <span class="cfg-help"><span class="mono">provider_settings.websearch_tavily_key</span> · <span class="mono">secret: true</span> list；未修改时保留原值，绝不回写脱敏占位符</span>
+                        </div>
+                        <div class="cfg-secret">
+                          <span class="secret-val" id="cfgSecretVal">••••••••••••••••c2d1</span>
+                          <input class="cfg-secret-input" id="cfgSecretInput" type="text" autocomplete="off" spellcheck="false" aria-label="编辑 Tavily API Key" hidden />
+                          <span style="display:inline-flex;align-items:center;gap:2px;margin-left:auto">
+                            <button class="textbtn" type="button" data-toggle-secret><svg class="ic xs"><use href="#i-eye"></use></svg>查看</button>
+                            <button class="textbtn" type="button" data-edit-secret>编辑</button>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="config-card">
+                      <div class="config-card-head">
+                        <span class="square-icon"><svg class="ic sm"><use href="#i-sliders"></use></svg></span>
+                        <span class="cc-main">
+                          <span class="cc-title">对话与高级</span>
+                          <span class="cc-sub"><span class="mono">provider_settings.streaming_response</span> 与 <span class="mono">agent.config.misc.*</span>；复杂字段保持只读。</span>
+                        </span>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">流式输出</span>
+                          <span class="cfg-help"><span class="mono">provider_settings.streaming_response</span> · 关闭后仍可发送，但不逐块渲染</span>
+                        </span>
+                        <button class="switch on" type="button" aria-label="流式输出" aria-pressed="true"></button>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">最大执行步数</span>
+                          <span class="cfg-help"><span class="mono">agent.config.misc.max_steps</span> · 1–50</span>
+                        </span>
+                        <span class="cfg-stepper" aria-label="最大执行步数">
+                          <button type="button" data-cfg-stepper="maxsteps" data-step="-1">−</button>
+                          <span class="val" id="cfgMaxStepsVal">12</span>
+                          <button type="button" data-cfg-stepper="maxsteps" data-step="1">+</button>
+                        </span>
+                      </div>
+                      <div class="cfg-row">
+                        <span class="cfg-main">
+                          <span class="cfg-name">工具调用超时</span>
+                          <span class="cfg-help"><span class="mono">agent.config.misc.tool_call_timeout</span> · 秒</span>
+                        </span>
+                        <span class="cfg-stepper" aria-label="工具调用超时">
+                          <button type="button" data-cfg-stepper="tooltimeout" data-step="-5">−</button>
+                          <span class="val" id="cfgToolTimeoutVal">60</span>
+                          <button type="button" data-cfg-stepper="tooltimeout" data-step="5">+</button>
+                        </span>
+                      </div>
+                      <div class="cfg-row" style="display:block">
+                        <div class="cfg-main" style="margin-bottom:7px">
+                          <span class="cfg-name">不在此页编辑</span>
+                          <span class="cfg-help"><span class="mono">follow_up_mode</span>、<span class="mono">provider_stt_settings</span>、<span class="mono">provider_tts_settings</span> 等复杂字段</span>
+                        </div>
+                        <div class="cfg-readonly">
+                          <svg class="ic sm"><use href="#i-lock"></use></svg>
+                          <span><strong>请在 Web Dashboard 编辑</strong>这些字段不进入客户端草稿，也不会被保存请求改写。</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="notice warn" id="configSubmitNotice" style="margin-bottom:10px">
+                      <svg class="ic sm"><use href="#i-alert"></use></svg>
+                      <span>保存会提交完整 config 对象本身（不是 <span class="mono">{"config": ...}</span>）。<span class="mono">default</span> Profile 保存时服务端会覆盖 <span class="mono">provider_sources</span> / <span class="mono">provider</span> / <span class="mono">platform</span>；接口无 ETag，若已在 Web Dashboard 修改，请先重新加载。</span>
+                    </div>
+                    <div class="notice" id="configReadonlyNote" hidden>
+                      <svg class="ic sm"><use href="#i-lock"></use></svg>
+                      <span id="configReadonlyText">当前页面已降级为只读，已保留现有草稿。</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="config-empty" id="configEmptyState" hidden>
+                  <div class="empty-ic"><svg class="ic"><use href="#i-settings"></use></svg></div>
+                  <h3>还没有 Config Profile</h3>
+                  <p>当前实例没有返回可编辑的配置方案。v0.3.0 不提供 Profile 创建、重命名、复制或删除；API 存在但主动排除。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-savebar" id="configSavebar">
+              <span class="cs-status">
+                <span class="cs-main" id="configSaveStatus">没有未保存修改</span>
+                <span class="cs-sub">完整 config PUT · 普通 AI 字段不触发 2FA</span>
+              </span>
+              <button class="secondary" type="button" id="configResetBtn" onclick="resetConfigDraft()">重置</button>
+              <button class="primary" type="button" id="configSaveBtn" onclick="saveAiConfig()">保存修改</button>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="config-plugins" data-od-id="screen-config-plugins">
+            <header class="topbar hairline">
+              <button class="iconbtn" id="pluginListBackBtn" aria-label="返回轻运维插件" onclick="leavePluginConfigList()"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t">插件配置</span>
+                <span class="s" id="pluginListSourceLabel"><i class="online-dot"></i><span id="pluginListSourceText">Home NAS · 轻运维 / 插件</span></span>
+              </div>
+              <button class="iconbtn" aria-label="刷新已安装插件" onclick="toast('已读取当前实例的已安装插件')"><svg class="ic"><use href="#i-refresh"></use></svg></button>
+            </header>
+            <div class="screen-body config-body">
+              <div id="pluginListContent">
+                <div class="config-section">
+                  <div class="section-label">
+                    <span class="l">已安装插件</span>
+                    <span class="r">按当前实例按需读取</span>
+                  </div>
+                  <div class="plugin-list">
+                    <button class="plugin-row" type="button" data-open-plugin-config="memory">
+                      <span class="pi"><svg class="ic sm"><use href="#i-brain"></use></svg></span>
+                      <span class="pm">
+                        <span class="pn">长期记忆 <span class="pill ok">已启用</span></span>
+                        <span class="ps">astrbot_plugin_memory</span>
+                        <span class="pd">可配置 · 2 项 · 独立日志级别 · 保存后自动热重载</span>
+                      </span>
+                      <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                    </button>
+                    <button class="plugin-row" type="button" data-open-plugin-config="weather">
+                      <span class="pi"><svg class="ic sm"><use href="#i-globe"></use></svg></span>
+                      <span class="pm">
+                        <span class="pn">天气查询 <span class="pill ok">已启用</span></span>
+                        <span class="ps">astrbot_plugin_weather</span>
+                        <span class="pd">此插件没有可配置项（metadata / config 为 null）</span>
+                      </span>
+                      <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                    </button>
+                    <button class="plugin-row" type="button" data-open-plugin-config="websearch">
+                      <span class="pi"><svg class="ic sm"><use href="#i-search"></use></svg></span>
+                      <span class="pm">
+                        <span class="pn">联网搜索 <span class="pill bad">最近失败</span></span>
+                        <span class="ps">astrbot_plugin_websearch</span>
+                        <span class="pd">可配置 · 2 项 · 上次读取成功</span>
+                      </span>
+                      <svg class="ic xs" style="color:var(--subtle)"><use href="#i-chevron-right"></use></svg>
+                    </button>
+                  </div>
+                  <div class="notice" style="margin-top:12px">
+                    <svg class="ic sm"><use href="#i-shield"></use></svg>
+                    <span>读取：<span class="mono">GET /plugins/config?plugin_id=&lt;apiHandle&gt;</span> 与 <span class="mono">/plugins/config/schema</span>；保存：<span class="mono">PUT /plugins/config</span>，请求体 <span class="mono">{"plugin_id": "&lt;apiHandle&gt;", "config": {...}}</span>。服务端校验并自动热重载，不额外调用重载接口；<span class="mono">/plugins/config-files*</span> API 存在但 v0.3.0 主动排除。</span>
+                  </div>
+                </div>
+              </div>
+              <div class="config-empty" id="pluginListEmptyState" hidden>
+                <div class="empty-ic"><svg class="ic"><use href="#i-plug"></use></svg></div>
+                <h3>还没有已安装插件</h3>
+                <p>当前实例没有返回已安装插件。可前往插件市场安装；本页不提供插件启用、卸载或配置上传入口。</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="screen" data-screen="plugin-config" data-od-id="screen-plugin-config">
+            <header class="topbar hairline">
+              <button class="iconbtn" aria-label="返回插件配置列表" onclick="backToPluginList()"><svg class="ic"><use href="#i-chevron-left"></use></svg></button>
+              <div class="topbar-title">
+                <span class="t" id="pluginConfigTitle">长期记忆</span>
+                <span class="s" id="pluginConfigHandle">astrbot_plugin_memory</span>
+              </div>
+              <button class="iconbtn" aria-label="更多说明" onclick="toast('PUT /plugins/config 由服务端校验并自动热重载')"><svg class="ic"><use href="#i-more"></use></svg></button>
+            </header>
+            <div class="screen-body config-body">
+              <div class="notice danger config-banner" id="pluginErrorBanner" hidden>
+                <svg class="ic sm"><use href="#i-alert"></use></svg>
+                <span><strong style="display:block">已保存但重载失败</strong>服务端返回：插件 <span class="mono" id="pluginErrorPlugin">astrbot_plugin_memory</span> 配置已保存，但重载失败（timeout）。配置已写入；表单保留供调整或再次保存，客户端不标记为已生效，也不额外调用重载接口。</span>
+              </div>
+              <div id="pluginConfigForm">
+                <div class="config-section">
+                  <div class="config-profile selected" style="width:100%;display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                    <span class="square-icon accent"><svg class="ic sm"><use href="#i-brain" id="pluginHeaderIconUse"></use></svg></span>
+                    <span style="flex:1;min-width:0">
+                      <span class="cp-name" id="pluginHeaderName">长期记忆</span>
+                      <span class="cp-path" id="pluginHeaderHandle">API handle · astrbot_plugin_memory</span>
+                    </span>
+                    <span class="pill ok" id="pluginHeaderStatus">已启用</span>
+                  </div>
+
+                  <div class="config-card">
+                    <div class="config-card-head">
+                      <span class="cc-main">
+                        <span class="cc-title" id="pluginFeatureCardTitle">记忆召回</span>
+                        <span class="cc-sub" id="pluginFeatureCardSub">示例插件字段，非 AstrBot 通用结构；按插件 Config Schema 渲染并提交完整插件配置。</span>
+                      </span>
+                      <span class="pill accent">可编辑</span>
+                    </div>
+                    <div class="cfg-row">
+                      <span class="cfg-main">
+                        <span class="cfg-name" id="pluginFeatureSwitchLabel">启用记忆召回</span>
+                        <span class="cfg-help" id="pluginFeatureSwitchHelp">切换后由服务端校验并自动热重载</span>
+                      </span>
+                      <button class="switch on" type="button" aria-label="启用记忆召回" aria-pressed="true" id="pluginFeatureSwitch"></button>
+                    </div>
+                    <div class="cfg-row">
+                      <span class="cfg-main">
+                        <span class="cfg-name" id="pluginCountLabel">召回条数</span>
+                        <span class="cfg-help" id="pluginCountHelp">整数 · 1–20</span>
+                      </span>
+                      <span class="cfg-stepper" aria-label="召回条数">
+                        <button type="button" data-plugin-stepper="-1">−</button>
+                        <span class="val" id="pluginRecallVal">6</span>
+                        <button type="button" data-plugin-stepper="1">+</button>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="config-card">
+                    <div class="config-card-head">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-activity"></use></svg></span>
+                      <span class="cc-main">
+                        <span class="cc-title">日志级别</span>
+                        <span class="cc-sub">独立 API：<span class="mono">PUT /plugins/{plugin_id}/log-level</span>，立即生效，不随配置保存提交。</span>
+                      </span>
+                    </div>
+                    <div class="cfg-row">
+                      <span class="cfg-main">
+                        <span class="cfg-name">插件日志级别</span>
+                        <span class="cfg-help"><span class="mono">null</span> = 跟随全局 · DEBUG / INFO / WARNING / ERROR / CRITICAL</span>
+                      </span>
+                      <button class="cfg-select" type="button" style="max-width:136px" data-open-plugin-loglevel aria-label="选择插件日志级别">
+                        <span class="value" id="pluginLogLevelValue">跟随全局</span>
+                        <svg class="ic xs"><use href="#i-chevron-down"></use></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="config-card">
+                    <div class="config-card-head">
+                      <span class="square-icon"><svg class="ic sm"><use href="#i-file"></use></svg></span>
+                      <span class="cc-main">
+                        <span class="cc-title">配置文件字段</span>
+                        <span class="cc-sub"><span class="mono">/plugins/config-files*</span> API 存在但 v0.3.0 主动排除；文件字段只读。</span>
+                      </span>
+                    </div>
+                    <div class="cfg-readonly">
+                      <svg class="ic sm"><use href="#i-lock"></use></svg>
+                      <span><strong id="pluginFileValue">data/memory.sqlite</strong><span id="pluginFileNote">文件字段保持只读；请前往 Web Dashboard 修改，客户端不调用配置上传或删除接口。</span></span>
+                    </div>
+                  </div>
+
+                  <div class="notice" style="margin-bottom:10px">
+                    <svg class="ic sm"><use href="#i-shield"></use></svg>
+                    <span>保存请求为 <span class="mono">PUT /plugins/config</span>，请求体为 <span class="mono" id="pluginSaveExample">{"plugin_id": "astrbot_plugin_memory", "config": {...}}</span>。服务端校验并自动热重载，客户端不额外调用重载接口。</span>
+                  </div>
+                </div>
+              </div>
+              <div class="config-empty" id="pluginEmptyState" hidden>
+                <div class="empty-ic"><svg class="ic"><use href="#i-plug"></use></svg></div>
+                <h3>此插件没有可配置项</h3>
+                <p>服务端未注册该插件的配置 Schema（<span class="mono">metadata / config</span> 为 null）。这里不显示保存按钮，也不提供文件上传或插件管理入口。</p>
+              </div>
+            </div>
+            <div class="config-savebar" id="pluginSavebar">
+              <span class="cs-status">
+                <span class="cs-main" id="pluginSaveStatus">没有未保存修改</span>
+                <span class="cs-sub" id="pluginSaveSub">完整插件配置 · 服务端自动热重载</span>
+              </span>
+              <button class="secondary" type="button" id="pluginResetBtn" onclick="resetPluginDraft()">重置</button>
+              <button class="primary" type="button" id="pluginSaveBtn" onclick="savePluginConfig()">保存并热重载</button>
+            </div>
+          </section>
+
           <section class="screen" data-screen="chat" data-od-id="screen-chat">
             <header class="topbar">
               <div class="topbar-left">
@@ -2701,7 +4106,7 @@
                 <span class="s"><i class="online-dot"></i><span id="chatModel">Home NAS · Claude Sonnet 4.5</span><svg class="ic xs"><use href="#i-chevron-down"></use></svg></span>
               </button>
               <div class="topbar-right">
-                <button class="iconbtn" aria-label="更多操作" onclick="toast('会话操作：重命名、导出、删除')"><svg class="ic"><use href="#i-more"></use></svg></button>
+                <button class="iconbtn" aria-label="更多操作" data-open-more><svg class="ic"><use href="#i-more"></use></svg></button>
               </div>
             </header>
 
@@ -2721,7 +4126,7 @@
                   </div>
                   <div class="head-actions">
                     <button class="ghostbtn" aria-label="复制回答" onclick="toast('已复制 Markdown')"><svg class="ic sm"><use href="#i-copy"></use></svg></button>
-                    <button class="ghostbtn" aria-label="重新生成" onclick="replayStream()"><svg class="ic sm"><use href="#i-refresh"></use></svg></button>
+                    <button class="ghostbtn" aria-label="重新生成" data-open-regen><svg class="ic sm"><use href="#i-refresh"></use></svg></button>
                   </div>
                 </div>
 
@@ -2806,7 +4211,7 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
                 <div class="assistant-actions">
                   <button onclick="toast('已复制纯文本')"><svg class="ic xs"><use href="#i-copy"></use></svg>复制</button>
-                  <button onclick="replayStream()"><svg class="ic xs"><use href="#i-refresh"></use></svg>重新生成</button>
+                  <button data-open-regen><svg class="ic xs"><use href="#i-refresh"></use></svg>重新生成</button>
                   <button onclick="toast('已打开分享面板')"><svg class="ic xs"><use href="#i-share"></use></svg>分享</button>
                 </div>
 
@@ -2845,16 +4250,65 @@ INFO 10:42:19 browser mcp reconnected</pre>
               </div>
             </div>
 
-            <div class="composer">
+            <div class="composer" id="composerWrap">
               <div class="quickrow">
                 <button class="quickchip" onclick="useSuggestion('解释这次 MCP 超时')">解释异常</button>
                 <button class="quickchip" onclick="useSuggestion('把巡检报告导出为 HTML')">导出报告</button>
                 <button class="quickchip" onclick="useSuggestion('列出需要更新的插件')">检查插件</button>
               </div>
+              <div class="upload-strip" id="uploadStrip" hidden>
+                <svg class="ic sm"><use href="#i-image"></use></svg>
+                <span class="us-main">
+                  <span class="us-name">app-1042.png</span>
+                  <span class="us-meta">上传中 64% · 完成前不能加入队列</span>
+                </span>
+                <span class="progress" aria-hidden="true"><i></i></span>
+              </div>
+              <div class="queue-panel" id="queuePanel" hidden>
+                <div class="queue-head">
+                  <div class="qh-main">
+                    <span class="queue-title">待发送</span>
+                    <span class="pill accent" id="queueCount">2 条</span>
+                  </div>
+                  <span class="queue-state" id="queueState"><i class="online-dot"></i>当前结束后自动发送</span>
+                </div>
+                <div class="queue-paused" id="queuePaused" hidden>
+                  <svg class="ic xs"><use href="#i-alert"></use></svg>
+                  <span class="qp-copy" id="queuePausedText">已停止生成，队列已暂停。</span>
+                  <button class="textbtn" type="button" data-queue-resume>继续队列</button>
+                </div>
+                <div class="queue-items" id="queueItems">
+                  <div class="queue-item" data-queue-item>
+                    <span class="queue-index">1</span>
+                    <span class="queue-item-main">
+                      <span class="queue-item-text">把 browser MCP 的超时日志也附在巡检报告后面，并标出重连耗时。</span>
+                      <span class="queue-item-meta"><svg class="ic"><use href="#i-paperclip"></use></svg>2 个附件 · app-1042.png +1</span>
+                    </span>
+                    <span class="queue-item-actions">
+                      <button type="button" aria-label="编辑队列项" data-edit-queue><svg class="ic xs"><use href="#i-edit"></use></svg></button>
+                      <button type="button" aria-label="删除队列项" data-remove-queue-item><svg class="ic xs"><use href="#i-trash"></use></svg></button>
+                    </span>
+                  </div>
+                  <div class="queue-item" data-queue-item>
+                    <span class="queue-index">2</span>
+                    <span class="queue-item-main">
+                      <span class="queue-item-text">整理一份需要更新的插件清单，排除已停用的条目。</span>
+                      <span class="queue-item-meta"><svg class="ic"><use href="#i-clock"></use></svg>14:35 入队 · 无附件</span>
+                    </span>
+                    <span class="queue-item-actions">
+                      <button type="button" aria-label="编辑队列项" data-edit-queue><svg class="ic xs"><use href="#i-edit"></use></svg></button>
+                      <button type="button" aria-label="删除队列项" data-remove-queue-item><svg class="ic xs"><use href="#i-trash"></use></svg></button>
+                    </span>
+                  </div>
+                </div>
+              </div>
               <div class="composerbox">
                 <button class="attach" aria-label="添加附件" onclick="toast('相册 / 拍照 / 文件')"><svg class="ic"><use href="#i-plus"></use></svg></button>
                 <textarea id="composerInput" rows="1" placeholder="继续追问…" aria-label="输入消息"></textarea>
                 <button class="mic" aria-label="语音输入" onclick="toast('端侧 STT 已就绪')"><svg class="ic"><use href="#i-mic"></use></svg></button>
+                <button class="queuebtn" id="enqueueBtn" type="button" data-enqueue hidden>
+                  <svg class="ic"><use href="#i-queue"></use></svg><span>加入队列</span>
+                </button>
                 <button class="sendbtn stop" id="sendBtn" aria-label="停止生成" onclick="handleSend()">
                   <svg class="ic fill" id="sendIcon"><use href="#i-stop"></use></svg>
                 </button>
@@ -2967,19 +4421,201 @@ INFO 10:42:19 browser mcp reconnected</pre>
     let toastTimer;
     let sendState = "stop";
     let selectedConfig = { name: "默认配置", model: "Claude Sonnet 4.5" };
+    let configCapability = "available";
+    let configProfile = "默认配置";
+    let configDirty = false;
+    let configSecretEditing = false;
+    let runtimeCurrent = "astrbot";
+    let runtimePending = "astrbot";
+    let pluginListEmpty = false;
+    let pluginListOrigin = "ops";
+    let configAiOrigin = "settings";
+    let pluginConfigState = "edit";
+    let pluginConfigKind = "memory";
+    let pluginDirty = false;
+    let modelRefreshDemo = "idle";
+    let regenStale = false;
+    let regenMode = "current";
+    let regenOverrideModel = null;
+    let queueDemoState = "normal";
+    let queueEditItem = null;
+    let configPickerType = null;
+    let pendingConfigDiscardAction = null;
+    let configDiscardBypass = false;
 
-    function go(name, keepHash = false) {
+    const SECRET_PLAIN = "tvly-dev-9f3a7c1b2d4e8f60c2d1";
+    const SECRET_MASK = "••••••••••••••••c2d1";
+
+    const RUNTIME_OPTIONS = {
+      astrbot: "内置 Agent",
+      dify: "Dify",
+      coze: "Coze",
+      dashscope: "阿里云百炼",
+      deerflow: "DeerFlow"
+    };
+
+    const PROFILE_DATA = {
+      "默认配置": {
+        runtime: "astrbot",
+        model: "Claude Sonnet 4.5",
+        fallback: "GPT-4.1 mini",
+        retries: 2,
+        persona: "严谨分析师",
+        webSearch: true,
+        websearchProvider: "Tavily",
+        streaming: true,
+        maxSteps: 12,
+        toolTimeout: 60
+      },
+      "代码助手": {
+        runtime: "astrbot",
+        model: "Claude Sonnet 4.5",
+        fallback: "DeepSeek Reasoner",
+        retries: 3,
+        persona: "代码审查员",
+        webSearch: false,
+        websearchProvider: "Tavily",
+        streaming: true,
+        maxSteps: 20,
+        toolTimeout: 90
+      },
+      "写作模式": {
+        runtime: "astrbot",
+        model: "GPT-4.1 mini",
+        fallback: "不设置",
+        retries: 1,
+        persona: "写作助手",
+        webSearch: false,
+        websearchProvider: "Tavily",
+        streaming: false,
+        maxSteps: 8,
+        toolTimeout: 45
+      }
+    };
+
+    const CONFIG_STEPPERS = {
+      retries: { target: "#cfgRetriesVal", min: 0, max: 5 },
+      maxsteps: { target: "#cfgMaxStepsVal", min: 1, max: 50 },
+      tooltimeout: { target: "#cfgToolTimeoutVal", min: 5, max: 300 }
+    };
+
+    const CONFIG_PICKERS = {
+      model: {
+        title: "选择对话模型",
+        options: [
+          { value: "default:claude-sonnet-4-5", label: "Claude Sonnet 4.5", desc: "default · 当前对话模型" },
+          { value: "openai:gpt-4.1-mini", label: "GPT-4.1 mini", desc: "openai · 快速回退模型" },
+          { value: "deepseek:deepseek-reasoner", label: "DeepSeek Reasoner", desc: "deepseek · 深度推理" }
+        ]
+      },
+      fallback: {
+        title: "选择回退模型",
+        options: [
+          { value: "none", label: "不设置", desc: "clear · fallback_provider_ids = []" },
+          { value: "openai:gpt-4.1-mini", label: "GPT-4.1 mini", desc: "openai · 当前回退模型" },
+          { value: "deepseek:deepseek-reasoner", label: "DeepSeek Reasoner", desc: "deepseek · 深度推理" }
+        ]
+      },
+      persona: {
+        title: "选择默认人格",
+        options: [
+          { value: "default", label: "默认人格", desc: "default · 系统默认" },
+          { value: "strict-analyst", label: "严谨分析师", desc: "系统预设 · 分析" },
+          { value: "code-reviewer", label: "代码审查员", desc: "用户创建 · 代码" },
+          { value: "writer", label: "写作助手", desc: "用户创建 · 写作" }
+        ]
+      },
+      websearch: {
+        title: "选择搜索服务",
+        options: [
+          { value: "tavily", label: "Tavily", desc: "需要 provider_settings.websearch_tavily_key" },
+          { value: "default", label: "内置搜索源", desc: "跟随 AstrBot 默认搜索能力" },
+          { value: "none", label: "关闭联网搜索", desc: "关闭 provider_settings.web_search" }
+        ]
+      },
+      "plugin-log-level": {
+        title: "选择插件日志级别",
+        options: [
+          { value: "global", label: "跟随全局", desc: "null · 使用实例日志级别" },
+          { value: "DEBUG", label: "DEBUG", desc: "最详细" },
+          { value: "INFO", label: "INFO", desc: "默认级别" },
+          { value: "WARNING", label: "WARNING", desc: "仅警告与错误" },
+          { value: "ERROR", label: "ERROR", desc: "仅错误" },
+          { value: "CRITICAL", label: "CRITICAL", desc: "仅严重错误" }
+        ]
+      }
+    };
+
+    const PLUGIN_PRESETS = {
+      memory: {
+        title: "长期记忆",
+        handle: "astrbot_plugin_memory",
+        icon: "#i-brain",
+        featureTitle: "记忆召回",
+        featureSwitchLabel: "启用记忆召回",
+        featureSwitchHelp: "切换后由服务端校验并自动热重载",
+        countLabel: "召回条数",
+        countHelp: "整数 · 1–20",
+        count: 6,
+        fileValue: "data/memory.sqlite"
+      },
+      websearch: {
+        title: "联网搜索",
+        handle: "astrbot_plugin_websearch",
+        icon: "#i-search",
+        featureTitle: "搜索缓存",
+        featureSwitchLabel: "启用搜索结果缓存",
+        featureSwitchHelp: "按插件 Config Schema 渲染，切换后自动热重载",
+        countLabel: "缓存条数",
+        countHelp: "整数 · 1–50",
+        count: 12,
+        fileValue: "data/websearch_cache.json"
+      },
+      weather: {
+        title: "天气查询",
+        handle: "astrbot_plugin_weather",
+        icon: "#i-globe"
+      }
+    };
+
+    function navTargetFor(name) {
+      if (name.startsWith("persona-")) return "personas";
+      if (name.startsWith("config-plugins") || name.startsWith("plugin-")) return "ops";
+      if (name === "config-manager") return "config-manager";
+      if (name === "configs" || name.startsWith("config-")) return "settings";
+      if (name.startsWith("model-") || name.startsWith("regen")) return "model-refresh";
+      if (name.startsWith("queue")) return "queue";
+      return name;
+    }
+
+    function setNavActive(name) {
+      navItems.forEach((item) => item.classList.toggle("active", item.dataset.nav === name));
+    }
+
+    function go(name, keepHash = false, navOverride = null) {
+      if (!configDiscardBypass && isConfigDraftDirty() && name !== activeScreenName()) {
+        openConfigDiscardDialog(() => go(name, keepHash, navOverride));
+        return false;
+      }
+      closeConfigDiscardDialog();
+      closeConfigPicker();
+      closeRuntimeChange();
       closeDrawer();
       closeSelector();
       closeCert();
       closeIm();
       closePersonaModals();
+      closeMore();
+      closeRegen();
+      closeQueueEdit();
+      closeConfigTwoFactor();
       screens.forEach((screen) => screen.classList.toggle("active", screen.dataset.screen === name));
-      const navTarget = name.startsWith("persona-") ? "personas" : name;
-      navItems.forEach((item) => item.classList.toggle("active", item.dataset.nav === navTarget));
+      setNavActive(navOverride || navTargetFor(name));
+      if (name === "chat" && !navOverride) resetQueueDemo();
       if (!keepHash && window.location.hash.slice(1) !== name) {
         try { history.replaceState(null, "", "#" + name); } catch (_) {}
       }
+      return true;
     }
 
     function toast(message) {
@@ -3038,6 +4674,1043 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
     function closeIm() {
       $("#imOverlay")?.classList.remove("open");
+    }
+
+    function openMore() {
+      closeSelector();
+      closeRegen();
+      $("#moreOverlay")?.classList.add("open");
+    }
+
+    function closeMore() {
+      $("#moreOverlay")?.classList.remove("open");
+    }
+
+    function openRegen(stale = false) {
+      closeSelector();
+      closeMore();
+      const effectiveStale = stale || modelRefreshDemo === "stale";
+      regenStale = effectiveStale;
+      regenMode = effectiveStale ? "override" : "current";
+      regenOverrideModel = null;
+      setModelRefreshDemo(effectiveStale ? "stale" : modelRefreshDemo, "regen");
+      renderRegenSelection();
+      $("#regenOverlay")?.classList.add("open");
+    }
+
+    function closeRegen() {
+      $("#regenOverlay")?.classList.remove("open");
+    }
+
+    function openQueueEdit(item = null) {
+      queueEditItem = item || $("#queueItems [data-queue-item]");
+      const input = $("#queueEditInput");
+      const text = queueEditItem?.querySelector(".queue-item-text")?.textContent || "";
+      if (input && text) input.value = text;
+      const meta = queueEditItem?.querySelector(".queue-item-meta")?.textContent || "";
+      const hasAttachments = !meta.includes("无附件");
+      $("#queueEditAttachments")?.toggleAttribute("hidden", !hasAttachments);
+      const note = $("#queueEditAttachmentNote");
+      if (note) note.textContent = hasAttachments ? "已完成上传" : "暂无附件";
+      $("#queueEditOverlay")?.classList.add("open");
+      setTimeout(() => $("#queueEditInput")?.focus({ preventScroll: true }), 120);
+    }
+
+    function closeQueueEdit() {
+      $("#queueEditOverlay")?.classList.remove("open");
+    }
+
+    function openConfigTwoFactor(withError = false) {
+      if (configCapability !== "available") {
+        toast("当前配置为只读，不能提交保存");
+        return;
+      }
+      const error = $("#twoFactorError");
+      const input = $("#twoFactorCode");
+      if (input) input.value = "";
+      error?.classList.toggle("show", withError);
+      $("#config2faOverlay")?.classList.add("open");
+      setTimeout(() => input?.focus({ preventScroll: true }), 140);
+    }
+
+    function closeConfigTwoFactor() {
+      $("#config2faOverlay")?.classList.remove("open");
+    }
+
+    function activeScreenName() {
+      return $(".screen.active")?.dataset.screen || "";
+    }
+
+    function isConfigDraftDirty() {
+      const active = activeScreenName();
+      if (active === "configs") return configDirty;
+      if (active === "plugin-config") return pluginDirty;
+      return false;
+    }
+
+    function openConfigDiscardDialog(action) {
+      pendingConfigDiscardAction = action;
+      const copy = $("#configDiscardCopy");
+      if (copy) {
+        copy.textContent = activeScreenName() === "plugin-config"
+          ? "当前插件配置有未保存的修改。离开插件配置页前，需要确认是否放弃这些修改。"
+          : "当前 AI 配置有 1 项未保存的修改。离开 AI 配置页或切换 Profile 前，需要确认是否放弃这些修改。";
+      }
+      $("#configDiscardOverlay")?.classList.add("open");
+    }
+
+    function closeConfigDiscardDialog() {
+      $("#configDiscardOverlay")?.classList.remove("open");
+      pendingConfigDiscardAction = null;
+    }
+
+    function setSwitchState(element, on) {
+      if (!element) return;
+      element.classList.toggle("on", Boolean(on));
+      element.setAttribute("aria-pressed", String(Boolean(on)));
+    }
+
+    function applyProfileDefaults(profileName) {
+      const data = PROFILE_DATA[profileName] || PROFILE_DATA["默认配置"];
+      configProfile = PROFILE_DATA[profileName] ? profileName : "默认配置";
+      $$("#configProfileStrip [data-config-profile]").forEach((item) => {
+        item.classList.toggle("selected", item.dataset.configProfile === configProfile);
+      });
+      const name = $("#configProfileName");
+      if (name) name.textContent = configProfile;
+      const aiSwitch = $('#configForm .switch[aria-label="启用 AI 能力"]');
+      setSwitchState(aiSwitch, true);
+      runtimeCurrent = data.runtime;
+      const runtimeValue = $("#runtimeValue");
+      if (runtimeValue) runtimeValue.textContent = RUNTIME_OPTIONS[data.runtime] || data.runtime;
+      $("#runtimeChangeNotice")?.setAttribute("hidden", "");
+      const model = $("#cfgModelValue");
+      if (model) model.textContent = data.model;
+      const fallback = $("#cfgFallbackValue");
+      if (fallback) fallback.textContent = data.fallback;
+      const retries = $("#cfgRetriesVal");
+      if (retries) retries.textContent = String(data.retries);
+      const persona = $("#cfgPersonaValue");
+      if (persona) persona.textContent = data.persona;
+      setSwitchState($('#configForm .switch[aria-label="联网搜索"]'), data.webSearch);
+      const websearch = $("#cfgWebsearchValue");
+      if (websearch) websearch.textContent = data.websearchProvider;
+      setSwitchState($('#configForm .switch[aria-label="流式输出"]'), data.streaming);
+      const maxSteps = $("#cfgMaxStepsVal");
+      if (maxSteps) maxSteps.textContent = String(data.maxSteps);
+      const timeout = $("#cfgToolTimeoutVal");
+      if (timeout) timeout.textContent = String(data.toolTimeout);
+    }
+
+    function restoreConfigDraftValues() {
+      configDirty = false;
+      applyProfileDefaults(configProfile);
+      configSecretEditing = false;
+      const secret = $("#cfgSecretVal");
+      const secretInput = $("#cfgSecretInput");
+      if (secret) {
+        secret.textContent = SECRET_MASK;
+        secret.hidden = false;
+      }
+      if (secretInput) {
+        secretInput.value = SECRET_PLAIN;
+        secretInput.hidden = true;
+      }
+      const secretButton = $("[data-toggle-secret]");
+      if (secretButton) {
+        secretButton.dataset.revealed = "false";
+        secretButton.innerHTML = '<svg class="ic xs"><use href="#i-eye"></use></svg>查看';
+      }
+      const editButton = $("[data-edit-secret]");
+      if (editButton) editButton.textContent = "编辑";
+      updateConfigSavebar();
+    }
+
+    function confirmConfigDiscard() {
+      const action = pendingConfigDiscardAction;
+      pendingConfigDiscardAction = null;
+      $("#configDiscardOverlay")?.classList.remove("open");
+      if (activeScreenName() === "plugin-config") restorePluginDraftValues();
+      else restoreConfigDraftValues();
+      configDiscardBypass = true;
+      try {
+        if (typeof action === "function") action();
+      } finally {
+        configDiscardBypass = false;
+      }
+    }
+
+    function runConfigAware(action) {
+      if (!configDiscardBypass && isConfigDraftDirty()) {
+        openConfigDiscardDialog(action);
+        return false;
+      }
+      action();
+      return true;
+    }
+
+    function verifyConfigTwoFactor() {
+      const input = $("#twoFactorCode");
+      const code = input?.value.trim() || "";
+      if (!/^\d{6}$/.test(code) || code === "000000") {
+        $("#twoFactorError")?.classList.add("show");
+        input?.focus();
+        return;
+      }
+      closeConfigTwoFactor();
+      toast("2FA 验证通过 · 已携带 X-2FA-Code 重试受保护配置保存");
+    }
+
+    function selectIconConcept(button) {
+      $$(".icon-concept").forEach((item) => item.classList.toggle("selected", item === button));
+      const iconId = button.dataset.iconConcept;
+      $("#iconHeroUse")?.setAttribute("href", "#" + iconId);
+      $$(".mascot-use").forEach((use) => use.setAttribute("href", "#" + iconId));
+      const name = $("#iconPreviewName");
+      if (name) name.textContent = button.dataset.iconName;
+      const badge = $("#iconHeroBadge");
+      if (badge) badge.textContent = button.dataset.iconLabel;
+    }
+
+    function updateConfigSavebar() {
+      const savebar = $("#configSavebar");
+      if (!savebar) return;
+      const emptyStateHidden = $("#configEmptyState")?.hasAttribute("hidden") ?? true;
+      const visible = configCapability === "available" && emptyStateHidden;
+      savebar.toggleAttribute("hidden", !visible);
+      const status = $("#configSaveStatus");
+      const save = $("#configSaveBtn");
+      const reset = $("#configResetBtn");
+      if (status) status.textContent = configDirty ? "1 项未保存" : "没有未保存修改";
+      if (save) save.disabled = !configDirty;
+      if (reset) reset.disabled = !configDirty;
+      const dirty = $("#configDirtyLabel");
+      if (dirty) {
+        dirty.textContent = configCapability === "available" ? (configDirty ? "1 项已修改" : "已同步") : "只读";
+      }
+    }
+
+    function setConfigCapability(state) {
+      configCapability = state;
+      const banner = $("#configCapabilityBanner");
+      const form = $("#configForm");
+      const empty = $("#configEmptyState");
+      const readonlyNote = $("#configReadonlyNote");
+      const readonlyText = $("#configReadonlyText");
+      const action = $("#configBannerAction");
+      banner?.classList.remove("warn", "danger");
+      if (banner) banner.hidden = true;
+      if (action) {
+        action.hidden = true;
+        action.onclick = null;
+      }
+      form?.classList.remove("config-form-readonly");
+      readonlyNote?.setAttribute("hidden", "");
+      if (form) form.hidden = false;
+      if (empty) empty.hidden = true;
+      const editBadge = $("#configEditBadge");
+      if (editBadge) {
+        const readonly = state !== "available";
+        editBadge.textContent = readonly ? "只读" : "可编辑";
+        editBadge.className = readonly ? "pill" : "pill accent";
+      }
+
+      if (state === "empty") {
+        if (form) form.hidden = true;
+        if (empty) empty.hidden = false;
+      } else if (state === "forbidden") {
+        banner?.classList.add("danger");
+        $("#configBannerTitle").textContent = "当前登录态无权编辑配置";
+        $("#configBannerBody").textContent = "可读内容继续只读展示；页面不提供可提交的保存状态，也不会退出登录。";
+        form?.classList.add("config-form-readonly");
+        readonlyNote?.removeAttribute("hidden");
+        if (readonlyText) readonlyText.textContent = "权限不足（403）：只读展示已加载配置，当前表单不可保存。";
+        if (banner) banner.hidden = false;
+      } else if (state === "unsupported") {
+        banner?.classList.add("warn");
+        $("#configBannerTitle").textContent = "当前实例版本不支持 AI 配置";
+        $("#configBannerBody").textContent = "接口返回 404/405。请升级到 AstrBot 4.30.5 或更新版本；现有草稿会保留。";
+        if (action) {
+          action.textContent = "查看升级要求";
+          action.hidden = false;
+          action.onclick = () => toast("需要 AstrBot 4.30.5 及以上版本");
+        }
+        form?.classList.add("config-form-readonly");
+        readonlyNote?.removeAttribute("hidden");
+        if (readonlyText) readonlyText.textContent = "接口不存在或方法不支持：草稿保留供复制，不把错误当作空配置。";
+        if (banner) banner.hidden = false;
+      } else if (state === "unknown") {
+        $("#configBannerTitle").textContent = "尚未确认配置能力";
+        $("#configBannerBody").textContent = "网络、TLS、超时、5xx 或探测未完成。不会把当前状态显示成“没有配置”。";
+        if (action) {
+          action.textContent = "重试";
+          action.hidden = false;
+          action.onclick = reloadConfigCapability;
+        }
+        form?.classList.add("config-form-readonly");
+        readonlyNote?.removeAttribute("hidden");
+        if (readonlyText) readonlyText.textContent = "能力未知：仅只读显示已加载内容；重试成功后再允许保存。";
+        if (banner) banner.hidden = false;
+      }
+      updateConfigSavebar();
+    }
+
+    function updateConfigAiOriginChrome() {
+      const fromManager = configAiOrigin === "config-manager";
+      const back = $("#configBackBtn");
+      if (back) back.setAttribute("aria-label", fromManager ? "返回配置管理" : "返回设置");
+      const label = $("#configSourceText");
+      if (label) {
+        label.textContent = fromManager
+          ? "配置管理 / AI 配置 · Home NAS · AstrBot 4.30.5"
+          : "设置子页 · Home NAS · AstrBot 4.30.5";
+      }
+    }
+
+    function leaveConfigAi() {
+      if (configAiOrigin === "config-manager") go("config-manager");
+      else go("settings");
+    }
+
+    function openConfigState(state, origin = "settings") {
+      if (!configDiscardBypass && activeScreenName() === "configs" && isConfigDraftDirty()) {
+        openConfigDiscardDialog(() => openConfigState(state, origin));
+        return;
+      }
+      configAiOrigin = origin === "config-manager" ? "config-manager" : "settings";
+      go("configs", true, configAiOrigin);
+      updateConfigAiOriginChrome();
+      restoreConfigDraftValues();
+      setConfigCapability(state);
+      configDirty = false;
+      updateConfigSavebar();
+    }
+
+    function pluginOriginNav(origin) {
+      if (origin === "config-manager") return "config-manager";
+      if (origin === "settings") return "settings";
+      return "ops";
+    }
+
+    function updatePluginListOriginChrome() {
+      const nav = pluginOriginNav(pluginListOrigin);
+      const back = $("#pluginListBackBtn");
+      if (back) {
+        back.setAttribute("aria-label", nav === "config-manager"
+          ? "返回配置管理"
+          : nav === "settings" ? "返回设置" : "返回轻运维插件");
+      }
+      const label = $("#pluginListSourceText");
+      if (label) {
+        label.textContent = nav === "config-manager"
+          ? "配置管理 / 插件配置 · Home NAS"
+          : nav === "settings" ? "设置 / 插件配置 · Home NAS" : "Home NAS · 轻运维 / 插件";
+      }
+    }
+
+    function openConfigPlugins(empty = false, origin = null) {
+      if (origin) pluginListOrigin = pluginOriginNav(origin);
+      const apply = () => {
+        go("config-plugins", true, pluginOriginNav(pluginListOrigin));
+        updatePluginListOriginChrome();
+        pluginListEmpty = Boolean(empty);
+        renderPluginListState();
+      };
+      if (!configDiscardBypass && isConfigDraftDirty() && activeScreenName() !== "config-plugins") {
+        openConfigDiscardDialog(apply);
+        return;
+      }
+      apply();
+    }
+
+    function renderPluginListState() {
+      $("#pluginListContent")?.toggleAttribute("hidden", pluginListEmpty);
+      $("#pluginListEmptyState")?.toggleAttribute("hidden", !pluginListEmpty);
+    }
+
+    function activateOpsTab(tab) {
+      $$("#opsTabs [data-ops-tab]").forEach((button) => {
+        button.classList.toggle("active", button.dataset.opsTab === tab);
+      });
+      ["overview", "bot", "mcp", "plugin", "skill"].forEach((name) => {
+        const panel = $("#ops" + name.charAt(0).toUpperCase() + name.slice(1));
+        if (panel) panel.toggleAttribute("hidden", name !== tab);
+      });
+    }
+
+    function leavePluginConfigList() {
+      const nav = pluginOriginNav(pluginListOrigin);
+      if (nav === "config-manager" || nav === "settings") {
+        go(nav);
+      } else {
+        go("ops");
+        activateOpsTab("plugin");
+      }
+    }
+
+    function reloadConfigCapability() {
+      if (configCapability === "unknown" || configCapability === "unsupported") {
+        setConfigCapability("available");
+        toast("能力探测成功 · 配置接口可用");
+      } else {
+        toast("已重新读取配置能力");
+      }
+    }
+
+    function markConfigDirty() {
+      if (configCapability !== "available") return;
+      configDirty = true;
+      updateConfigSavebar();
+    }
+
+    function saveAiConfig() {
+      if (configCapability !== "available" || !configDirty) return;
+      configDirty = false;
+      updateConfigSavebar();
+      toast("已保存 · 完整 config PUT 成功（普通 AI 字段不触发 2FA）");
+    }
+
+    function resetConfigDraft() {
+      restoreConfigDraftValues();
+      toast("已恢复到最近一次读取的配置");
+    }
+
+    function toggleSecret(button) {
+      if (configCapability !== "available" || configSecretEditing) return;
+      const value = $("#cfgSecretVal");
+      if (!value) return;
+      const reveal = button.dataset.revealed !== "true";
+      button.dataset.revealed = String(reveal);
+      value.textContent = reveal ? SECRET_PLAIN : SECRET_MASK;
+      button.innerHTML = `<svg class="ic xs"><use href="#i-eye"></use></svg>${reveal ? "隐藏" : "查看"}`;
+    }
+
+    function toggleSecretEdit(button) {
+      if (configCapability !== "available") return;
+      const value = $("#cfgSecretVal");
+      const input = $("#cfgSecretInput");
+      if (!value || !input) return;
+      configSecretEditing = !configSecretEditing;
+      if (configSecretEditing) {
+        input.value = SECRET_PLAIN;
+        input.hidden = false;
+        value.hidden = true;
+        button.textContent = "完成";
+        input.focus({ preventScroll: true });
+      } else {
+        input.hidden = true;
+        value.hidden = false;
+        value.textContent = SECRET_MASK;
+        button.textContent = "编辑";
+        const toggleButton = $("[data-toggle-secret]");
+        if (toggleButton) {
+          toggleButton.dataset.revealed = "false";
+          toggleButton.innerHTML = '<svg class="ic xs"><use href="#i-eye"></use></svg>查看';
+        }
+      }
+    }
+
+    function openRuntimeChangeDialog(pending = null, ack = false) {
+      if (configCapability !== "available") {
+        toast("当前配置为只读，不能切换执行器");
+        return;
+      }
+      runtimePending = pending || runtimeCurrent;
+      $$("#runtimeOptionList [data-runtime-option]").forEach((option) => {
+        option.classList.toggle("selected", option.dataset.runtimeOption === runtimePending);
+      });
+      const checkbox = $("#runtimeChangeAck");
+      if (checkbox) checkbox.checked = Boolean(ack);
+      updateRuntimeConfirmState();
+      $("#runtimeChangeOverlay")?.classList.add("open");
+    }
+
+    function closeRuntimeChange() {
+      $("#runtimeChangeOverlay")?.classList.remove("open");
+    }
+
+    function updateRuntimeConfirmState() {
+      const checkbox = $("#runtimeChangeAck");
+      const confirm = $("#runtimeChangeConfirm");
+      if (!confirm) return;
+      const same = runtimePending === runtimeCurrent;
+      confirm.disabled = !checkbox?.checked || same;
+      confirm.textContent = same ? "当前执行器" : "使用此执行器";
+    }
+
+    function selectRuntimeOption(option) {
+      runtimePending = option.dataset.runtimeOption;
+      $$("#runtimeOptionList [data-runtime-option]").forEach((item) => {
+        item.classList.toggle("selected", item === option);
+      });
+      updateRuntimeConfirmState();
+    }
+
+    function confirmRuntimeChange() {
+      if (runtimePending === runtimeCurrent) return;
+      const checkbox = $("#runtimeChangeAck");
+      if (!checkbox?.checked) return;
+      runtimeCurrent = runtimePending;
+      const label = RUNTIME_OPTIONS[runtimeCurrent] || runtimeCurrent;
+      const runtimeValue = $("#runtimeValue");
+      if (runtimeValue) runtimeValue.textContent = label;
+      const noticeText = $("#runtimeChangeNoticeText");
+      if (noticeText) {
+        noticeText.textContent = `已切换到 ${label}（${runtimeCurrent}）· agent.config 将按 runtime_defaults 重置，保存后生效。`;
+      }
+      $("#runtimeChangeNotice")?.removeAttribute("hidden");
+      markConfigDirty();
+      closeRuntimeChange();
+      toast(`已切换到 ${label} · agent.config 已按 runtime_defaults 重置`);
+    }
+
+    function currentConfigPickerValue(type) {
+      if (type === "model") return $("#cfgModelValue")?.textContent.trim() || "";
+      if (type === "fallback") return $("#cfgFallbackValue")?.textContent.trim() || "";
+      if (type === "persona") return $("#cfgPersonaValue")?.textContent.trim() || "";
+      if (type === "websearch") return $("#cfgWebsearchValue")?.textContent.trim() || "";
+      if (type === "plugin-log-level") return $("#pluginLogLevelValue")?.textContent.trim() || "";
+      return "";
+    }
+
+    function openConfigPicker(type) {
+      const config = CONFIG_PICKERS[type];
+      if (!config) return;
+      configPickerType = type;
+      const title = $("#configPickerTitle");
+      if (title) title.textContent = config.title;
+      const current = currentConfigPickerValue(type);
+      const list = $("#configPickerList");
+      if (list) {
+        list.innerHTML = config.options.map((option) => {
+          const selected = option.label === current;
+          return `<button class="config-picker-option${selected ? " selected" : ""}" type="button" data-config-picker-option="${option.value}"><span><strong>${option.label}</strong><em>${option.desc}</em></span><svg class="ic sm"><use href="#i-check-circle"></use></svg></button>`;
+        }).join("");
+      }
+      $("#configPickerOverlay")?.classList.add("open");
+    }
+
+    function closeConfigPicker() {
+      $("#configPickerOverlay")?.classList.remove("open");
+      configPickerType = null;
+    }
+
+    function chooseConfigPickerOption(button) {
+      const type = configPickerType;
+      const value = button.dataset.configPickerOption || "";
+      const label = button.querySelector("strong")?.textContent || value;
+      if (type === "model") {
+        const target = $("#cfgModelValue");
+        if (target) target.textContent = label;
+        markConfigDirty();
+      } else if (type === "fallback") {
+        const target = $("#cfgFallbackValue");
+        if (target) target.textContent = label;
+        markConfigDirty();
+      } else if (type === "persona") {
+        const target = $("#cfgPersonaValue");
+        if (target) target.textContent = label;
+        markConfigDirty();
+      } else if (type === "websearch") {
+        const target = $("#cfgWebsearchValue");
+        if (target) target.textContent = label;
+        const switchEl = $('#configForm .switch[aria-label="联网搜索"]');
+        if (value === "none") setSwitchState(switchEl, false);
+        else if (value === "tavily" || value === "default") setSwitchState(switchEl, true);
+        markConfigDirty();
+      } else if (type === "plugin-log-level") {
+        const target = $("#pluginLogLevelValue");
+        if (target) target.textContent = label;
+        const actual = value === "global" ? "null" : value;
+        toast(`日志级别已更新为 ${label}（${actual}）· 已立即生效`);
+      }
+      closeConfigPicker();
+    }
+
+    function applyPluginPreset(kind, includeLogLevel = false) {
+      const preset = PLUGIN_PRESETS[kind] || PLUGIN_PRESETS.memory;
+      const title = $("#pluginConfigTitle");
+      if (title) title.textContent = preset.title;
+      const handle = $("#pluginConfigHandle");
+      if (handle) handle.textContent = preset.handle;
+      const headerName = $("#pluginHeaderName");
+      if (headerName) headerName.textContent = preset.title;
+      const headerHandle = $("#pluginHeaderHandle");
+      if (headerHandle) headerHandle.textContent = `API handle · ${preset.handle}`;
+      const iconUse = $("#pluginHeaderIconUse");
+      if (iconUse) iconUse.setAttribute("href", preset.icon || "#i-plug");
+      const errorPlugin = $("#pluginErrorPlugin");
+      if (errorPlugin) errorPlugin.textContent = preset.handle;
+      const saveExample = $("#pluginSaveExample");
+      if (saveExample) saveExample.textContent = `{"plugin_id": "${preset.handle}", "config": {...}}`;
+      if (preset.featureTitle) {
+        const featureTitle = $("#pluginFeatureCardTitle");
+        if (featureTitle) featureTitle.textContent = preset.featureTitle;
+        const switchLabel = $("#pluginFeatureSwitchLabel");
+        if (switchLabel) switchLabel.textContent = preset.featureSwitchLabel;
+        const switchHelp = $("#pluginFeatureSwitchHelp");
+        if (switchHelp) switchHelp.textContent = preset.featureSwitchHelp;
+        const featureSwitch = $("#pluginFeatureSwitch");
+        if (featureSwitch) featureSwitch.setAttribute("aria-label", preset.featureSwitchLabel);
+        setSwitchState(featureSwitch, true);
+        const countLabel = $("#pluginCountLabel");
+        if (countLabel) countLabel.textContent = preset.countLabel;
+        const countHelp = $("#pluginCountHelp");
+        if (countHelp) countHelp.textContent = preset.countHelp;
+        const count = $("#pluginRecallVal");
+        if (count) count.textContent = String(preset.count);
+        const fileValue = $("#pluginFileValue");
+        if (fileValue) fileValue.textContent = preset.fileValue;
+      }
+      if (includeLogLevel) {
+        const logLevel = $("#pluginLogLevelValue");
+        if (logLevel) logLevel.textContent = "跟随全局";
+      }
+    }
+
+    function restorePluginDraftValues() {
+      pluginDirty = false;
+      applyPluginPreset(pluginConfigKind, false);
+      updatePluginSavebar();
+    }
+
+    function updatePluginSavebar() {
+      const savebar = $("#pluginSavebar");
+      if (!savebar) return;
+      const visible = pluginConfigState !== "empty";
+      savebar.toggleAttribute("hidden", !visible);
+      const status = $("#pluginSaveStatus");
+      const sub = $("#pluginSaveSub");
+      const save = $("#pluginSaveBtn");
+      const reset = $("#pluginResetBtn");
+      if (status) {
+        status.textContent = pluginConfigState === "error"
+          ? "已保存但重载失败"
+          : pluginDirty ? "1 项未保存" : "没有未保存修改";
+      }
+      if (sub) {
+        sub.textContent = pluginConfigState === "error"
+          ? "配置已写入 · 可调整后再次保存"
+          : "完整插件配置 · 服务端自动热重载";
+      }
+      if (save) save.disabled = pluginConfigState !== "error" && !pluginDirty;
+      if (reset) reset.disabled = !pluginDirty;
+    }
+
+    function markPluginDirty() {
+      if (pluginConfigState === "empty") return;
+      pluginDirty = true;
+      updatePluginSavebar();
+    }
+
+    function setPluginConfigState(state, plugin = "memory") {
+      pluginConfigState = state;
+      pluginConfigKind = PLUGIN_PRESETS[plugin] ? plugin : "memory";
+      const empty = state === "empty";
+      const error = state === "error";
+      applyPluginPreset(pluginConfigKind, true);
+      $("#pluginErrorBanner")?.toggleAttribute("hidden", !error);
+      $("#pluginConfigForm")?.toggleAttribute("hidden", empty);
+      $("#pluginEmptyState")?.toggleAttribute("hidden", !empty);
+      $("#pluginSavebar")?.toggleAttribute("hidden", empty);
+      const status = $("#pluginHeaderStatus");
+      if (status) {
+        if (empty) {
+          status.textContent = "无可配置项";
+          status.className = "pill";
+        } else if (error) {
+          status.textContent = "已保存但重载失败";
+          status.className = "pill bad";
+        } else {
+          status.textContent = "已启用";
+          status.className = "pill ok";
+        }
+      }
+      pluginDirty = false;
+      updatePluginSavebar();
+    }
+
+    function openPluginConfig(kind) {
+      const targetKind = PLUGIN_PRESETS[kind] ? kind : "memory";
+      const apply = () => {
+        go("plugin-config", true, pluginOriginNav(pluginListOrigin));
+        setPluginConfigState(targetKind === "weather" ? "empty" : "edit", targetKind);
+      };
+      if (!configDiscardBypass && isConfigDraftDirty() && activeScreenName() !== "plugin-config") {
+        openConfigDiscardDialog(apply);
+        return;
+      }
+      apply();
+    }
+
+    function backToPluginList() {
+      const apply = () => openConfigPlugins(pluginListEmpty, pluginListOrigin);
+      if (!configDiscardBypass && isConfigDraftDirty()) {
+        openConfigDiscardDialog(apply);
+        return;
+      }
+      apply();
+    }
+
+    function resetPluginDraft() {
+      restorePluginDraftValues();
+      toast(pluginConfigState === "error"
+        ? "已恢复到已保存的配置 · 重载仍失败"
+        : "已恢复到最近一次读取的插件配置");
+    }
+
+    function savePluginConfig() {
+      if (pluginConfigState === "empty") return;
+      const wasError = pluginConfigState === "error";
+      pluginConfigState = "edit";
+      pluginDirty = false;
+      $("#pluginErrorBanner")?.setAttribute("hidden", "");
+      const status = $("#pluginHeaderStatus");
+      if (status) {
+        status.textContent = "已启用";
+        status.className = "pill ok";
+      }
+      updatePluginSavebar();
+      toast(wasError
+        ? "已重新保存并热重载插件"
+        : "已保存 · 服务端已校验并自动热重载");
+    }
+
+    function refreshBannerMarkup(state) {
+      if (state === "success") {
+        return {
+          cls: "refresh-banner ok",
+          icon: "i-check-circle",
+          title: "模型已同步",
+          sub: "已刷新 2 个模型源 · 8 个可用模型 · 刚刚",
+          action: ""
+        };
+      }
+      if (state === "partial") {
+        return {
+          cls: "refresh-banner warn",
+          icon: "i-alert",
+          title: "部分模型源刷新失败",
+          sub: "成功源已更新，失败源保留最近成功结果；当前模型不受影响。",
+          action: "重试"
+        };
+      }
+      if (state === "failed") {
+        return {
+          cls: "refresh-banner bad",
+          icon: "i-alert",
+          title: "刷新失败，已保留 8 个旧模型",
+          sub: "未更新 syncedAt 与磁盘缓存；请检查网络后重试。",
+          action: "重试"
+        };
+      }
+      if (state === "stale") {
+        return {
+          cls: "refresh-banner bad",
+          icon: "i-alert",
+          title: "当前模型不可用",
+          sub: "Claude Sonnet 4.5 已从服务端目录移除；发送与队列自动发送已阻止，请重新选择或改用默认模型。",
+          action: "重选"
+        };
+      }
+      if (state === "refreshing") {
+        return {
+          cls: "refresh-banner",
+          icon: "i-refresh",
+          title: "正在刷新模型…",
+          sub: "旧列表保持可见；并发刷新会复用同一进行中请求。",
+          action: ""
+        };
+      }
+      return null;
+    }
+
+    function renderRefreshBanner(target, state) {
+      if (!target) return;
+      const data = refreshBannerMarkup(state);
+      if (!data) {
+        target.hidden = true;
+        target.innerHTML = "";
+        target.className = "refresh-banner";
+        return;
+      }
+      if (target.id === "regenRefreshStatus" && state === "stale") {
+        data.title = "当前模型不可用";
+        data.sub = "当前配置不能重新生成；请从下方显式选择有效临时模型，或先在配置中重选默认模型。";
+        data.action = "";
+      }
+      target.hidden = false;
+      target.className = data.cls;
+      target.innerHTML = `
+        <svg class="ic sm"><use href="#${data.icon}"></use></svg>
+        <span class="rb-main"><span class="rb-title">${data.title}</span><span class="rb-sub">${data.sub}</span></span>
+        ${data.action ? `<button class="textbtn" type="button" data-retry-refresh>${data.action}</button>` : ""}
+      `;
+    }
+
+    function setRefreshButtonsBusy(busy) {
+      $$("[data-refresh-models]").forEach((button) => {
+        button.disabled = busy;
+        button.style.opacity = busy ? "0.55" : "";
+      });
+    }
+
+    function setModelRefreshDemo(state, context = "selector") {
+      modelRefreshDemo = state;
+      const selectorBanner = $("#selectorRefreshStatus");
+      const regenBanner = $("#regenRefreshStatus");
+      const row = $("#sheetModelRow");
+      const badge = $("#sheetModelBadge");
+      const meta = $("#sheetModelMeta");
+      renderRefreshBanner(selectorBanner, state);
+      renderRefreshBanner(regenBanner, state);
+      const stale = state === "stale";
+      row?.classList.toggle("stale", stale);
+      badge?.toggleAttribute("hidden", !stale);
+      if (meta) meta.textContent = stale ? "当前模型不可用 · 请重新选择或改用默认模型" : "200K 上下文 · 支持 Thinking";
+      if (stale) {
+        regenStale = true;
+        regenMode = "override";
+        regenOverrideModel = null;
+      } else {
+        regenStale = false;
+      }
+      renderRegenSelection();
+    }
+
+    function simulateRefreshModels(context = "selector") {
+      if (!context) context = "selector";
+      const target = context === "regen" ? $("#regenRefreshStatus") : $("#selectorRefreshStatus");
+      renderRefreshBanner(target, "refreshing");
+      setRefreshButtonsBusy(true);
+      setTimeout(() => {
+        setRefreshButtonsBusy(false);
+        setModelRefreshDemo("success", context);
+        toast("模型目录已刷新 · 缓存已更新");
+      }, 620);
+    }
+
+    function renderRegenSelection() {
+      const current = $("#regenCurrentOption");
+      const override = $("[data-regen-option='override']");
+      const badge = $("#regenCurrentBadge");
+      const meta = $("#regenCurrentMeta");
+      const submit = $("#regenSubmitBtn");
+      if (current) {
+        current.classList.toggle("selected", regenMode === "current");
+        current.classList.toggle("disabled", regenStale);
+      }
+      if (override) override.classList.toggle("selected", regenMode === "override");
+      if (badge) badge.toggleAttribute("hidden", !regenStale);
+      if (meta) meta.textContent = regenStale ? "当前模型不可用，不能使用当前配置" : "默认配置 · Claude Sonnet 4.5";
+      $$("[data-regen-model]").forEach((row) => {
+        row.classList.toggle("selected", regenMode === "override" && row.dataset.regenModel === regenOverrideModel);
+      });
+      const valid = (regenMode === "current" && !regenStale) || (regenMode === "override" && Boolean(regenOverrideModel));
+      if (submit) {
+        submit.disabled = !valid;
+        submit.textContent = valid ? "重新生成" : "请选择有效模型";
+      }
+    }
+
+    function setQueuePausedCopy(text) {
+      const copy = $("#queuePausedText");
+      if (copy) copy.textContent = text;
+    }
+
+    function setQueueState(paused) {
+      const state = $("#queueState");
+      if (!state) return;
+      state.classList.toggle("paused", paused);
+      state.innerHTML = `<i class="online-dot"></i>${paused ? "已暂停" : "当前结束后自动发送"}`;
+    }
+
+    function updateQueueCount() {
+      const items = $$("#queueItems [data-queue-item]");
+      const count = $("#queueCount");
+      if (count) count.textContent = `${items.length} 条`;
+      const panel = $("#queuePanel");
+      if (panel) panel.hidden = items.length === 0;
+      if (items.length === 0 && (queueDemoState === "paused" || queueDemoState === "coldstart" || queueDemoState === "uploading")) {
+        queueDemoState = "normal";
+        const composer = $("#composerWrap");
+        composer?.classList.remove("queue-active");
+        $("#enqueueBtn")?.setAttribute("hidden", "");
+        $("#uploadStrip")?.setAttribute("hidden", "");
+        const input = $("#composerInput");
+        if (input) input.placeholder = "继续追问…";
+      }
+    }
+
+    function renumberQueueItems() {
+      $$("#queueItems [data-queue-item]").forEach((item, index) => {
+        const badge = item.querySelector(".queue-index");
+        if (badge) badge.textContent = String(index + 1);
+      });
+    }
+
+    function updateQueueAction() {
+      if (queueDemoState === "normal") return;
+      const input = $("#composerInput");
+      const button = $("#enqueueBtn");
+      if (!input || !button) return;
+      const hasText = input.value.trim().length > 0;
+      const uploading = queueDemoState === "uploading";
+      button.hidden = !hasText && !uploading;
+      button.disabled = uploading;
+      const label = button.querySelector("span");
+      if (label) label.textContent = uploading ? "上传中" : "加入队列";
+    }
+
+    function setQueueDemo(mode) {
+      queueDemoState = mode;
+      const active = mode !== "normal";
+      const composer = $("#composerWrap");
+      const panel = $("#queuePanel");
+      const paused = $("#queuePaused");
+      const upload = $("#uploadStrip");
+      const input = $("#composerInput");
+      composer?.classList.toggle("queue-active", active);
+      panel?.toggleAttribute("hidden", !active || $$("#queueItems [data-queue-item]").length === 0);
+      upload?.toggleAttribute("hidden", mode !== "uploading");
+      if (input) input.placeholder = mode === "uploading" ? "附件上传完成后可加入队列…" : active ? "继续输入，发送将加入队列…" : "继续追问…";
+      if (mode === "normal") {
+        paused?.setAttribute("hidden", "");
+        setQueueState(false);
+        $("#enqueueBtn")?.setAttribute("hidden", "");
+        if (input) input.value = "";
+        resizeComposerInput();
+        setSendState("stop");
+        $("#streamLine")?.removeAttribute("hidden");
+        $("#stoppedLine")?.setAttribute("hidden", "");
+        return;
+      }
+      if (mode === "paused") {
+        paused?.removeAttribute("hidden");
+        setQueueState(true);
+        setQueuePausedCopy("已停止生成，队列已暂停。");
+        setSendState("send");
+        $("#streamLine")?.setAttribute("hidden", "");
+        $("#stoppedLine")?.removeAttribute("hidden");
+      } else if (mode === "coldstart") {
+        paused?.removeAttribute("hidden");
+        setQueueState(true);
+        setQueuePausedCopy("应用重启后保持暂停，不会自动发送旧消息。");
+        setSendState("send");
+        $("#streamLine")?.setAttribute("hidden", "");
+        $("#stoppedLine")?.setAttribute("hidden", "");
+      } else if (mode === "uploading") {
+        paused?.setAttribute("hidden", "");
+        setQueueState(false);
+        setSendState("stop");
+        $("#streamLine")?.removeAttribute("hidden");
+        $("#stoppedLine")?.setAttribute("hidden", "");
+      } else {
+        paused?.setAttribute("hidden", "");
+        setQueueState(false);
+        setSendState("stop");
+        $("#streamLine")?.removeAttribute("hidden");
+        $("#stoppedLine")?.setAttribute("hidden", "");
+      }
+      if (input && !input.value.trim() && mode !== "uploading") {
+        input.value = "再帮我检查一下 browser 的缓存命中率。";
+      }
+      updateQueueAction();
+      resizeComposerInput();
+    }
+
+    function resizeComposerInput() {
+      const input = $("#composerInput");
+      if (!input) return;
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 96) + "px";
+    }
+
+    function resetQueueDemo() {
+      const list = $("#queueItems");
+      if (list) {
+        list.innerHTML = `
+          <div class="queue-item" data-queue-item>
+            <span class="queue-index">1</span>
+            <span class="queue-item-main">
+              <span class="queue-item-text">把 browser MCP 的超时日志也附在巡检报告后面，并标出重连耗时。</span>
+              <span class="queue-item-meta"><svg class="ic"><use href="#i-paperclip"></use></svg>2 个附件 · app-1042.png +1</span>
+            </span>
+            <span class="queue-item-actions">
+              <button type="button" aria-label="编辑队列项" data-edit-queue><svg class="ic xs"><use href="#i-edit"></use></svg></button>
+              <button type="button" aria-label="删除队列项" data-remove-queue-item><svg class="ic xs"><use href="#i-trash"></use></svg></button>
+            </span>
+          </div>
+          <div class="queue-item" data-queue-item>
+            <span class="queue-index">2</span>
+            <span class="queue-item-main">
+              <span class="queue-item-text">整理一份需要更新的插件清单，排除已停用的条目。</span>
+              <span class="queue-item-meta"><svg class="ic"><use href="#i-clock"></use></svg>14:35 入队 · 无附件</span>
+            </span>
+            <span class="queue-item-actions">
+              <button type="button" aria-label="编辑队列项" data-edit-queue><svg class="ic xs"><use href="#i-edit"></use></svg></button>
+              <button type="button" aria-label="删除队列项" data-remove-queue-item><svg class="ic xs"><use href="#i-trash"></use></svg></button>
+            </span>
+          </div>
+        `;
+      }
+      updateQueueCount();
+      setQueueDemo("normal");
+    }
+
+    function enqueueFromComposer() {
+      if (queueDemoState === "uploading") {
+        toast("附件还在上传，完成后才能加入队列");
+        return;
+      }
+      const input = $("#composerInput");
+      const text = input?.value.trim() || "";
+      if (!text) {
+        toast("先输入要排队的内容");
+        input?.focus();
+        return;
+      }
+      const items = $$("#queueItems [data-queue-item]");
+      const item = document.createElement("div");
+      item.className = "queue-item";
+      item.dataset.queueItem = "";
+      item.innerHTML = `
+        <span class="queue-index">${items.length + 1}</span>
+        <span class="queue-item-main">
+          <span class="queue-item-text"></span>
+          <span class="queue-item-meta"><svg class="ic"><use href="#i-clock"></use></svg>刚刚入队 · 无附件</span>
+        </span>
+        <span class="queue-item-actions">
+          <button type="button" aria-label="编辑队列项" data-edit-queue><svg class="ic xs"><use href="#i-edit"></use></svg></button>
+          <button type="button" aria-label="删除队列项" data-remove-queue-item><svg class="ic xs"><use href="#i-trash"></use></svg></button>
+        </span>
+      `;
+      item.querySelector(".queue-item-text").textContent = text;
+      $("#queueItems")?.appendChild(item);
+      renumberQueueItems();
+      $("#queuePanel")?.removeAttribute("hidden");
+      if (input) {
+        input.value = "";
+        input.style.height = "auto";
+      }
+      updateQueueCount();
+      updateQueueAction();
+      toast("已加入队列 · 当前回复结束后自动发送");
+    }
+
+    function saveQueueEdit() {
+      const text = $("#queueEditInput")?.value.trim();
+      if (!text) {
+        toast("队列消息不能为空");
+        return;
+      }
+      const target = queueEditItem && queueEditItem.isConnected
+        ? queueEditItem
+        : $("#queueItems [data-queue-item]");
+      const targetText = target?.querySelector(".queue-item-text");
+      if (targetText) targetText.textContent = text;
+      closeQueueEdit();
+      toast("已保存队列项 · 顺序保持不变");
     }
 
     // ─── Persona management ─────────────────────────────────────
@@ -4433,6 +7106,11 @@ INFO 10:42:19 browser mcp reconnected</pre>
     }
 
     function stopStream() {
+      if (queueDemoState === "running" || queueDemoState === "uploading") {
+        setQueueDemo("paused");
+        toast("已停止生成 · 队列已暂停");
+        return;
+      }
       $("#streamLine")?.setAttribute("hidden", "");
       const stopped = $("#stoppedLine");
       if (stopped) stopped.removeAttribute("hidden");
@@ -4518,8 +7196,7 @@ INFO 10:42:19 browser mcp reconnected</pre>
       if (input) {
         input.value = text;
         input.focus();
-        input.style.height = "auto";
-        input.style.height = Math.min(input.scrollHeight, 96) + "px";
+        resizeComposerInput();
       }
       toast("已填入输入框");
     }
@@ -4570,21 +7247,72 @@ INFO 10:42:19 browser mcp reconnected</pre>
       const nav = target.closest("[data-nav]");
       if (nav) {
         const name = nav.dataset.nav;
-        if (name === "drawer") { go("chat"); openDrawer(); }
-        else if (name === "selector") { go("chat"); openSelector(); }
-        else go(name);
+        if (name === "configs") {
+          openConfigState("available");
+          return;
+        }
+        runConfigAware(() => {
+          if (name === "drawer") { go("chat"); openDrawer(); }
+          else if (name === "selector") { go("chat"); openSelector(); }
+          else if (name === "model-refresh") {
+            go("chat", true, "model-refresh");
+            openSelector();
+            setModelRefreshDemo("partial", "selector");
+          }
+          else if (name === "queue") {
+            resetQueueDemo();
+            go("chat", true, "queue");
+            setQueueDemo("running");
+          }
+          else go(name);
+        });
         return;
       }
 
       const demo = target.closest("[data-demo]");
       if (demo) {
         const action = demo.dataset.demo;
-        if (action === "drawer") { go("chat"); openDrawer(); }
-        if (action === "selector") { go("chat"); openSelector(); }
-        if (action === "cert") openCert();
-        if (action === "empty") { go("chat"); newChat(); }
-        if (action === "stopped") { go("chat"); stopStream(); }
-        if (action === "im") { go("ops"); openIm(); }
+        if (action === "cert") { openCert(); return; }
+        runConfigAware(() => {
+          if (action === "drawer") { go("chat"); openDrawer(); }
+          if (action === "selector") { go("chat"); openSelector(); }
+          if (action === "empty") { go("chat"); newChat(); }
+          if (action === "stopped") { go("chat"); stopStream(); }
+          if (action === "im") { go("ops"); openIm(); }
+        });
+        return;
+      }
+
+      const v030Demo = target.closest("[data-v030-demo]");
+      if (v030Demo) {
+        const action = v030Demo.dataset.v030Demo;
+        if (action === "config-manager") { runConfigAware(() => go("config-manager")); return; }
+        if (action === "config-ai") { openConfigState("available"); return; }
+        if (action === "config-runtime") { openConfigState("available"); openRuntimeChangeDialog("dify", true); return; }
+        if (action === "config-plugins") { openConfigPlugins(false, "ops"); return; }
+        if (action === "plugin-list-empty") { openConfigPlugins(true, "ops"); return; }
+        if (action === "config-2fa") { openConfigState("available"); openConfigTwoFactor(false); return; }
+        if (action === "config-discard") { openConfigState("available"); markConfigDirty(); openConfigDiscardDialog(() => go("chat")); return; }
+        if (action === "config-forbidden") { openConfigState("forbidden"); return; }
+        if (action === "config-unsupported") { openConfigState("unsupported"); return; }
+        if (action === "config-unknown") { openConfigState("unknown"); return; }
+        if (action === "config-empty") { openConfigState("empty"); return; }
+        if (action === "plugin-config") { openPluginConfig("memory"); return; }
+        if (action === "plugin-empty") { openPluginConfig("weather"); return; }
+        if (action === "plugin-error") { runConfigAware(() => { go("plugin-config", true, "ops"); setPluginConfigState("error", "memory"); }); return; }
+        runConfigAware(() => {
+          if (action === "refresh-success") { go("chat", true, "model-refresh"); openSelector(); setModelRefreshDemo("success", "selector"); }
+          if (action === "refresh-partial") { go("chat", true, "model-refresh"); openSelector(); setModelRefreshDemo("partial", "selector"); }
+          if (action === "refresh-failed") { go("chat", true, "model-refresh"); openSelector(); setModelRefreshDemo("failed", "selector"); }
+          if (action === "model-stale") { go("chat", true, "model-refresh"); openSelector(); setModelRefreshDemo("stale", "selector"); }
+          if (action === "regen") { go("chat", true, "model-refresh"); openRegen(false); }
+          if (action === "regen-stale") { go("chat", true, "model-refresh"); openRegen(true); }
+          if (action === "queue-running") { resetQueueDemo(); go("chat", true, "queue"); setQueueDemo("running"); }
+          if (action === "queue-paused") { resetQueueDemo(); go("chat", true, "queue"); setQueueDemo("paused"); }
+          if (action === "queue-edit") { resetQueueDemo(); go("chat", true, "queue"); setQueueDemo("running"); openQueueEdit(); }
+          if (action === "queue-coldstart") { resetQueueDemo(); go("chat", true, "queue"); setQueueDemo("coldstart"); }
+          if (action === "queue-uploading") { resetQueueDemo(); go("chat", true, "queue"); setQueueDemo("uploading"); }
+        });
         return;
       }
 
@@ -4595,6 +7323,178 @@ INFO 10:42:19 browser mcp reconnected</pre>
       if (target.closest("[data-close-cert]")) { closeCert(); return; }
       if (target.closest("[data-close-im]")) { closeIm(); return; }
       if (target.closest("[data-open-im]")) { openIm(); return; }
+      if (target.closest("[data-open-more]")) { openMore(); return; }
+      if (target.closest("[data-close-more]")) { closeMore(); return; }
+      if (target.closest("[data-open-regen]")) { openRegen(false); return; }
+      if (target.closest("[data-close-regen]")) { closeRegen(); return; }
+      if (target.closest("[data-close-queue-edit]")) { closeQueueEdit(); return; }
+      if (target.closest("[data-close-2fa]")) { closeConfigTwoFactor(); return; }
+      if (target.closest("[data-close-config-discard]")) { closeConfigDiscardDialog(); return; }
+      if (target.closest("[data-close-config-picker]")) { closeConfigPicker(); return; }
+      if (target.closest("[data-close-runtime-change]")) { closeRuntimeChange(); return; }
+
+      const moreAction = target.closest("[data-more-action]");
+      if (moreAction) {
+        const action = moreAction.dataset.moreAction;
+        closeMore();
+        if (action === "new") newChat();
+        if (action === "drawer") openDrawer();
+        if (action === "ops") go("ops");
+        if (action === "settings") go("settings");
+        return;
+      }
+
+      const iconConcept = target.closest("[data-icon-concept]");
+      if (iconConcept) { selectIconConcept(iconConcept); return; }
+
+      const configProfileButton = target.closest("[data-config-profile]");
+      if (configProfileButton) {
+        if (configProfileButton.classList.contains("selected")) return;
+        const switchProfile = () => {
+          applyProfileDefaults(configProfileButton.dataset.configProfile);
+          restoreConfigDraftValues();
+          toast(`已切换到「${configProfileButton.dataset.configProfile}」并读取完整 config`);
+        };
+        if (!configDiscardBypass && isConfigDraftDirty()) {
+          openConfigDiscardDialog(switchProfile);
+          return;
+        }
+        switchProfile();
+        return;
+      }
+
+      const cfgStepper = target.closest("[data-cfg-stepper]");
+      if (cfgStepper) {
+        if (configCapability !== "available") return;
+        const config = CONFIG_STEPPERS[cfgStepper.dataset.cfgStepper];
+        if (!config) return;
+        const value = $(config.target);
+        if (!value) return;
+        const next = Math.max(config.min, Math.min(config.max, Number(value.textContent || 0) + Number(cfgStepper.dataset.step || 0)));
+        value.textContent = String(next);
+        markConfigDirty();
+        return;
+      }
+
+      if (target.closest("[data-toggle-secret]")) { toggleSecret(target.closest("[data-toggle-secret]")); return; }
+      if (target.closest("[data-edit-secret]")) { toggleSecretEdit(target.closest("[data-edit-secret]")); return; }
+      if (target.closest("[data-open-runtime-change]")) { openRuntimeChangeDialog(); return; }
+
+      const runtimeOption = target.closest("[data-runtime-option]");
+      if (runtimeOption) { selectRuntimeOption(runtimeOption); return; }
+
+      const pickerOpen = target.closest("[data-open-config-picker]");
+      if (pickerOpen) { openConfigPicker(pickerOpen.dataset.openConfigPicker); return; }
+
+      const pickerOption = target.closest("[data-config-picker-option]");
+      if (pickerOption) { chooseConfigPickerOption(pickerOption); return; }
+
+      if (target.closest("[data-open-plugin-loglevel]")) { openConfigPicker("plugin-log-level"); return; }
+
+      const pluginStepper = target.closest("[data-plugin-stepper]");
+      if (pluginStepper) {
+        if (pluginConfigState === "empty") return;
+        const value = $("#pluginRecallVal");
+        if (!value) return;
+        const max = pluginConfigKind === "websearch" ? 50 : 20;
+        const next = Math.max(1, Math.min(max, Number(value.textContent || 0) + Number(pluginStepper.dataset.pluginStepper || 0)));
+        value.textContent = String(next);
+        markPluginDirty();
+        return;
+      }
+
+      if (target.closest("[data-refresh-models]")) {
+        const context = target.closest("#regenOverlay") ? "regen" : "selector";
+        simulateRefreshModels(context);
+        return;
+      }
+
+      if (target.closest("[data-retry-refresh]")) {
+        const context = target.closest("#regenOverlay") ? "regen" : "selector";
+        if (modelRefreshDemo === "stale") {
+          toast("请重新选择有效模型，或改用默认模型");
+          const row = $("#sheetModelRow");
+          const scroller = row?.closest(".sheet-body");
+          if (row && scroller) {
+            const delta = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+            scroller.scrollTo({ top: scroller.scrollTop + delta - 12, behavior: "smooth" });
+          }
+          return;
+        }
+        simulateRefreshModels(context);
+        return;
+      }
+
+      if (target.closest("[data-clear-model]")) {
+        setModelRefreshDemo("idle", "selector");
+        toast("已清除临时覆盖，跟随 Config Profile 的默认模型");
+        return;
+      }
+
+      const regenOption = target.closest("[data-regen-option]");
+      if (regenOption) {
+        if (regenOption.dataset.regenOption === "current" && regenStale) {
+          toast("当前模型不可用，不能使用当前配置重新生成");
+          return;
+        }
+        regenMode = regenOption.dataset.regenOption;
+        renderRegenSelection();
+        return;
+      }
+
+      const regenModel = target.closest("[data-regen-model]");
+      if (regenModel) {
+        regenMode = "override";
+        regenOverrideModel = regenModel.dataset.regenModel;
+        renderRegenSelection();
+        toast(`已选择临时模型：${regenOverrideModel}`);
+        return;
+      }
+
+      if (target.closest("[data-regen-default]")) {
+        if (regenStale) {
+          toast("当前模型仍失效，请先在配置中重选默认模型");
+          return;
+        }
+        regenMode = "current";
+        regenOverrideModel = null;
+        renderRegenSelection();
+        return;
+      }
+
+      if (target.closest("[data-submit-regen]")) {
+        if ($("#regenSubmitBtn")?.disabled) return;
+        closeRegen();
+        replayStream();
+        return;
+      }
+
+      const pluginButton = target.closest("[data-open-plugin-config]");
+      if (pluginButton) { openPluginConfig(pluginButton.dataset.openPluginConfig); return; }
+
+      if (target.closest("[data-enqueue]")) { enqueueFromComposer(); return; }
+      if (target.closest("[data-edit-queue]")) {
+        openQueueEdit(target.closest("[data-queue-item]"));
+        return;
+      }
+      if (target.closest("[data-save-queue-edit]")) { saveQueueEdit(); return; }
+
+      const removeQueueItem = target.closest("[data-remove-queue-item]");
+      if (removeQueueItem) {
+        const item = removeQueueItem.closest("[data-queue-item]");
+        if (item === queueEditItem) queueEditItem = null;
+        item?.remove();
+        renumberQueueItems();
+        updateQueueCount();
+        toast("已删除队列项 · 不会删除已上传附件");
+        return;
+      }
+
+      if (target.closest("[data-queue-resume]")) {
+        setQueueDemo("running");
+        toast("继续队列 · 自动发送队首");
+        return;
+      }
 
       const thinking = target.closest("[data-toggle-thinking]");
       if (thinking) { thinking.closest(".thinking")?.classList.toggle("open"); return; }
@@ -4606,6 +7506,8 @@ INFO 10:42:19 browser mcp reconnected</pre>
         const next = !switchEl.classList.contains("on");
         switchEl.classList.toggle("on", next);
         switchEl.setAttribute("aria-pressed", String(next));
+        if (switchEl.closest("#configForm")) markConfigDirty();
+        else if (switchEl.closest("#pluginConfigForm")) markPluginDirty();
         return;
       }
 
@@ -4645,13 +7547,7 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
       const opsTab = target.closest("[data-ops-tab]");
       if (opsTab) {
-        $$("#opsTabs [data-ops-tab]").forEach((button) => button.classList.remove("active"));
-        opsTab.classList.add("active");
-        const tab = opsTab.dataset.opsTab;
-        ["overview", "bot", "mcp", "plugin", "skill"].forEach((name) => {
-          const panel = $("#ops" + name.charAt(0).toUpperCase() + name.slice(1));
-          if (panel) panel.toggleAttribute("hidden", name !== tab);
-        });
+        activateOpsTab(opsTab.dataset.opsTab);
         return;
       }
 
@@ -4708,6 +7604,13 @@ INFO 10:42:19 browser mcp reconnected</pre>
       if (button) button.disabled = !event.target.checked;
     });
 
+    $("#runtimeChangeAck")?.addEventListener("change", updateRuntimeConfirmState);
+
+    $("#cfgSecretInput")?.addEventListener("input", (event) => {
+      if (configCapability !== "available") return;
+      if (event.target.value !== SECRET_PLAIN) markConfigDirty();
+    });
+
     $("#testConnect")?.addEventListener("click", (event) => {
       const button = event.currentTarget;
       const label = button.querySelector("span");
@@ -4723,13 +7626,14 @@ INFO 10:42:19 browser mcp reconnected</pre>
 
     const input = $("#composerInput");
     input?.addEventListener("input", () => {
-      input.style.height = "auto";
-      input.style.height = Math.min(input.scrollHeight, 96) + "px";
+      updateQueueAction();
+      resizeComposerInput();
     });
     input?.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        if (sendState === "send") handleSend();
+        if (sendState === "stop" && queueDemoState !== "normal") enqueueFromComposer();
+        else if (sendState === "send") handleSend();
       }
     });
 
@@ -4739,12 +7643,23 @@ INFO 10:42:19 browser mcp reconnected</pre>
         closeSelector();
         closeCert();
         closeIm();
+        closeMore();
+        closeRegen();
+        closeQueueEdit();
+        closeConfigTwoFactor();
+        closeConfigDiscardDialog();
+        closeConfigPicker();
+        closeRuntimeChange();
       }
     });
 
     function applyHash() {
+      function prepareChatDemo(nav) {
+        resetQueueDemo();
+        go("chat", true, nav);
+      }
       const name = window.location.hash.slice(1);
-      if (["connect", "chat", "artifact", "market", "ops", "settings"].includes(name)) {
+      if (["connect", "chat", "artifact", "market", "ops", "config-manager", "settings"].includes(name)) {
         go(name);
       } else if (name === "drawer") {
         go("chat");
@@ -4752,6 +7667,7 @@ INFO 10:42:19 browser mcp reconnected</pre>
       } else if (name === "selector") {
         go("chat");
         openSelector();
+        setModelRefreshDemo("idle", "selector");
       } else if (name === "cert") {
         go("connect");
         openCert();
@@ -4770,6 +7686,68 @@ INFO 10:42:19 browser mcp reconnected</pre>
       } else if (name === "source") {
         go("artifact");
         $('#artifactTabs [data-artifact-tab="source"]')?.click();
+      } else if (name === "app-icon") {
+        go("app-icon", true);
+      } else if (name === "configs") {
+        openConfigState("available");
+      } else if (name === "config-runtime") {
+        openConfigState("available");
+        openRuntimeChangeDialog("dify", true);
+      } else if (name === "config-plugins-empty") {
+        openConfigPlugins(true, "ops");
+      } else if (name === "config-plugins") {
+        openConfigPlugins(false, "ops");
+      } else if (name === "config-2fa" || name === "config-2fa-error") {
+        openConfigState("available");
+        openConfigTwoFactor(name === "config-2fa-error");
+      } else if (name === "config-discard") {
+        openConfigState("available");
+        markConfigDirty();
+        openConfigDiscardDialog(() => go("chat"));
+      } else if (name === "config-forbidden") {
+        openConfigState("forbidden");
+      } else if (name === "config-unsupported") {
+        openConfigState("unsupported");
+      } else if (name === "config-unknown") {
+        openConfigState("unknown");
+      } else if (name === "config-empty") {
+        openConfigState("empty");
+      } else if (name === "plugin-config") {
+        pluginListOrigin = "ops";
+        go("plugin-config", true, "ops");
+        setPluginConfigState("edit", "memory");
+      } else if (name === "plugin-empty") {
+        pluginListOrigin = "ops";
+        go("plugin-config", true, "ops");
+        setPluginConfigState("empty", "weather");
+      } else if (name === "plugin-error") {
+        pluginListOrigin = "ops";
+        go("plugin-config", true, "ops");
+        setPluginConfigState("error", "memory");
+      } else if (["model-refresh", "model-refresh-success", "model-refresh-failed", "model-stale", "regen", "regen-stale"].includes(name)) {
+        prepareChatDemo("model-refresh");
+        if (name === "regen") openRegen(false);
+        else if (name === "regen-stale") openRegen(true);
+        else {
+          openSelector();
+          const refreshState = name === "model-refresh-success" ? "success"
+            : name === "model-refresh-failed" ? "failed"
+              : name === "model-stale" ? "stale"
+                : "partial";
+          setModelRefreshDemo(refreshState, "selector");
+        }
+      } else if (["queue", "queue-paused", "queue-edit", "queue-coldstart", "queue-uploading"].includes(name)) {
+        prepareChatDemo("queue");
+        const queueMode = name === "queue" ? "running"
+          : name === "queue-paused" ? "paused"
+            : name === "queue-coldstart" ? "coldstart"
+              : name === "queue-uploading" ? "uploading"
+                : "running";
+        setQueueDemo(queueMode);
+        if (name === "queue-edit") openQueueEdit();
+      } else if (name === "more") {
+        go("chat");
+        openMore();
       } else if (name === "personas") {
         setPersonaPermission("writable", false);
         resetPersonaListState();

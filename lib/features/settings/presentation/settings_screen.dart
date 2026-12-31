@@ -38,7 +38,7 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             const Text('设置'),
             Text(
-              active == null ? '未连接' : '${active.name} · v0.2.0',
+              active == null ? '未连接' : '${active.name} · v0.3.0',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w400,
@@ -89,6 +89,29 @@ class SettingsScreen extends ConsumerWidget {
             label: '添加实例',
             onTap: () => context.push('/connect'),
             height: 50,
+          ),
+          const SizedBox(height: 24),
+          const SectionLabel(label: '配置管理'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('AI 配置'),
+            subtitle: const Text('编辑现有 Config Profile 的 AI 字段'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/config-ai?from=settings'),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('插件配置'),
+            subtitle: const Text('打开已安装插件的配置列表'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push('/config-plugins?from=settings'),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 8),
+            child: Text(
+              '系统配置与安全配置 API 存在，但 v0.3.0 主动排除，不会打开系统配置编辑器。',
+              style: TextStyle(fontSize: 12, color: colors.muted),
+            ),
           ),
           const SizedBox(height: 24),
           SectionLabel(
@@ -332,7 +355,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     AppPill(
-                      label: 'v0.2.0',
+                      label: 'v0.3.0',
                       color: colors.muted,
                       background: colors.surfaceSoft,
                       compact: true,
@@ -624,7 +647,7 @@ class _ProfileCard extends StatelessWidget {
               Row(
                 children: [
                   AppPill(
-                    label: '${profile.grantedScopes.length} Scope',
+                    label: profile.grantedScopes.isEmpty ? '待检测' : '管理员登录',
                     color: colors.muted,
                     background: colors.surfaceSoft,
                     compact: true,
@@ -832,9 +855,8 @@ class _ActivityOption extends StatelessWidget {
           color: selected ? colors.accentFaint : colors.surfaceSoft,
           borderRadius: BorderRadius.circular(9),
           border: Border.all(
-            color: selected
-                ? colors.accent.withValues(alpha: 0.4)
-                : colors.line,
+            color:
+                selected ? colors.accent.withValues(alpha: 0.4) : colors.line,
           ),
         ),
         child: Text(
