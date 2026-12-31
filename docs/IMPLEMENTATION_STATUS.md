@@ -4,11 +4,11 @@
 
 | 文档属性 | 内容 |
 | :--- | :--- |
-| **代码基线** | `dev` 分支 `89c329b`（2026-12-30） |
+| **代码基线** | `dev` 分支 v0.3.0 实现（合并自 `fix/v0.3.0-design-review`） |
 | **应用版本** | `0.3.0+4`（`pubspec.yaml`） |
-| **目标版本** | v0.3.0 封板（待实现） / v1.0 稳定化（Android，面向本人与朋友） |
-| **验证结果** | `flutter analyze` 无告警；`flutter test` 263 项通过、1 项失败（未改动区域：`chat_config_sheet_catalog_test.dart`） |
-| **更新日期** | 2026-12-30 |
+| **目标版本** | v0.3.0 封板（客户端已实现，待真实实例联调与图标方向确认） / v1.0 稳定化（Android，面向本人与朋友） |
+| **验证结果** | `flutter analyze` 无告警；`flutter test --reporter compact` 331 项通过；此前 `flutter build apk --debug --target-platform android-arm64` 成功（本轮修复未重新构建 APK） |
+| **更新日期** | 2026-12-31 |
 
 图例：✅ 已实现并验证　🟡 部分实现/有边界　⏳ 计划中　❌ 本期不做
 
@@ -47,7 +47,7 @@
 | 重新生成 | ✅ | `lib/features/persona_model/` | 支持临时覆盖 provider / model |
 | `/` 命令面板 | ✅ | `lib/features/chat/presentation/widgets/command_palette.dart` | `GET /api/v1/commands`；按名称/别名/描述/插件过滤 |
 | 进入对话自动聚焦输入框 | ✅ | `ChatScreen._focusComposer` | 冷启动、切换/新建会话、从设置/运维/Artifact 返回时自动弹出 IME；对话路由无转场，切换会话先聚焦再加载；生成回复期间不抢焦点 |
-| 本地 FIFO 排队（含附件） | ⏳ | — | v0.3.0 封板范围；生成中默认入队、待发送项可编辑/删除、附件上传后入队、成功后自动下一条、停止/失败/冷启动暂停；不做重排、跨设备同步与 steer |
+| 本地 FIFO 排队（含附件） | ✅ | `lib/features/chat/domain/queued_prompt.dart`、`data/queued_prompt_store.dart`、`ChatController`、`QueueSummaryBar`、`NativeChatComposerView` | 按 `profileId + sessionId` 隔离；生成中入队；编辑弹窗不覆盖主草稿；两阶段出队；停止/失败/切会话/真正后台/冷启动暂停；Android 原生双按钮与队列栏。不做重排、跨设备同步与 steer |
 | 块级 Markdown 缓存 | ⏳ | — | v1.0 工作流 B；当前流式增量会重建整条消息 |
 | 图片内存/磁盘缓存 | ⏳ | — | 当前依赖 Flutter 默认图片缓存 |
 
@@ -76,9 +76,9 @@
 | Persona 切换 | ✅ | `ChatConfigSheet` / 人格管理 | `applySelection` → success/pending/failure；无会话时本地 pending，首条消息后 flush；PATCH 失败回滚人格 |
 | Persona 管理 | ✅ | `lib/features/persona_manager/` | 列表/搜索/详情/应用；创建/编辑/删除与能力门控（OpenAPI 路由探测 + `OPTIONS /personas` 回退，403/404/405 只读降级）；完整 `system_prompt`、自定义报错、成对预设对话（奇数项阻止保存并可补全）；工具/MCP 连接器与 Skills 选择（全部/部分/不使用、来源分组与成员子集、保留旧版与未列出选择）；默认人格不可删除；不修改默认模型 |
 | Provider / Model 选择 | ✅ | `ChatConfigSheet`、`RegenerateSheet` | 显示 `provider · model`；两块列表均支持按名称/Provider/上下文搜索；重生成可覆盖 |
-| 模型目录手动刷新 | ⏳ | — | v0.3.0 封板范围；对话配置页与重新生成弹窗共用刷新入口；只刷新 Provider/模型目录，绕过 15 分钟 TTL，部分失败显式提示，当前模型失效时要求重选 |
-| AI 配置管理（现有 Profile） | ⏳ | — | v0.3.0 封板范围；只编辑 `ai_group` Schema，完整配置回写并保留非 AI 字段，支持 2FA step-up 与未保存确认 |
-| 插件配置表单与热重载 | ⏳ | — | v0.3.0 封板范围；按插件配置 Schema 编辑已安装插件配置，保存后由 AstrBot 校验并热重载；不做配置文件与插件卸载删数据 |
+| 模型目录手动刷新 | ✅ | `lib/features/persona_model/application/model_catalog.dart`、`ChatConfigSheet`、`RegenerateSheet` | 共享响应式目录；绕过 15 分钟 TTL；source 去重与单飞；部分失败合并；`providerId + modelId` 匹配；失效模型阻止发送/队列/当前配置重生成。尚未用真实实例抓包锁定 `/provider-sources/{id}/models` |
+| 配置管理入口与 AI 配置（现有 Profile） | 🟡 | `lib/features/config_manager/` | 抽屉在轻运维与设置之间进入配置管理；设置页保留 AI 配置入口。按 `ai_group` 点分 selector 编辑，runtime 切换需确认，PUT 完整 config，secret 本地遮盖。真实实例的 schema/详情/PUT/secret/2FA 响应尚未抓包 |
+| 插件配置表单与热重载 | 🟡 | `lib/features/config_manager/`、`OpsController` | canonical `GET/PUT /plugins/config`；日志级别独立 API；热重载失败显示“已保存但重载失败”。真实插件配置与热重载信封尚未抓包 |
 | Bot 状态与启停 | ✅ | `lib/features/ops_panel/` | 用 `/bots/stats` 的 `platforms[].status` 标记在线 |
 | MCP 状态、启停与测试 | ✅ | 同上 | 兼容 `active`、`transport`、`connected` |
 | 插件启停与重载 | ✅ | 同上 | 兼容 `activated`、`display_name` |
@@ -91,7 +91,7 @@
 | 能力 | 状态 | 代码位置 | 说明 |
 | :--- | :--- | :--- | :--- |
 | 深浅色主题 / 跟随系统 | ✅ | `lib/app/theme/` | 暖纸浅色 + 暖炭黑暗色 |
-| 卡通应用图标 | ⏳ | — | v0.3.0 封板范围；独立卡通吉祥物 + Android adaptive/legacy + iOS 全尺寸 + monochrome |
+| 卡通应用图标 | 🟡 | `tool/generate_app_icon.py`、`assets/icon/app-icon-master-1024.png`、Android mipmap/adaptive、iOS `AppIcon.appiconset` | 已按原型方案 A 生成可替换资源；前景落在 66/108 安全区；iOS 无透明通道。吉祥物方向仍待产品确认；应用内 `AppLogo` 仍保留原星芒标记 |
 | 触觉反馈 / 键盘自适应 | ✅ | `ChatScreen`、`SettingsScreen` | 发送、切换、证书信任；键盘弹出保持最新回复可见 |
 | 设置项 | ✅ | `SettingsScreen` | 流式输出、过程展示三态（自动折叠 / 始终展开 / 隐藏，旧开关自动迁移）、自动滚动、草稿、触感、实例、证书、退出 |
 | CI | ✅ | `.github/workflows/ci.yml` | push / PR 执行 analyze + test |
@@ -132,6 +132,7 @@
 - `PATCH /conversations/{id}`、`POST /sessions/rules`
 - 批量删除、插件重载、Bot/MCP 测试、`POST /im/messages`
 - Persona `POST/PUT/DELETE`、`GET /openapi.json` / `OPTIONS /personas` 与 `GET /tools` 写/能力链路（当前按上游 dashboard API schema 实现并由单元测试锁定请求格式）
+- v0.3.0 配置链路：`GET /config-profiles/schema`、`GET/PUT /config-profiles/{config_id}`、插件 `GET/PUT /plugins/config`、日志级别、热重载失败与 `totp_required`。当前 `config_profile_schema.json`、`config_profile_detail.json`、`plugin_config.json` 是源码契约样本，不是真实实例抓包
 - 上述写操作的真实错误结构与权限边界
 
 ---
@@ -146,14 +147,14 @@
 | D 安全与凭据 | ⏳ | 安全存储、退出清理 | 应用锁、仅 JWT 模式、凭据审计、诊断脱敏 |
 | E 最小发布工程 | 🟡 | CI | 签名 APK、诊断导出、安装/升级文档、本地错误记录 |
 
-### 3.1 v0.3.0 封板范围（尚未实现）
+### 3.1 v0.3.0 封板范围
 
 | 能力 | 状态 | 验收依据 |
 | :--- | :--- | :--- |
-| 卡通应用图标 | ⏳ | [封板设计 §3.1](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §2](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
-| 手动刷新可用模型 | ⏳ | [封板设计 §3.2](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §3](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
-| AI 配置与插件配置管理 | ⏳ | [封板设计 §3.3](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §4](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)、[API 映射 §2.6](API_MAPPING.md) |
-| 本地 FIFO 排队（含附件） | ⏳ | [封板设计 §3.4](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §5](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
+| 卡通应用图标 | 🟡 | [封板设计 §3.1](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §2](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)。资源已落地；吉祥物方向与 `AppLogo` 是否替换仍待确认 |
+| 手动刷新可用模型 | ✅ | [封板设计 §3.2](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §3](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
+| AI 配置与插件配置管理 | 🟡 | [封板设计 §3.3](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §4](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)、[API 映射 §2.6](API_MAPPING.md)。客户端表单与契约测试已落地，真实实例抓包未完成 |
+| 本地 FIFO 排队（含附件） | ✅ | [封板设计 §3.4](superpowers/specs/2026-12-30-v0.3.0-release-design.md)、[客户端契约 §5](superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) |
 | 引导（steer） | ❌ | AstrBot `4.30.5` 无公开 per-message 契约，按封板决策本版不做 |
 
 ---
@@ -167,6 +168,9 @@
 5. 不支持 LaTeX、代码语法高亮、图片全屏缩放/保存相册、分片上传。
 6. Chat Projects、Threads、cron、知识库不在 v1.0 范围。
 7. iOS 仅有宿主工程，未做功能适配。
+8. v0.3.0 配置与模型刷新接口尚未用当前真实 AstrBot `4.30.5` 实例抓包锁定。
+9. 应用图标已按原型方案 A 导出，产品尚未书面确认该方向；应用内 `AppLogo` 未替换。
+10. 既有对话配置目录仍可在 `/config-profiles` 失败时回退 `/chat/configs`；新配置管理页只调用 `/config-profiles`。
 
 ---
 
@@ -179,9 +183,11 @@ flutter analyze
 flutter test --reporter compact
 ```
 
-当前验证（2026-12-30，分支 `fix/v0.3.0-design-review`）：
+当前验证（2026-12-31，合并自 `fix/v0.3.0-design-review`）：
 
 - `flutter analyze`：`No issues found!`
-- `flutter test --reporter compact`：`264 All tests passed!`（已修复 `ChatConfigSheet._load` 中 `catalogFresh` 仍置位 `_loading = true` 的回归，原失败项 `chat_config_sheet_catalog_test.dart` 已恢复通过）。
+- `flutter test --reporter compact`：`331 All tests passed!`
+- 此前构建：`flutter build apk --debug --target-platform android-arm64` 成功（本轮修复含 `NativeChatComposerView.kt` 的触控 padding，尚未重新构建 APK）
+- `python3 tool/generate_app_icon.py`：主图与 iOS 1024 为 RGB；adaptive 前景 bbox `(98, 86, 333, 346)`，落在 432 画布安全 inset `84` 内
 
 真实实例抓包与脱敏流程见 [test/fixtures/README.md](../test/fixtures/README.md)。

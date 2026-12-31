@@ -14,9 +14,12 @@ import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
+import 'package:oh_my_astrbot/features/chat/domain/queued_prompt.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/native_chat_chrome.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/composer.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/command_palette.dart';
+import 'package:oh_my_astrbot/features/chat/presentation/widgets/queue_edit_sheet.dart';
+import 'package:oh_my_astrbot/features/chat/presentation/widgets/queue_summary_bar.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/empty_chat_view.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/message_view.dart';
 import 'package:oh_my_astrbot/features/persona_model/application/model_catalog.dart';
@@ -62,7 +65,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool _nativeChromeAttached = false;
   bool _syncingFromNative = false;
   bool _awaitingOverlayPush = false;
+  bool _overlayHeld = false;
   bool _pendingInitialNativeFocus = false;
+  double _statusBannerHeight = 0;
 
   static final RegExp _whitespacePattern = RegExp(r'\s');
 
@@ -90,7 +95,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _nativeChrome.onMoreTap = _openMoreMenu;
     _nativeChrome.onTextChanged = _handleNativeTextChanged;
     _nativeChrome.onSend = _handleNativeSend;
+    _nativeChrome.onEnqueue = _handleNativeEnqueue;
     _nativeChrome.onStop = _stop;
+    _nativeChrome.onQueueContinue = () {
+      unawaited(ref.read(chatControllerProvider.notifier).continueQueue());
+    };
+    _nativeChrome.onQueueEdit = _editQueuedAt;
+    _nativeChrome.onQueueDelete = _deleteQueuedAt;
     _nativeChrome.onAttachTap = _openAttachmentMenu;
     _nativeChrome.onMicTap = _openVoiceInput;
     _nativeChrome.onRemoveAttachment = _removeAttachmentAt;
@@ -169,7 +180,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _syncChromeActivation();
     if ((hadFlutterFocus || _pendingInitialNativeFocus) &&
         _shouldShowNativeChrome &&
-        !ref.read(chatControllerProvider).sending) {
+        !ref.read(chatControllerProvider).busy) {
       _pendingInitialNativeFocus = false;
       unawaited(_nativeChrome.focusComposer(showKeyboard: true));
     }
@@ -193,9 +204,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       );
     }
-    final streamingEnabled = ref.read(settingsControllerProvider).streamingEnabled;
+    final streamingEnabled =
+        ref.read(settingsControllerProvider).streamingEnabled;
     _syncNativeComposerState(
-      sending: chat.sending,
+      sending: chat.busy,
       hintText: streamingEnabled ? '继续追问…' : '输入消息…',
     );
     unawaited(_nativeChrome.setText(_composerController.text));
@@ -208,7 +220,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (!_nativeChromeAttached || !mounted) {
       return;
     }
-    final resolvedSending = sending ?? ref.read(chatControllerProvider).sending;
+    final resolvedSending = sending ?? ref.read(chatControllerProvider).busy;
     final resolvedHint = hintText ??
         (ref.read(settingsControllerProvider).streamingEnabled
             ? '继续追问…'
@@ -220,12 +232,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         enabled: true,
         hintText: resolvedHint,
         attachments: _attachments,
+        canEnqueue: resolvedSending,
+        queue: ref.read(chatControllerProvider).queue,
+        queuePhase: ref.read(chatControllerProvider).queuePhase,
+        queuePauseReason: ref.read(chatControllerProvider).queuePauseReason,
       ),
     );
   }
 
   bool get _isChatUnobstructed {
-    if (!mounted || _awaitingOverlayPush) {
+    if (!mounted || _awaitingOverlayPush || _overlayHeld) {
       return false;
     }
     final observed = _observedRoute;
@@ -289,20 +305,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     _awaitingOverlayPush = false;
     _syncChromeActivation();
+    setState(() {});
   }
 
   void _prepareForOverlay() {
+    _overlayHeld = true;
     if (!_nativeChromeAttached) {
+      if (mounted) {
+        setState(() {});
+      }
       return;
     }
     _awaitingOverlayPush = true;
     _syncChromeActivation();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _clearPendingOverlay() {
-    if (_awaitingOverlayPush) {
-      _awaitingOverlayPush = false;
-      _syncChromeActivation();
+    if (!_overlayHeld && !_awaitingOverlayPush) {
+      return;
+    }
+    _overlayHeld = false;
+    _awaitingOverlayPush = false;
+    _syncChromeActivation();
+    if (mounted) {
+      setState(() {});
     }
   }
 
@@ -427,7 +456,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (_nativeChromeAttached) {
       _pendingInitialNativeFocus = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || ref.read(chatControllerProvider).sending) {
+        if (!mounted || ref.read(chatControllerProvider).busy) {
           return;
         }
         _syncChromeActivation();
@@ -445,7 +474,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       if (_nativeChromeAttached) {
         _pendingInitialNativeFocus = false;
-        if (!ref.read(chatControllerProvider).sending) {
+        if (!ref.read(chatControllerProvider).busy) {
           _syncChromeActivation();
           if (_shouldShowNativeChrome) {
             unawaited(_nativeChrome.focusComposer(showKeyboard: true));
@@ -475,7 +504,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     if (_nativeChromeAttached || !mounted || !_chatRouteIsCurrent) {
       return;
     }
-    if (ref.read(chatControllerProvider).sending) {
+    if (ref.read(chatControllerProvider).busy) {
       return;
     }
     if (!_composerFocus.hasFocus) {
@@ -633,6 +662,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await chatNotifier.restorePendingRun();
     }
     _loadDraftIfNeeded();
+    chatNotifier.restoreQueueForCurrentSession(coldStart: true);
     _jumpToBottom();
     unawaited(_prefetchChatConfigCatalog());
     if (mounted) {
@@ -727,6 +757,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  void _handleNativeEnqueue(String text) {
+    _syncingFromNative = true;
+    try {
+      if (_composerController.text != text) {
+        _composerController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    } finally {
+      _syncingFromNative = false;
+    }
+    unawaited(_enqueueMessage());
+  }
+
   void _handleNativeSend(String text) {
     _syncingFromNative = true;
     try {
@@ -771,6 +816,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     _haptic();
+    final chat = ref.read(chatControllerProvider);
+    if (chat.busy) {
+      await _enqueueMessage();
+      return;
+    }
     // Sending clears the server-side draft; cancel any pending local write so
     // a debounce cannot resurrect the just-sent text after the session id
     // changes from `new` → real id.
@@ -781,6 +831,75 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           attachments: refs,
         );
     _jumpToBottom();
+  }
+
+  Future<void> _enqueueMessage() async {
+    if (_attachments.any((item) => item.uploading)) {
+      showAppSnack(context, '附件仍在上传，请稍候', error: true);
+      return;
+    }
+    final refs = _attachments
+        .where((item) => item.ref != null)
+        .map((item) => item.ref!)
+        .toList();
+    final text = _composerController.text;
+    if (text.trim().isEmpty && refs.isEmpty) {
+      return;
+    }
+    _haptic();
+    _draftTimer?.cancel();
+    _draftTimer = null;
+    await ref.read(chatControllerProvider.notifier).enqueuePrompt(
+          text: text,
+          attachments: refs,
+        );
+    if (!mounted) {
+      return;
+    }
+    _setComposerText('');
+    unawaited(ref.read(chatControllerProvider.notifier).clearDraft());
+    if (_attachments.isNotEmpty) {
+      setState(_attachments.clear);
+    }
+    _syncNativeComposerState();
+  }
+
+  Future<void> _editQueuedAt(int index) async {
+    final queue = ref.read(chatControllerProvider).queue;
+    if (index < 0 || index >= queue.length) {
+      return;
+    }
+    await _editQueued(queue[index]);
+  }
+
+  Future<void> _deleteQueuedAt(int index) async {
+    final queue = ref.read(chatControllerProvider).queue;
+    if (index < 0 || index >= queue.length) {
+      return;
+    }
+    await ref
+        .read(chatControllerProvider.notifier)
+        .deleteQueuedPrompt(queue[index].id);
+    _syncNativeComposerState();
+  }
+
+  Future<void> _editQueued(QueuedPrompt item) async {
+    _prepareForOverlay();
+    try {
+      final edited = await showQueueEditSheet(
+        context,
+        item: item,
+        onPickAttachment: _pickQueuedAttachment,
+      );
+      if (edited != null) {
+        await ref
+            .read(chatControllerProvider.notifier)
+            .updateQueuedPrompt(edited);
+      }
+    } finally {
+      _clearPendingOverlay();
+      _syncNativeComposerState();
+    }
   }
 
   Future<void> _stop() async {
@@ -846,6 +965,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (mounted) {
         showAppSnack(context, '无法调用相机：$error', error: true);
       }
+    }
+  }
+
+  Future<AttachmentRef?> _pickQueuedAttachment() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        allowMultiple: false,
+        withData: false,
+      );
+      final file = result?.files.singleOrNull;
+      final path = file?.path;
+      if (file == null || path == null || path.isEmpty) {
+        return null;
+      }
+      final client = await ref.read(apiClientProvider.future);
+      if (client == null) {
+        if (mounted) {
+          showAppSnack(context, '尚未配置可用的 AstrBot 实例', error: true);
+        }
+        return null;
+      }
+      return await client.uploadAttachment(
+        path,
+        filename: file.name,
+        mimeType: _mimeFromName(file.name),
+      );
+    } catch (error) {
+      if (mounted) {
+        showAppSnack(context, '附件上传失败：$error', error: true);
+      }
+      return null;
     }
   }
 
@@ -1062,7 +1212,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _openVoiceInput() async {
-    if (ref.read(chatControllerProvider).sending) {
+    if (ref.read(chatControllerProvider).busy) {
       return;
     }
     _haptic();
@@ -1097,7 +1247,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           );
     }
     ref.read(chatControllerProvider.notifier).newChat();
-    await ref.read(chatControllerProvider.notifier).clearDraft(sessionKey: 'new');
+    await ref
+        .read(chatControllerProvider.notifier)
+        .clearDraft(sessionKey: 'new');
     if (mounted) {
       context.go('/chat');
     }
@@ -1238,6 +1390,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  void _setStatusBannerHeight(double height) {
+    if (!mounted || (height - _statusBannerHeight).abs() < 0.5) {
+      return;
+    }
+    setState(() => _statusBannerHeight = height);
+  }
+
   Widget _buildStatusBanner() {
     return Consumer(
       builder: (context, ref, _) {
@@ -1292,9 +1451,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final loading = ref.watch(
           chatControllerProvider.select((state) => state.loading),
         );
-        final awaitingInitialSession = !_bootstrapped &&
-            _routeHasSessionId(context) &&
-            messages.isEmpty;
+        final awaitingInitialSession =
+            !_bootstrapped && _routeHasSessionId(context) && messages.isEmpty;
         if ((loading || awaitingInitialSession) && messages.isEmpty) {
           return Padding(
             padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
@@ -1358,19 +1516,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _loadDraftIfNeeded();
       }
       if (next.sending && previous?.sending != true) {
-        // The message was accepted: clear the composer and drop the keyboard so
-        // the reply is readable while it streams in.
-        _setComposerText('');
-        if (mounted && _attachments.isNotEmpty) {
-          setState(_attachments.clear);
-          _syncNativeComposerState();
+        // User send clears the composer and IME. Queue auto-send must leave
+        // the next draft, attachments, and keyboard untouched.
+        if (next.sendOrigin == SendOrigin.user) {
+          _setComposerText('');
+          if (mounted && _attachments.isNotEmpty) {
+            setState(_attachments.clear);
+            _syncNativeComposerState();
+          }
+          _dismissComposerFocus();
         }
-        _dismissComposerFocus();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _jumpToBottom();
           }
         });
+      }
+      if (previous?.queue != next.queue ||
+          previous?.queuePhase != next.queuePhase ||
+          previous?.preparingSend != next.preparingSend ||
+          previous?.sending != next.sending) {
+        _syncNativeComposerState();
       }
       if (next.error != null && next.error != previous?.error) {
         if (_lastShownError != next.error) {
@@ -1425,7 +1591,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
 
     final needsLogin = ref.watch(
-      apiClientProvider.select((state) => state.hasValue && state.value == null),
+      apiClientProvider
+          .select((state) => state.hasValue && state.value == null),
     );
     if (needsLogin) {
       if (_nativeChromeAttached) {
@@ -1513,7 +1680,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         : mediaPadding.bottom + 78;
                     return _buildMessageSurface(
                       profile: profile,
-                      topPadding: baseTop + metrics.settledImeShiftDp,
+                      topPadding: baseTop +
+                          metrics.settledImeShiftDp +
+                          _statusBannerHeight,
                       bottomPadding: bottomPad,
                     );
                   },
@@ -1533,7 +1702,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   child: ValueListenableBuilder<NativeChatMetrics>(
                     valueListenable: _nativeChrome.metrics,
                     builder: (context, metrics, _) => Offstage(
-                      offstage: _shouldShowNativeChrome ||
+                      offstage: !_isChatUnobstructed ||
+                          _shouldShowNativeChrome ||
                           metrics.topBarHeightDp > 0,
                       child: ColoredBox(
                         color: colors.bg,
@@ -1558,14 +1728,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     builder: (context, metrics, _) => Consumer(
                       builder: (context, ref, _) {
                         final sending = ref.watch(
-                          chatControllerProvider.select((state) => state.sending),
+                          chatControllerProvider.select((state) => state.busy),
                         );
                         final streamingEnabled = ref.watch(
                           settingsControllerProvider
                               .select((state) => state.streamingEnabled),
                         );
-                        final hintText =
-                            streamingEnabled ? '继续追问…' : '输入消息…';
+                        final hintText = streamingEnabled ? '继续追问…' : '输入消息…';
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (mounted && _nativeChromeAttached) {
                             _syncNativeComposerState(
@@ -1574,7 +1743,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             );
                           }
                         });
-                        final hideMirror = _shouldShowNativeChrome ||
+                        final hideMirror = !_isChatUnobstructed ||
+                            _shouldShowNativeChrome ||
                             metrics.composerHeightDp > 0;
                         final height = metrics.composerHeightDp > 0
                             ? metrics.composerHeightDp
@@ -1600,6 +1770,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 attachments: _attachments,
                                 hintText: hintText,
                                 bottomPadding: metrics.navBarBottomDp,
+                                canEnqueue: sending,
                               ),
                             ),
                           ],
@@ -1620,7 +1791,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   top: baseTop + metrics.settledImeShiftDp,
                   left: 0,
                   right: 0,
-                  child: _buildStatusBanner(),
+                  child: _ReportHeight(
+                    onHeight: _setStatusBannerHeight,
+                    child: _buildStatusBanner(),
+                  ),
                 );
               },
             ),
@@ -1723,27 +1897,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ),
             Consumer(
               builder: (context, ref, _) {
-                final sending = ref.watch(
-                  chatControllerProvider.select((state) => state.sending),
-                );
+                final chat = ref.watch(chatControllerProvider);
                 final streamingEnabled = ref.watch(
                   settingsControllerProvider
                       .select((state) => state.streamingEnabled),
                 );
-                return Composer(
-                  controller: _composerController,
-                  focusNode: _composerFocus,
-                  sending: sending,
-                  attachments: _attachments,
-                  onChanged: _onComposerChanged,
-                  onSend: (_, __) => _sendMessage(),
-                  onStop: _stop,
-                  onPickImage: _pickImages,
-                  onPickCamera: _pickCamera,
-                  onPickFile: _pickFiles,
-                  onRemoveAttachment: _removeAttachmentAt,
-                  onMic: _openVoiceInput,
-                  hintText: streamingEnabled ? '继续追问…' : '输入消息…',
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    QueueSummaryBar(
+                      items: chat.queue,
+                      phase: chat.queuePhase,
+                      pauseReason: chat.queuePauseReason,
+                      onEdit: _editQueued,
+                      onDelete: (item) {
+                        unawaited(
+                          ref
+                              .read(chatControllerProvider.notifier)
+                              .deleteQueuedPrompt(item.id),
+                        );
+                      },
+                      onContinue: () {
+                        unawaited(
+                          ref
+                              .read(chatControllerProvider.notifier)
+                              .continueQueue(),
+                        );
+                      },
+                    ),
+                    Composer(
+                      controller: _composerController,
+                      focusNode: _composerFocus,
+                      sending: chat.busy,
+                      attachments: _attachments,
+                      onChanged: _onComposerChanged,
+                      onSend: (_, __) => _sendMessage(),
+                      onStop: _stop,
+                      onPickImage: _pickImages,
+                      onPickCamera: _pickCamera,
+                      onPickFile: _pickFiles,
+                      onRemoveAttachment: _removeAttachmentAt,
+                      onMic: _openVoiceInput,
+                      onEnqueue: () => unawaited(_enqueueMessage()),
+                      canEnqueue: chat.busy,
+                      hintText: streamingEnabled ? '继续追问…' : '输入消息…',
+                    ),
+                  ],
                 );
               },
             ),
@@ -1889,6 +2088,42 @@ class _ChatTopBar extends StatelessWidget {
   }
 }
 
+class _ReportHeight extends StatefulWidget {
+  const _ReportHeight({
+    required this.onHeight,
+    required this.child,
+  });
+
+  final ValueChanged<double> onHeight;
+  final Widget child;
+
+  @override
+  State<_ReportHeight> createState() => _ReportHeightState();
+}
+
+class _ReportHeightState extends State<_ReportHeight> {
+  double _last = -1;
+
+  void _report() {
+    final height = context.size?.height ?? 0;
+    if ((height - _last).abs() < 0.5) {
+      return;
+    }
+    _last = height;
+    widget.onHeight(height);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _report();
+      }
+    });
+    return widget.child;
+  }
+}
+
 class _ChatStatusBanner extends StatelessWidget {
   const _ChatStatusBanner({
     required this.message,
@@ -1909,7 +2144,7 @@ class _ChatStatusBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
       decoration: BoxDecoration(
-        color: colors.warningSoft,
+        color: Color.alphaBlend(colors.warningSoft, colors.bg),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: colors.warning.withValues(alpha: 0.2)),
       ),
@@ -1920,7 +2155,7 @@ class _ChatStatusBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              maxLines: 2,
+              maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: colors.warning,

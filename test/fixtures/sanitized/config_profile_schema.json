@@ -1,0 +1,75 @@
+{
+  "status": "ok",
+  "message": "",
+  "data": {
+    "config": {
+      "agent": {
+        "runtime": "astrbot",
+        "config": {
+          "model": {"provider_id": "openai"},
+          "misc": {"max_steps": 8, "follow_up_mode": "steer"}
+        },
+        "runtime_defaults": {
+          "dify": {"dify_api_key": "", "timeout": 60}
+        }
+      },
+      "provider_settings": {
+        "enable": true,
+        "websearch_tavily_key": ["tvly-REDACTED"],
+        "streaming_response": true
+      },
+      "dashboard": {"username": "admin"}
+    },
+    "metadata": {
+      "ai_group": {
+        "metadata": {
+          "agent": {
+            "items": {
+              "provider_settings.enable": {"type": "bool", "description": "AI 总开关"},
+              "agent.runtime": {
+                "type": "string",
+                "description": "执行方式",
+                "_special": "agent_runtime",
+                "options": ["astrbot", "dify", "coze", "dashscope", "deerflow"]
+              }
+            }
+          },
+          "ai": {
+            "items": {
+              "agent.config.model.provider_id": {
+                "type": "string",
+                "description": "模型提供商",
+                "_special": "select_provider"
+              }
+            }
+          },
+          "websearch": {
+            "items": {
+              "provider_settings.websearch_tavily_key": {
+                "type": "list",
+                "description": "Tavily Key",
+                "secret": true
+              }
+            }
+          },
+          "others": {
+            "items": {
+              "provider_settings.streaming_response": {
+                "type": "bool",
+                "description": "流式输出"
+              },
+              "agent.config.misc.follow_up_mode": {
+                "type": "string",
+                "description": "follow up"
+              }
+            }
+          }
+        }
+      },
+      "platform_group": {"metadata": {}},
+      "access_group": {"metadata": {}},
+      "plugin_group": {"metadata": {}},
+      "ext_group": {"metadata": {}}
+    }
+  }
+}

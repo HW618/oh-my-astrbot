@@ -82,6 +82,28 @@ void main() {
     expect(find.text('仍在生成，正在恢复…'), findsOneWidget);
   });
 
+  testWidgets('an empty finished assistant turn can still be regenerated',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        MessageView(
+          message: ChatMessage(
+            id: 'empty-a',
+            role: ChatRole.assistant,
+            parts: const [TextPart('')],
+            createdAt: DateTime(2026, 12, 31, 17, 54),
+          ),
+          activityDisplay: ActivityDisplay.autoCollapse,
+          recoveryPhase: ChatRecoveryPhase.none,
+          onRegenerate: (_) {},
+        ),
+      ),
+    );
+
+    expect(find.text('没有生成内容'), findsOneWidget);
+    expect(find.byTooltip('重新生成'), findsOneWidget);
+  });
+
   testWidgets('recovery is visible even without an assistant bubble',
       (tester) async {
     final controller = ScrollController();

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
+import 'package:oh_my_astrbot/core/models/capability_status.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/network/api_exception.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
@@ -83,6 +86,7 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
   String? _personaId;
   String? _personaName;
   ModelInfo? _model;
+  bool _modelCleared = false;
 
   @override
   void initState() {
@@ -141,13 +145,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
           )
         : null;
     ModelInfo? model;
-    for (final item in models) {
-      if ((selection.modelId != null && item.id == selection.modelId) ||
-          (selection.modelName != null && item.name == selection.modelName)) {
-        model = item;
-        break;
-      }
-    }
+    model = findModel(
+      models,
+      providerId: selection.providerId,
+      modelId: selection.modelId,
+      modelName: selection.modelName,
+    );
     _configs = configs;
     _models = models;
     _warnings = warnings;
@@ -173,53 +176,68 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       return;
     }
 
-    // Fresh in-memory / disk cache: skip the network round-trip entirely.
-    if (ChatConfigCatalogCache.isFresh(profileId) && _dataLoaded) {
-      if (mounted) {
-        setState(() => _loading = false);
+    // Fresh in-memory / disk cache: skip the network round-trip for configs
+    // only; still ensure the reactive model catalog is fresh independently.
+    final configsFresh = ChatConfigCatalogCache.areConfigsFresh(profileId);
+    if (configsFresh && _dataLoaded) {
+      await ref.read(modelCatalogProvider.notifier).ensureLoaded();
+      if (!mounted) {
+        return;
       }
+      final catalog = ref.read(modelCatalogProvider);
+      setState(() {
+        _loading = false;
+        if (catalog.models.isNotEmpty) {
+          _models = catalog.models;
+        }
+      });
       return;
     }
 
     // Stale disk cache or fresh persona catalog already painted the sheet —
     // refresh quietly without a full-sheet spinner so cached UI stays visible
     // while apply remains disabled until configs and models finish loading.
-    final catalogFresh =
-        ref.read(personaCatalogProvider).isFreshFor(profileId);
+    final catalogFresh = ref.read(personaCatalogProvider).isFreshFor(profileId);
     final quietRefresh = _dataLoaded || catalogFresh;
     if (!quietRefresh && mounted) {
       setState(() => _loading = true);
     }
 
     final warnings = <String>[];
-    final results = await Future.wait([
-      client.fetchConfigProfiles().catchError((Object error) {
-        if (error is ApiException) {
-          warnings.add('配置方案：${error.message}');
-        } else {
-          warnings.add('配置方案不可用');
-        }
-        return <ChatConfigProfile>[];
-      }),
-      loadAllProviderModels(client).catchError((Object error) {
-        if (error is ApiException) {
-          warnings.add('模型：${error.message}');
-        } else {
-          warnings.add('模型列表不可用');
-        }
-        return <ModelInfo>[];
-      }),
-    ]);
+    List<ChatConfigProfile> configs = const [];
+    try {
+      configs = await client.fetchConfigProfiles();
+    } catch (error) {
+      if (error is ApiException) {
+        warnings.add('配置方案：${error.message}');
+      } else {
+        warnings.add('配置方案不可用');
+      }
+    }
 
     if (!mounted) {
       return;
     }
-    final configs = results[0] as List<ChatConfigProfile>;
-    final models = results[1] as List<ModelInfo>;
-    ChatConfigCatalogCache.write(
-      profileId,
-      ChatConfigSnapshot(configs: configs, models: models),
-    );
+    if (configs.isNotEmpty) {
+      ChatConfigCatalogCache.writeConfigs(profileId, configs);
+    }
+    await ref.read(modelCatalogProvider.notifier).ensureLoaded();
+    if (!mounted) {
+      return;
+    }
+    final catalog = ref.read(modelCatalogProvider);
+    var models = catalog.models;
+    if (models.isEmpty) {
+      models = ChatConfigCatalogCache.readModels(profileId) ?? _models;
+    }
+    if (catalog.capability == CapabilityStatus.unsupported) {
+      warnings.add(capabilityMessage(CapabilityStatus.unsupported));
+    } else if (catalog.error != null) {
+      warnings.add(catalog.error!);
+    } else if (catalog.capability == CapabilityStatus.unknown &&
+        models.isEmpty) {
+      warnings.add(capabilityMessage(CapabilityStatus.unknown));
+    }
 
     final selection = ref.read(chatControllerProvider).selection;
     setState(() {
@@ -249,14 +267,27 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
           ),
           child: ModelPickerSheet(
-            models: _models,
+            models: ref.read(modelCatalogProvider).models.isNotEmpty
+                ? ref.read(modelCatalogProvider).models
+                : _models,
             selected: _model,
           ),
         );
       },
     );
-    if (selected != null && mounted) {
-      setState(() => _model = selected);
+    if (!mounted) {
+      return;
+    }
+    if (selected != null) {
+      setState(() {
+        if (selected.id.isEmpty) {
+          _model = null;
+          _modelCleared = true;
+        } else {
+          _model = selected;
+          _modelCleared = false;
+        }
+      });
     }
   }
 
@@ -271,17 +302,28 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
         break;
       }
     }
+    final activeModels = ref.watch(modelCatalogProvider).models.isNotEmpty
+        ? ref.watch(modelCatalogProvider).models
+        : _models;
     final model = _model;
-    final current = ref.read(chatControllerProvider).selection;
+    final previous = ref.read(chatControllerProvider).selection;
+    // Keep a persisted override when the catalog is empty so apply cannot
+    // silently clear it. An explicit picker clear still drops the override
+    // because that path only happens when `activeModels` is non-empty.
+    final keepMissingOverride =
+        model == null && !_modelCleared && activeModels.isEmpty;
     final selection = ChatSelection(
       configId: _configId,
       configName: _configName ?? config?.name,
       personaId: _personaId,
       personaName: _personaName,
-      providerId: model?.providerId ?? current.providerId,
-      providerName: model?.providerName ?? current.providerName,
-      modelId: model?.id ?? current.modelId,
-      modelName: model?.name ?? current.modelName,
+      providerId: model?.providerId ??
+          (keepMissingOverride ? previous.providerId : null),
+      providerName: model?.providerName ??
+          (keepMissingOverride ? previous.providerName : null),
+      modelId: model?.id ?? (keepMissingOverride ? previous.modelId : null),
+      modelName:
+          model?.name ?? (keepMissingOverride ? previous.modelName : null),
     );
     final result =
         await ref.read(chatControllerProvider.notifier).applySelection(
@@ -314,6 +356,9 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
     final profile = ref.watch(activeProfileProvider);
     final selection = ref.watch(chatControllerProvider).selection;
     final catalog = ref.watch(personaCatalogProvider);
+    final modelCatalog = ref.watch(modelCatalogProvider);
+    final effectiveModels =
+        modelCatalog.models.isNotEmpty ? modelCatalog.models : _models;
     final catalogMatchesProfile = catalog.belongsToProfile(profile?.id);
     final personas =
         catalogMatchesProfile ? catalog.personas : const <PersonaInfo>[];
@@ -321,11 +366,29 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
       ..._warnings,
       if (catalogMatchesProfile && catalog.error != null) '人格：${catalog.error}',
     ];
-    final displayModel = _model?.name ??
-        (selection.modelName?.isNotEmpty == true
-            ? selection.modelName
-            : null) ??
+    final stagedModel = _model ??
+        (_modelCleared
+            ? null
+            : findModel(
+                effectiveModels,
+                providerId: selection.providerId,
+                modelId: selection.modelId,
+                modelName: selection.modelName,
+              ));
+    final displayModel = stagedModel?.name ??
+        (_modelCleared
+            ? null
+            : (selection.modelName?.isNotEmpty == true
+                ? selection.modelName
+                : null)) ??
         '跟随 Config Profile';
+    final isStale = stagedModel == null &&
+        !_modelCleared &&
+        ref.read(modelCatalogProvider.notifier).isCurrentModelStale(
+              providerId: selection.providerId,
+              modelId: selection.modelId,
+              modelName: selection.modelName,
+            );
 
     return Column(
       children: [
@@ -481,15 +544,56 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                     const SizedBox(height: 16),
                     SectionLabel(
                       label: '模型',
-                      trailing: Text(
-                        'PROVIDER',
-                        style: AppTheme.mono(
-                          size: 9,
-                          letterSpacing: 0.8,
-                          color: colors.accent,
+                      trailing: TextButton(
+                        onPressed: ref.watch(modelCatalogProvider).refreshing
+                            ? null
+                            : () async {
+                                final result = await ref
+                                    .read(modelCatalogProvider.notifier)
+                                    .refresh(bypassTtl: true);
+                                if (!mounted) {
+                                  return;
+                                }
+                                setState(() {
+                                  if (result.models.isNotEmpty) {
+                                    _models = result.models;
+                                  } else {
+                                    _models =
+                                        ref.read(modelCatalogProvider).models;
+                                  }
+                                });
+                              },
+                        child: Text(
+                          ref.watch(modelCatalogProvider).refreshing
+                              ? '刷新中'
+                              : '刷新模型',
                         ),
                       ),
                     ),
+                    if (modelCatalog.capability == CapabilityStatus.unsupported)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          capabilityMessage(CapabilityStatus.unsupported),
+                          style: TextStyle(fontSize: 11, color: colors.warning),
+                        ),
+                      )
+                    else if (modelCatalog.error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          modelCatalog.error!,
+                          style: TextStyle(fontSize: 11, color: colors.warning),
+                        ),
+                      ),
+                    if (isStale)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '当前模型不可用，请重新选择。',
+                          style: TextStyle(fontSize: 12, color: colors.danger),
+                        ),
+                      ),
                     Container(
                       padding: const EdgeInsets.fromLTRB(13, 11, 10, 11),
                       decoration: BoxDecoration(
@@ -545,11 +649,12 @@ class _ChatConfigSheetState extends ConsumerState<ChatConfigSheet> {
                             ),
                           ),
                           TextButton(
-                            onPressed: _models.isEmpty ? null : _pickModel,
+                            onPressed:
+                                effectiveModels.isEmpty ? null : _pickModel,
                             child: Text(
                               '更换',
                               style: TextStyle(
-                                color: _models.isEmpty
+                                color: effectiveModels.isEmpty
                                     ? colors.subtle
                                     : colors.accent,
                                 fontSize: 12,
@@ -891,7 +996,7 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
             child: widget.models.isEmpty
                 ? Center(
                     child: Text(
-                      '当前登录态无法读取模型列表。',
+                      '暂时无法读取模型列表，请重试。',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.muted, fontSize: 12),
                     ),
@@ -907,10 +1012,26 @@ class _ModelPickerSheetState extends State<ModelPickerSheet> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: models.length,
+                        itemCount: models.length + 1,
                         itemBuilder: (context, index) {
-                          final model = models[index];
-                          final isSelected = widget.selected?.id == model.id;
+                          if (index == 0) {
+                            final cleared = widget.selected == null;
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: ListTile(
+                                title: const Text('默认模型 / 跟随 Config Profile'),
+                                selected: cleared,
+                                onTap: () => Navigator.pop(
+                                  context,
+                                  const ModelInfo(id: '', name: ''),
+                                ),
+                              ),
+                            );
+                          }
+                          final model = models[index - 1];
+                          final isSelected =
+                              widget.selected?.providerId == model.providerId &&
+                                  widget.selected?.id == model.id;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 7),
                             child: Material(
@@ -1106,21 +1227,33 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
       }
       return;
     }
-    if (ChatConfigCatalogCache.isFresh(profileId) && _models.isNotEmpty) {
+    if (ChatConfigCatalogCache.areModelsFresh(profileId) &&
+        _models.isNotEmpty) {
       if (mounted) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _error = null;
+        });
       }
       return;
     }
     try {
-      final models = await loadAllProviderModels(client);
-      ChatConfigCatalogCache.writeModels(profileId, models);
+      await ref.read(modelCatalogProvider.notifier).ensureLoaded();
+      final catalog = ref.read(modelCatalogProvider);
+      final models = catalog.models.isNotEmpty
+          ? catalog.models
+          : (ChatConfigCatalogCache.readModels(profileId) ?? _models);
       if (!mounted) {
         return;
       }
       setState(() {
         _models = models;
         _loading = false;
+        if (catalog.capability == CapabilityStatus.unsupported) {
+          _error = capabilityMessage(CapabilityStatus.unsupported);
+        } else {
+          _error = catalog.error;
+        }
       });
     } on ApiException catch (error) {
       if (!mounted) {
@@ -1137,7 +1270,16 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final selection = ref.watch(chatControllerProvider).selection;
-    final models = filterModels(_models, _query);
+    final modelCatalog = ref.watch(modelCatalogProvider);
+    final effectiveModels =
+        modelCatalog.models.isNotEmpty ? modelCatalog.models : _models;
+    final models = filterModels(effectiveModels, _query);
+    final currentIsStale = _selected == null &&
+        ref.read(modelCatalogProvider.notifier).isCurrentModelStale(
+              providerId: selection.providerId,
+              modelId: selection.modelId,
+              modelName: selection.modelName,
+            );
     return Column(
       children: [
         const SizedBox(height: 10),
@@ -1173,7 +1315,52 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
             style: TextStyle(fontSize: 11.5, color: colors.muted),
           ),
         ),
-        if (_models.isNotEmpty)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: ref.watch(modelCatalogProvider).refreshing
+                ? null
+                : () async {
+                    await ref
+                        .read(modelCatalogProvider.notifier)
+                        .refresh(bypassTtl: true);
+                    if (mounted) {
+                      setState(() {
+                        _models = ref.read(modelCatalogProvider).models;
+                      });
+                    }
+                  },
+            child: Text(
+              ref.watch(modelCatalogProvider).refreshing ? '刷新中' : '刷新模型',
+            ),
+          ),
+        ),
+        if (ref.watch(modelCatalogProvider).capability ==
+            CapabilityStatus.unsupported)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+            child: Text(
+              capabilityMessage(CapabilityStatus.unsupported),
+              style: TextStyle(fontSize: 11, color: colors.warning),
+            ),
+          )
+        else if (ref.watch(modelCatalogProvider).error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+            child: Text(
+              ref.watch(modelCatalogProvider).error!,
+              style: TextStyle(fontSize: 11, color: colors.warning),
+            ),
+          ),
+        if (currentIsStale)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+            child: Text(
+              '当前模型不可用，请临时选择有效模型或先重选默认模型。',
+              style: TextStyle(fontSize: 11.5, color: colors.danger),
+            ),
+          ),
+        if (effectiveModels.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
             child: _ModelSearchField(
@@ -1225,7 +1412,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                       return Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Text(
-                          _models.isEmpty
+                          effectiveModels.isEmpty
                               ? '当前登录态无法读取 Provider，仍可使用当前配置重新生成。'
                               : '没有匹配的模型',
                           style: TextStyle(
@@ -1241,7 +1428,8 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
                       child: _ModelChoice(
                         title: model.name,
                         subtitle: model.subtitle,
-                        selected: _selected?.id == model.id,
+                        selected: _selected?.id == model.id &&
+                            _selected?.providerId == model.providerId,
                         onTap: () => setState(() => _selected = model),
                       ),
                     );
@@ -1263,14 +1451,30 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
             child: FilledButton.icon(
               onPressed: _loading
                   ? null
-                  : () => Navigator.pop(
+                  : () {
+                      final stale = _selected == null &&
+                          ref
+                              .read(modelCatalogProvider.notifier)
+                              .isCurrentModelStale(
+                                providerId: selection.providerId,
+                                modelId: selection.modelId,
+                                modelName: selection.modelName,
+                              );
+                      if (stale) {
+                        setState(() {
+                          _error = '当前模型不可用，请临时选择有效模型或先重选默认模型。';
+                        });
+                        return;
+                      }
+                      Navigator.pop(
                         context,
                         RegenerateChoice(
                           providerId: _selected?.providerId,
                           modelId: _selected?.id,
                           modelName: _selected?.name,
                         ),
-                      ),
+                      );
+                    },
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: const Text('重新生成'),
             ),

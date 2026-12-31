@@ -1,0 +1,25 @@
+{
+  "status": "ok",
+  "message": "",
+  "data": {
+    "config": {
+      "agent": {
+        "runtime": "astrbot",
+        "config": {
+          "model": {"provider_id": "openai"},
+          "misc": {"max_steps": 8, "follow_up_mode": "steer"}
+        }
+      },
+      "provider_settings": {
+        "enable": true,
+        "websearch_tavily_key": ["tvly-REDACTED"],
+        "streaming_response": true
+      },
+      "provider_sources": [{"id": "src-1"}],
+      "provider": [{"id": "openai"}],
+      "platform": [{"id": "webchat"}],
+      "dashboard": {"username": "admin"}
+    },
+    "metadata": {}
+  }
+}

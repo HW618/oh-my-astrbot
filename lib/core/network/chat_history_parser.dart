@@ -80,9 +80,9 @@ class ChatHistoryParser {
     }
     messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
-    final preview = messages.isNotEmpty
-        ? messages.last.text.replaceAll(_whitespacePattern, ' ').trim()
-        : '';
+    final preview = _previewFromMessages(messages);
+    final resolvedTitle =
+        title.trim().isEmpty ? _titleFromMessages(messages) : title.trim();
 
     final isRunning = _bool(
           map['is_running'] ??
@@ -100,7 +100,7 @@ class ChatHistoryParser {
 
     final session = ChatSession(
       id: id,
-      title: title,
+      title: resolvedTitle,
       preview: preview.length > 80 ? '${preview.substring(0, 80)}…' : preview,
       modelName: (sessionMap['model'] ?? sessionMap['model_name'])?.toString(),
       updatedAt: updatedAt ?? DateTime.now(),
@@ -215,8 +215,19 @@ class ChatHistoryParser {
       }
     }
 
+    final error = raw['error'] ?? raw['err_msg'] ?? raw['error_message'];
+    if (error != null && error.toString().trim().isNotEmpty) {
+      parts.add(ErrorPart(error.toString().trim()));
+    }
+
     if (parts.isEmpty && attachments.isEmpty) {
-      return null;
+      if (role == ChatRole.assistant || role == ChatRole.user) {
+        // Keep empty turns: a stopped or unfinished reply still needs a
+        // bubble so the user can regenerate after reopening the session.
+        parts.add(const TextPart(''));
+      } else {
+        return null;
+      }
     }
 
     final createdAt = _date(raw['created_at'] ??
@@ -354,8 +365,7 @@ class ChatHistoryParser {
         map['params'];
     final result = map['result'] ?? map['output'] ?? map['response'];
     final error = map['error'];
-    final finished =
-        map['finished_ts'] != null || map['finished_at'] != null;
+    final finished = map['finished_ts'] != null || map['finished_at'] != null;
     final status = error != null
         ? ToolCallStatus.error
         : (result != null || finished)
@@ -401,6 +411,53 @@ class ChatHistoryParser {
       }
     }
     return null;
+  }
+
+  static String plainPreviewText(String raw) => _plainPreviewText(raw);
+
+  static String _plainPreviewText(String raw) {
+    return raw
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\([^)]+\)'),
+          (match) => match.group(1) ?? '',
+        )
+        .replaceAll(RegExp(r'(^|\n)\s{0,3}>\s?'), '\n')
+        .replaceAll(RegExp(r'(^|\n)\s*-{3,}\s*(?=\n|$)'), '\n')
+        .replaceAll(RegExp(r'[#*_`~]+'), ' ')
+        .replaceAll('|', ' ')
+        .replaceAll(RegExp(r'(^|\s)[-*+]\s+'), ' ')
+        .replaceAll(RegExp(r'(^|\s)-{3,}(?=\s|$)'), ' ')
+        .replaceAll(_whitespacePattern, ' ')
+        .trim();
+  }
+
+  static String _previewFromMessages(List<ChatMessage> messages) {
+    for (final message in messages.reversed) {
+      final text = _plainPreviewText(message.text);
+      if (text.isNotEmpty) {
+        return text;
+      }
+      for (final part in message.parts.reversed) {
+        if (part is ErrorPart && part.message.trim().isNotEmpty) {
+          return part.message.replaceAll(_whitespacePattern, ' ').trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  static String _titleFromMessages(List<ChatMessage> messages) {
+    for (final message in messages) {
+      if (message.role != ChatRole.user) {
+        continue;
+      }
+      final text = _plainPreviewText(message.text);
+      if (text.isEmpty) {
+        continue;
+      }
+      return text.length > 24 ? '${text.substring(0, 24)}…' : text;
+    }
+    return '';
   }
 
   static List<dynamic> _findList(Map<String, dynamic> map, List<String> keys) {

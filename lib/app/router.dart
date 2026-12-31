@@ -6,6 +6,10 @@ import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/features/artifact/presentation/artifact_screen.dart';
+import 'package:oh_my_astrbot/features/config_manager/presentation/config_ai_screen.dart';
+import 'package:oh_my_astrbot/features/config_manager/presentation/config_manager_screen.dart';
+import 'package:oh_my_astrbot/features/config_manager/presentation/plugin_config_form_screen.dart';
+import 'package:oh_my_astrbot/features/config_manager/presentation/plugin_config_list_screen.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/chat_screen.dart';
 import 'package:oh_my_astrbot/features/market/presentation/plugin_detail_screen.dart';
 import 'package:oh_my_astrbot/features/market/presentation/plugin_market_screen.dart';
@@ -68,6 +72,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings',
         name: 'settings',
         builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/config-manager',
+        name: 'config-manager',
+        builder: (context, state) => const ConfigManagerScreen(),
+      ),
+      GoRoute(
+        path: '/config-ai',
+        name: 'config-ai',
+        builder: (context, state) => ConfigAiScreen(
+          from: state.uri.queryParameters['from'],
+        ),
+      ),
+      GoRoute(
+        path: '/config-plugins',
+        name: 'config-plugins',
+        builder: (context, state) => PluginConfigListScreen(
+          from: state.uri.queryParameters['from'],
+        ),
+      ),
+      GoRoute(
+        path: '/plugin-config',
+        name: 'plugin-config',
+        builder: (context, state) => PluginConfigFormScreen(
+          pluginId: state.uri.queryParameters['plugin'] ?? '',
+          from: state.uri.queryParameters['from'],
+        ),
       ),
       GoRoute(
         path: '/market',

@@ -10,13 +10,13 @@
 | **AstrBot 兼容基线** | v0.3.0 起支持 AstrBot `4.30.5` 及以上版本；不承诺旧版本兼容 |
 | **文档状态** | v1.3（补充 v0.3.0 封板范围；未落地项以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准） |
 | **更新日期** | 2026-12-30 |
-| **实现状态** | 以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准；v0.3.0 设计与契约已封板，功能尚未实现 |
+| **实现状态** | 以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准；v0.3.0 客户端已实现，真实实例抓包与图标方向确认仍待完成 |
 
 ---
 
 ## 0. 实现状态摘要
 
-> **v0.3.0 封板更新（2026-12-30）**：本版封板四项范围——卡通应用图标、手动刷新可用模型、现有 Config Profile 的 AI 配置与插件配置表单（保存并热重载）、本地 FIFO 排队（含附件）。详细交互见 [v0.3.0 封板设计](./superpowers/specs/2026-12-30-v0.3.0-release-design.md)，状态与数据契约见 [v0.3.0 客户端契约](./superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)。截至本文件更新，功能尚未进入实现，代码事实以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准。
+> **v0.3.0 封板更新（2026-12-30）**：本版封板四项范围——卡通应用图标、手动刷新可用模型、现有 Config Profile 的 AI 配置与插件配置表单（保存并热重载）、本地 FIFO 排队（含附件）。详细交互见 [v0.3.0 封板设计](./superpowers/specs/2026-12-30-v0.3.0-release-design.md)，状态与数据契约见 [v0.3.0 客户端契约](./superpowers/specs/2026-12-30-v0.3.0-client-contracts.md)。客户端实现进度以 [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) 为准。
 
 - **已落地并验证**：多实例连接与面板登录、7 天 JWT 静默续登、SSE 流式对话、Thinking / Tool Call、会话 CRUD、草稿与会话列表缓存、附件上传、Config / Persona / Model 切换、Artifact 预览、STT/TTS、轻运维面板、插件市场、人格管理、`/` 命令面板、流式状态持久化与断线/杀进程恢复、真实只读接口契约测试与 CI。
 - **部分落地**：`inline_genui` 流式事件尚未专门映射；图片仅内存缓存与缩略图；登录态体检为单接口粗检；部分写接口尚无真实抓包 fixture。
@@ -71,7 +71,7 @@ AstrBot 具备强大的 Agent 编排、插件体系、MCP 工具调用、Chat Pr
 | :--- | :--- | :--- |
 | 卡通应用图标 | 上线 Oh My AstrBot 独立卡通吉祥物，替换 Flutter 默认图标 | 仅品牌图标资源与平台切图，不涉及应用内品牌视觉重构 |
 | 手动刷新模型 | 用户可主动从 AstrBot 同步最新模型目录，绕过 15 分钟缓存 | 只刷新 Provider/模型目录，不刷新 Config Profile/Persona |
-| 配置管理 | 现有 Config Profile 的 AI 配置编辑；已安装插件配置表单、保存与热重载 | 不做 Profile CRUD、系统配置、Provider 管理、配置路由、插件配置文件、原始 JSON/导入导出 |
+| 配置管理 | 会话抽屉（轻运维与设置之间）的配置管理入口；AI 配置（按 `CONFIG_METADATA_3.ai_group` 编辑现有 Config Profile）与插件配置表单、日志级别、保存与热重载；设置页与轻运维插件页签保留上下文快捷入口 | 主动排除（API 真实存在但本版不做）：Profile CRUD、系统配置、配置路由、插件配置文件；另不做 Provider 管理、原始 JSON/导入导出 |
 | 本地 FIFO 排队 | 生成中可继续输入并加入队列，队列项可编辑/删除并携带附件，上一轮结束后自动发送 | 不做重排、跨设备同步、后台无人值守发送；不做 steer |
 
 实现与验收细节以 [封板设计](./superpowers/specs/2026-12-30-v0.3.0-release-design.md) 和 [客户端契约](./superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) 为准；接口字段以 [API_MAPPING.md](./API_MAPPING.md) §2.6 为准。
@@ -90,8 +90,13 @@ flowchart LR
     Chat -->|"点击 Artifact 卡片"| Artifact["Artifact 沙箱全屏预览"]
     Drawer -->|"底部入口"| Market["插件市场 (MarketScreen)"]
     Drawer -->|"底部入口"| Ops["AstrBot 轻运维面板 (OpsPanel)"]
+    Drawer -->|"底部入口"| ConfigManager["配置管理入口页"]
     Drawer -->|"底部入口"| Settings["设置与多实例管理 (SettingsScreen)"]
-    Chat -->|"更多菜单"| Config["配置管理（AI 配置 / 插件配置）"]
+    ConfigManager -->|"AI 配置入口"| ConfigAI["AI 配置（Config Profile）"]
+    ConfigManager -->|"插件配置入口"| PluginConfig["插件配置列表与表单"]
+    Settings -->|"快捷入口"| ConfigAI
+    Ops -->|"插件页签快捷入口"| PluginConfig
+    Settings -->|"快捷入口"| PluginConfig
 ```
 
 ---
@@ -192,6 +197,7 @@ flowchart LR
   - **Bot 状态管理**（`scope=bot`）：`GET /api/v1/bots`、`GET /api/v1/bots/stats`、`PATCH /api/v1/bots/{bot_id}/enabled`、`POST /api/v1/bots/{bot_id}/test`。
   - **MCP Server 管理**（`scope=mcp`）：`GET /api/v1/mcp/servers`、`PATCH /api/v1/mcp/servers/{server_name}/enabled`、`POST /api/v1/mcp/servers/{server_name}/test`。
   - **Plugin 插件管理**（`scope=plugin`）：`GET /api/v1/plugins`、`GET /api/v1/plugins/failed`、`PATCH /api/v1/plugins/{plugin_id}/enabled`、`POST /api/v1/plugins/{plugin_id}/reload`。
+  - **插件配置入口**：在插件页签提供“插件配置”入口，打开当前实例已安装插件的配置列表；配置读取/保存与日志级别见 FR-10。
   - **插件市场（P0）**：会话抽屉底部独立菜单“插件市场”（位于“轻运维”上方）；`GET /api/v1/plugins/market` 浏览、搜索、分类与排序，详情展示作者、下载量、仓库与兼容性；`POST /api/v1/plugins/install/github` 安装，成功后刷新 `/plugins` 对账（`market_plugin_id` → `repo` → `root_dir_name`，最多重试 2 次，禁止用展示名匹配）；已安装条目支持单插件更新、启停、README 与卸载（默认保留配置/数据）。市场 JSON 按实例落盘缓存并在 isolate 解析；安装为同步长请求，超时只显示“结果未知”，不本地标记成功。Ops 插件 Tab 保留“发现更多插件”作为次级入口。
   - **Skill 管理**（`scope=skill`）：`GET /api/v1/skills`、`PATCH /api/v1/skills/{skill_name}`。
   - **主动 IM 消息推送**（`scope=im`）：调用 `GET /api/v1/im/bots` 选择机器人、填写目标 `umo` 与内容，通过 `POST /api/v1/im/messages` 主动发送 IM 消息。
@@ -206,17 +212,22 @@ flowchart LR
 
 ### FR-10：配置管理——AI 配置与插件配置（v0.3.0）
 
-- **入口与结构**：对话页更多菜单在“轻运维”和“设置”之间增加“配置管理”；页面包含“AI 配置”（默认）和“插件配置”两个页签。
-- **AI 配置**：
-  - 仅列出并编辑服务端已有 Config Profile，不提供创建、重命名、复制、删除。
-  - 通过 Config Profile Schema/详情接口读取定义与当前配置，只编辑 `ai_group` 可达的 AI 配置项；保存必须以完整配置对象提交，并保持所有非 AI 字段不变。
-  - 支持基础 Schema 字段；文件、复杂对象数组、特殊交互或未知类型只读并提示去 Web Dashboard。`secret` 字段遮盖显示且不落盘、不写日志。
-  - 有未保存修改时离开/切换需确认；保存支持 2FA step-up（`totp_required` 弹出验证码并用 `X-2FA-Code` 重试，不按登录失效重新登录）。
+- **入口与结构**：会话抽屉在“轻运维”与“设置”之间提供独立“配置管理”入口，进入配置管理页；该页提供 AI 配置与插件配置两个子入口。设置页“配置管理”分组提供 AI 配置与插件配置快捷入口，轻运维 → 插件页签提供插件配置上下文入口。从配置管理页进入子页时返回配置管理页，从设置页或轻运维进入时返回对应来源页。
+- **AI 配置（Config Profile）**：
+  - 仅列出并编辑服务端已有 Config Profile，不提供创建、重命名、复制、删除。`data.info_list` 仅含 `id`/`name`/`path`；`default` 为默认配置文件路径，自定义 Profile 使用 UUID 与 `abconf_<uuid>.json`。
+  - `GET /config-profiles/schema` 的 `config` 是默认模板而非当前值，当前配置来自 `GET /config-profiles/{config_id}`；只编辑 `CONFIG_METADATA_3.ai_group` 可达字段。`metadata.<group>.metadata.<subgroup>.items` 的 key 是点分路径 selector（如 `provider_settings.enable`、`agent.config.model.provider_id`、`agent.config.model.fallback_provider_ids`、`agent.config.model.request_max_retries`、`agent.config.persona.persona_id`、`provider_settings.web_search`、`provider_settings.websearch_provider`、`provider_settings.websearch_tavily_key`、`provider_settings.streaming_response`、`agent.config.misc.max_steps`、`agent.config.misc.tool_call_timeout`）。
+  - `agent.runtime` 切换会按新 runner 的 `runtime_defaults` 重置 `agent.config`，必须确认并提示不保留原执行器参数；不得使用 AstrBot `ai_group` 中不存在的“温度”“系统提示词”“Provider API Key”“自定义扩展项”等伪字段。
+  - 保存请求体是完整 config 对象本身（`PUT /config-profiles/{config_id}`，非 `{config: ...}` 包装），保持所有非 AI 字段不变；`default` Profile 保存后接受服务端对 `provider_sources`/`provider`/`platform` 的强制规范化。
+  - 支持基础 Schema 字段；文件、复杂对象数组、无法可靠渲染的 `_special` 或未知类型只读并提示去 Web Dashboard。普通 `secret: true` 字段可能由 GET 返回明文，客户端本地遮盖、显式查看/编辑，不落盘、不写日志，未修改时保留原始完整值，绝不回传占位符覆盖真实密钥。
+  - 有未保存修改时离开/切换需确认；无 ETag，提示与 Web Dashboard 并发编辑的后写覆盖风险。
+  - 2FA 仅在修改受保护 TOTP 路径（`dashboard.totp.enable` / `secret` / `recovery_code_hash`）时由服务端触发 `401 + totp_required`；AI 配置普通保存不触发 2FA。共享鉴权层仍按 `X-2FA-Code` 重试且不按登录失效重新登录。
 - **插件配置**：
-  - 使用 `/plugins` 的 `name` 作为 API 标识，展示名优先 `display_name`；仅编辑已安装且注册配置的插件。
-  - 按插件配置 Schema 渲染表单；保存提交完整插件配置，由 AstrBot 校验并自动热重载；客户端回显服务端结果并刷新插件状态，不额外调用重载接口。
-  - 不提供插件配置文件上传/删除、启停/卸载或自定义页面。
-- **共同边界**：不做 Profile CRUD、系统配置、Provider 管理、配置路由、整份原始 JSON 编辑、导入导出；接口 403/404/405 分别提示权限不足/版本不支持/降级只读，不能伪造成功。
+  - 使用 `/plugins` 的 `name`（`PluginInfo.apiHandle`）作为读取/保存标识，展示名优先 `display_name`；仅编辑已安装且注册配置的插件（`metadata/config` 为 `null` 时显示无配置空态）。
+  - canonical 读取为 `GET /plugins/config?plugin_id=` 与 `GET /plugins/config/schema?plugin_id=`；保存统一为 `PUT /plugins/config`，请求体 `{plugin_id, config}`，提交完整插件配置，由 AstrBot 校验、持久化并自动热重载；客户端不额外调用重载接口。
+  - 热重载失败表示“配置已保存但重载失败”，界面必须如实显示，不得显示为未保存或已生效；成功后刷新轻运维插件状态。
+  - 插件配置弹窗提供真实日志级别选择（跟随全局 / DEBUG / INFO / WARNING / ERROR / CRITICAL），通过 `PUT /plugins/{plugin_id}/log-level` 立即生效，独立于配置保存，失败回滚。
+  - 不提供插件配置文件上传/删除（`/plugins/config-files*` API 真实存在但 v0.3.0 主动排除）、启停/卸载或自定义页面。
+- **共同边界**：Config Profile CRUD、系统配置（`/system-config*`）、配置路由（`/config-routes*`）、插件配置文件（`/plugins/config-files*`）、Provider 管理、整份原始 JSON 编辑与导入导出均不在 v0.3.0；这些是范围排除而非上游不支持。接口 403 提示权限不足，404/405 提示版本不支持，Profile 不存在通常为 400 校验错误；均不能伪造成功。
 - 详细交互与状态契约见 [封板设计](./superpowers/specs/2026-12-30-v0.3.0-release-design.md) §3.3、[客户端契约](./superpowers/specs/2026-12-30-v0.3.0-client-contracts.md) §4 与 [API_MAPPING.md](./API_MAPPING.md) §2.6。
 
 ---
@@ -258,5 +269,5 @@ flowchart LR
 
 1. `POST /api/v1/chat` 的真实 SSE 帧（当前 `chat_stream.sse` 为合成样本，需显式允许向实例发送测试消息）。
 2. 停止、消息编辑、重新生成、附件上传/下载、Provider Models、会话规则与运维写操作的真实请求/错误结构。
-3. v0.3.0 配置链路：`GET /config-profiles/schema`、`GET/PUT /config-profiles/{config_id}`（含 `totp_required` 与 403/404/405）、`GET/PUT /plugins/{plugin_id}/config` 与 `/config/schema` 的真实响应、校验失败与热重载失败语义。
+3. v0.3.0 配置链路：`GET /config-profiles/schema`、`GET/PUT /config-profiles/{config_id}`（含 default Profile 规范化、普通 secret 实际返回形态、400/403/404/405 与受保护 TOTP 路径的 `totp_required`/错误验证码 401）、`GET /plugins/config?plugin_id=`、`GET /plugins/config/schema`、`PUT /plugins/config`、`PUT /plugins/{plugin_id}/log-level` 的真实响应、校验失败、热重载失败与无配置插件空态。
 4. 自签名 HTTPS、TOTP、401 静默续登在真机网络环境下的端到端验收。

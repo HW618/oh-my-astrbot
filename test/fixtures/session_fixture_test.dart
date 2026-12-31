@@ -13,7 +13,7 @@ void main() {
     );
 
     expect(parsed.session.id, '<session_id>-5');
-    expect(parsed.session.title, isEmpty);
+    expect(parsed.session.title, '<text>');
     expect(parsed.messages, hasLength(2));
     expect(parsed.messages.first.text, '<text>');
     expect(parsed.messages.last.text, '<text>');

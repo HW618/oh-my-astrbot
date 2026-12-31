@@ -46,6 +46,12 @@ data class NativeAttachmentItem(
     val hasError: Boolean,
 )
 
+data class NativeQueueItem(
+    val id: String,
+    val summary: String,
+    val attachmentCount: Int,
+)
+
 /**
  * Genuine native Android chat composer.
  *
@@ -59,10 +65,14 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
 
     var onTextChanged: ((String) -> Unit)? = null
     var onSend: ((String) -> Unit)? = null
+    var onEnqueue: ((String) -> Unit)? = null
     var onStop: (() -> Unit)? = null
     var onAttachTap: (() -> Unit)? = null
     var onMicTap: (() -> Unit)? = null
     var onRemoveAttachment: ((Int) -> Unit)? = null
+    var onQueueEdit: ((Int) -> Unit)? = null
+    var onQueueDelete: ((Int) -> Unit)? = null
+    var onQueueContinue: (() -> Unit)? = null
     var onHeightChanged: ((Int) -> Unit)? = null
 
     val editText: EditText
@@ -75,7 +85,11 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
     private var sending: Boolean = false
     private var listening: Boolean = false
     private var composerEnabled: Boolean = true
+    private var canEnqueue: Boolean = false
     private var attachments: List<NativeAttachmentItem> = emptyList()
+    private var queueItems: List<NativeQueueItem> = emptyList()
+    private var queuePhase: String = "idle"
+    private var queuePauseReason: String? = null
 
     private val pillContainer: LinearLayout
     private val pillDrawable: GradientDrawable
@@ -86,6 +100,10 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
     private val actionButton: FrameLayout
     private val actionBgDrawable: GradientDrawable
     private val actionIconView: ImageView
+    private val enqueueButton: FrameLayout
+    private val enqueueBgDrawable: GradientDrawable
+    private val enqueueIconView: ImageView
+    private val queueBar: LinearLayout
     private val disclaimerView: TextView
 
     private val stopDrawable: StopIconDrawable
@@ -221,13 +239,40 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
             setOnClickListener { handleActionTap() }
         }
 
+        enqueueBgDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(themeColors.accent)
+        }
+        enqueueIconView = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "加入队列"
+            setImageDrawable(PlusIconDrawable(colors.onAccent, dp(16)))
+        }
+        enqueueButton = FrameLayout(context).apply {
+            background = enqueueBgDrawable
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            addView(
+                enqueueIconView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            attachPressAlpha(this)
+            setOnClickListener { handleEnqueueTap() }
+        }
+
+        val compact = resources.configuration.screenWidthDp <= 360
+        val actionSize = if (compact) dp(28) else dp(30)
         val inputRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(2), 0, dp(2))
             addView(
                 attachButton,
-                LayoutParams(dp(36), dp(36)).apply {
+                LayoutParams(dp(if (compact) 32 else 36), dp(if (compact) 32 else 36)).apply {
                     marginStart = dp(2)
                 },
             )
@@ -236,9 +281,15 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
                 LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
             )
             addView(
+                enqueueButton,
+                LayoutParams(actionSize, actionSize).apply {
+                    marginEnd = dp(if (compact) 2 else 4)
+                },
+            )
+            addView(
                 actionButton,
-                LayoutParams(dp(30), dp(30)).apply {
-                    marginEnd = dp(6)
+                LayoutParams(actionSize, actionSize).apply {
+                    marginEnd = dp(if (compact) 4 else 6)
                 },
             )
         }
@@ -258,6 +309,12 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
             )
         }
 
+        queueBar = LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = View.GONE
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }
+
         disclaimerView = TextView(context).apply {
             text = "AstrBot 可能会出错，请核查重要信息"
             gravity = Gravity.CENTER
@@ -267,6 +324,10 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
             setPadding(dp(16), dp(7), dp(16), dp(6))
         }
 
+        addView(
+            queueBar,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT),
+        )
         addView(
             pillContainer,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -300,7 +361,10 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
         editText.setHintTextColor(newColors.subtle)
         applyCursorColor(editText, newColors.accent)
         disclaimerView.setTextColor(withAlpha(newColors.subtle, 0.9f))
+        enqueueBgDrawable.setColor(newColors.accent)
+        enqueueIconView.setImageDrawable(PlusIconDrawable(newColors.onAccent, dp(16)))
         rebuildAttachments()
+        rebuildQueueBar()
         updateActionButton()
     }
 
@@ -310,12 +374,23 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
         enabled: Boolean,
         hintText: String,
         attachments: List<NativeAttachmentItem>,
+        canEnqueue: Boolean = false,
+        queueItems: List<NativeQueueItem> = emptyList(),
+        queuePhase: String = "idle",
+        queuePauseReason: String? = null,
     ) {
         val attachmentsChanged = this.attachments != attachments
+        val queueChanged = this.queueItems != queueItems ||
+            this.queuePhase != queuePhase ||
+            this.queuePauseReason != queuePauseReason
         this.sending = sending
         this.listening = listening
         this.composerEnabled = enabled
+        this.canEnqueue = canEnqueue
         this.attachments = attachments
+        this.queueItems = queueItems
+        this.queuePhase = queuePhase
+        this.queuePauseReason = queuePauseReason
 
         if (editText.isEnabled != enabled) {
             editText.isEnabled = enabled
@@ -328,6 +403,9 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
 
         if (attachmentsChanged) {
             rebuildAttachments()
+        }
+        if (queueChanged) {
+            rebuildQueueBar()
         }
         updateActionButton()
     }
@@ -407,6 +485,13 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
         }
     }
 
+    private fun handleEnqueueTap() {
+        val text = editText.text?.toString() ?: ""
+        if (sending && canSend(text)) {
+            onEnqueue?.invoke(text)
+        }
+    }
+
     private fun handleActionTap() {
         if (sending) {
             onStop?.invoke()
@@ -434,6 +519,11 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
         val text = editText.text?.toString() ?: ""
         val showMic = text.trim().isEmpty() && attachments.isEmpty() && !sending
         val readyToSend = canSend(text)
+
+        val showEnqueue = sending && canEnqueue && readyToSend
+        enqueueButton.visibility = if (showEnqueue) View.VISIBLE else View.GONE
+        enqueueButton.isEnabled = showEnqueue
+        enqueueBgDrawable.setColor(colors.accent)
 
         when {
             sending -> {
@@ -463,6 +553,90 @@ class NativeChatComposerView(context: Context) : LinearLayout(context) {
                     if (attachments.any { it.uploading }) "附件上传中" else "发送"
                 actionButton.isEnabled = readyToSend
             }
+        }
+    }
+
+    private fun rebuildQueueBar() {
+        queueBar.removeAllViews()
+        if (queueItems.isEmpty()) {
+            queueBar.visibility = View.GONE
+            return
+        }
+        queueBar.visibility = View.VISIBLE
+        val header = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(
+            TextView(context).apply {
+                text = "待发送 ${queueItems.size}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(colors.ink)
+            },
+            LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
+        )
+        if (queuePhase == "paused") {
+            header.addView(
+                TextView(context).apply {
+                    text = "继续队列"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(colors.accent)
+                    setPadding(dp(8), dp(6), dp(4), dp(6))
+                    setOnClickListener { onQueueContinue?.invoke() }
+                },
+            )
+        }
+        queueBar.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val reason = queuePauseReason
+        if (queuePhase == "paused" && !reason.isNullOrEmpty()) {
+            queueBar.addView(
+                TextView(context).apply {
+                    text = reason
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setTextColor(colors.muted)
+                },
+            )
+        }
+        queueItems.forEachIndexed { index, item ->
+            val row = LinearLayout(context).apply {
+                orientation = HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            val label = if (item.attachmentCount > 0) {
+                "${index + 1}. ${item.summary} · ${item.attachmentCount} 个附件"
+            } else {
+                "${index + 1}. ${item.summary}"
+            }
+            row.addView(
+                TextView(context).apply {
+                    text = label
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(colors.ink)
+                },
+                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f),
+            )
+            row.addView(
+                TextView(context).apply {
+                    text = "编辑"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(colors.accent)
+                    setPadding(dp(10), dp(6), dp(8), dp(6))
+                    setOnClickListener { onQueueEdit?.invoke(index) }
+                },
+            )
+            row.addView(
+                TextView(context).apply {
+                    text = "删除"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(colors.muted)
+                    setPadding(dp(8), dp(6), dp(4), dp(6))
+                    setOnClickListener { onQueueDelete?.invoke(index) }
+                },
+            )
+            queueBar.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
     }
 

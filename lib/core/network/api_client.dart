@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:oh_my_astrbot/core/auth/auth_models.dart';
+import 'package:oh_my_astrbot/core/auth/auth_service.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
 import 'package:oh_my_astrbot/core/models/ops_models.dart';
 import 'package:oh_my_astrbot/core/models/plugin_market_models.dart';
@@ -45,6 +46,73 @@ class MarketFetch {
   final MarketCatalog catalog;
   final Uint8List bytes;
   final DateTime fetchedAt;
+}
+
+class ConfigProfileDetail {
+  const ConfigProfileDetail({
+    required this.config,
+    required this.metadata,
+  });
+
+  final Map<String, dynamic> config;
+  final Map<String, dynamic> metadata;
+}
+
+class PluginConfigPayload {
+  const PluginConfigPayload({
+    this.pluginName,
+    this.logLevel,
+    this.metadata,
+    this.config,
+    this.i18n,
+  });
+
+  final String? pluginName;
+  final String? logLevel;
+  final Map<String, dynamic>? metadata;
+  final Map<String, dynamic>? config;
+  final Map<String, dynamic>? i18n;
+
+  bool get hasConfigurableItems => metadata != null && config != null;
+
+  factory PluginConfigPayload.fromResponse(dynamic body) {
+    Map<String, dynamic> map;
+    if (body is Map) {
+      map = Map<String, dynamic>.from(body);
+      final data = map['data'];
+      if (data is Map) {
+        map = Map<String, dynamic>.from(data);
+      }
+    } else {
+      map = const {};
+    }
+    Map<String, dynamic>? asMap(dynamic value) {
+      if (value is Map) {
+        return Map<String, dynamic>.from(value);
+      }
+      return null;
+    }
+
+    return PluginConfigPayload(
+      pluginName: map['plugin_name']?.toString(),
+      logLevel: map['log_level']?.toString(),
+      metadata: asMap(map['metadata']),
+      config: asMap(map['config']),
+      i18n: asMap(map['i18n']),
+    );
+  }
+}
+
+class PluginReloadFailedException extends ApiException {
+  PluginReloadFailedException(String message)
+      : super(message: message, statusCode: 400);
+}
+
+bool isReloadFailedMessage(String? message) {
+  if (message == null) {
+    return false;
+  }
+  return message.contains('已保存') && message.contains('重载失败');
 }
 
 /// Thin, typed wrapper around the AstrBot OpenAPI v1.
@@ -536,6 +604,175 @@ class AstrBotApiClient {
   // Configuration / personas / providers
   // ---------------------------------------------------------------------------
 
+  /// Config management pages must call `/config-profiles` only.
+  Future<List<ChatConfigProfile>> fetchManagedConfigProfiles() async {
+    final response = await _guard(() => _dio.get<dynamic>('/config-profiles'));
+    return _parseConfigProfiles(response.data);
+  }
+
+  Future<ConfigProfileDetail> fetchConfigProfileSchema() async {
+    final response =
+        await _guard(() => _dio.get<dynamic>('/config-profiles/schema'));
+    return _parseConfigProfileDetail(response.data);
+  }
+
+  Future<ConfigProfileDetail> fetchConfigProfile(String configId) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/config-profiles/${Uri.encodeComponent(configId)}',
+      ),
+    );
+    return _parseConfigProfileDetail(response.data);
+  }
+
+  /// PUT body is the full config object, not `{config: ...}`.
+  Future<String> updateConfigProfile(
+    String configId,
+    Map<String, dynamic> config, {
+    String? totpCode,
+  }) async {
+    final response = await _guard(
+      () => _dio.put<dynamic>(
+        '/config-profiles/${Uri.encodeComponent(configId)}',
+        data: config,
+        options: _stepUpOptions(totpCode),
+      ),
+    );
+    final map = response.data;
+    if (map is Map && map['message'] != null) {
+      return map['message'].toString();
+    }
+    return '配置已保存';
+  }
+
+  Future<PluginConfigPayload> fetchPluginConfig(String pluginId) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/plugins/config',
+        queryParameters: {'plugin_id': pluginId},
+      ),
+    );
+    return PluginConfigPayload.fromResponse(response.data);
+  }
+
+  Future<PluginConfigPayload> fetchPluginConfigSchema(String pluginId) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/plugins/config/schema',
+        queryParameters: {'plugin_id': pluginId},
+      ),
+    );
+    return PluginConfigPayload.fromResponse(response.data);
+  }
+
+  /// Canonical plugin save. The server persists and hot-reloads; do not call
+  /// reload afterwards.
+  Future<String> savePluginConfig({
+    required String pluginId,
+    required Map<String, dynamic> config,
+  }) async {
+    try {
+      final response = await _guard(
+        () => _dio.put<dynamic>(
+          '/plugins/config',
+          data: {
+            'plugin_id': pluginId,
+            'config': config,
+          },
+        ),
+      );
+      final map = response.data;
+      if (map is Map && map['message'] != null) {
+        return map['message'].toString();
+      }
+      return '插件配置已保存';
+    } on ApiException catch (error) {
+      if (isReloadFailedMessage(error.message)) {
+        throw PluginReloadFailedException(error.message);
+      }
+      rethrow;
+    }
+  }
+
+  Future<String?> updatePluginLogLevel(String pluginId, String? level) async {
+    final response = await _guard(
+      () => _dio.put<dynamic>(
+        '/plugins/${Uri.encodeComponent(pluginId)}/log-level',
+        data: {'level': level},
+      ),
+    );
+    final map = _extractMap(response.data);
+    return map?['log_level']?.toString();
+  }
+
+  Future<List<ModelInfo>> fetchProviderSourceModels(String sourceId) async {
+    final response = await _guard(
+      () => _dio.get<dynamic>(
+        '/provider-sources/${Uri.encodeComponent(sourceId)}/models',
+      ),
+    );
+    final list = _extractList(response.data, const ['models', 'items']);
+    final models = <ModelInfo>[];
+    for (final item in list) {
+      if (item is Map) {
+        models.add(ModelInfo.fromJson(_asMap(item)));
+      } else if (item is String) {
+        models.add(ModelInfo(id: item, name: item));
+      }
+    }
+    return models;
+  }
+
+  Options _stepUpOptions(String? totpCode) {
+    final code = totpCode?.trim();
+    if (code == null || code.isEmpty) {
+      return Options();
+    }
+    return Options(
+      headers: {'X-2FA-Code': code},
+      extra: const {'skipAuthRefresh': true},
+    );
+  }
+
+  List<ChatConfigProfile> _parseConfigProfiles(dynamic data) {
+    final list = _extractList(
+      data,
+      const [
+        'info_list',
+        'configs',
+        'config_profiles',
+        'profiles',
+        'items',
+      ],
+    );
+    final profiles = <ChatConfigProfile>[];
+    for (final item in list) {
+      if (item is Map) {
+        final profile = ChatConfigProfile.fromJson(_asMap(item));
+        if (profile.name.isNotEmpty) {
+          profiles.add(profile);
+        }
+      }
+    }
+    return profiles;
+  }
+
+  ConfigProfileDetail _parseConfigProfileDetail(dynamic data) {
+    final map = _extractMap(data) ?? const <String, dynamic>{};
+    final configRaw = map['config'];
+    final metadataRaw = map['metadata'];
+    return ConfigProfileDetail(
+      config: configRaw is Map
+          ? Map<String, dynamic>.from(configRaw)
+          : const <String, dynamic>{},
+      metadata: metadataRaw is Map
+          ? Map<String, dynamic>.from(metadataRaw)
+          : const <String, dynamic>{},
+    );
+  }
+
+  /// Existing chat catalog still falls back to `/chat/configs`. New config
+  /// pages must call [fetchManagedConfigProfiles] instead.
   Future<List<ChatConfigProfile>> fetchConfigProfiles() async {
     final candidates = _workingConfigPath != null
         ? [_workingConfigPath!]
@@ -893,7 +1130,9 @@ class AstrBotApiClient {
     final sourceId =
         provider.sourceId.trim().isEmpty ? provider.id : provider.sourceId;
     final response = await _guard(
-      () => _dio.get<dynamic>('/provider-sources/$sourceId/models'),
+      () => _dio.get<dynamic>(
+        '/provider-sources/${Uri.encodeComponent(sourceId)}/models',
+      ),
     );
     final list = _extractList(response.data, const ['models', 'items']);
     final models = <ModelInfo>[];
@@ -903,7 +1142,7 @@ class AstrBotApiClient {
           ModelInfo.fromJson(
             _asMap(item),
             providerId: provider.id,
-            providerName: provider.name,
+            providerName: provider.catalogLabel,
           ),
         );
       } else if (item is String) {
@@ -912,7 +1151,7 @@ class AstrBotApiClient {
             id: item,
             name: item,
             providerId: provider.id,
-            providerName: provider.name,
+            providerName: provider.catalogLabel,
           ),
         );
       }
@@ -1182,18 +1421,27 @@ class AstrBotApiClient {
   }) async {
     final Response<dynamic> response;
     try {
-      response = await _dio.get<dynamic>(
-        '/plugins/market',
-        queryParameters: {
-          'force_refresh': forceRefresh ? 'true' : 'false',
-          if (customRegistry != null && customRegistry.trim().isNotEmpty)
-            'custom_registry': customRegistry.trim(),
-        },
-        options: Options(
-          responseType: ResponseType.bytes,
-          receiveTimeout: const Duration(seconds: 30),
-        ),
-      );
+      response = await _dio
+          .get<dynamic>(
+            '/plugins/market',
+            queryParameters: {
+              'force_refresh': forceRefresh ? 'true' : 'false',
+              if (customRegistry != null && customRegistry.trim().isNotEmpty)
+                'custom_registry': customRegistry.trim(),
+            },
+            options: Options(
+              responseType: ResponseType.bytes,
+              receiveTimeout: const Duration(seconds: 90),
+              sendTimeout: const Duration(seconds: 30),
+            ),
+          )
+          .timeout(
+            const Duration(seconds: 90),
+            onTimeout: () => throw ApiException(
+              message: '网络连接失败，请检查实例地址与网络状态。',
+              isNetworkError: true,
+            ),
+          );
     } on DioException catch (error) {
       throw _mapDio(error);
     }
@@ -1584,7 +1832,20 @@ class AstrBotApiClient {
     }
     final response = error.response;
     if (response != null) {
-      return ApiException.fromStatus(response.statusCode, response.data);
+      final mapped =
+          ApiException.fromStatus(response.statusCode, response.data);
+      final totp = mapped.totpRequired ||
+          ApiException.parseEnvelopeData(response.data)?['totp_required'] ==
+              true ||
+          AstrBotAuthService.dataMap(response.data)?['totp_required'] == true;
+      if (totp && !mapped.totpRequired) {
+        return ApiException(
+          message: mapped.message,
+          statusCode: mapped.statusCode,
+          totpRequired: true,
+        );
+      }
+      return mapped;
     }
     return ApiException(
       message: error.message ?? '请求失败',
@@ -1812,7 +2073,17 @@ class _AuthInterceptor extends Interceptor {
   ) async {
     final isUnauthorized = error.response?.statusCode == 401;
     final alreadyRetried = error.requestOptions.extra[_retryKey] == true;
-    if (!isUnauthorized || alreadyRetried) {
+    final has2faHeader = error.requestOptions.headers.keys.any(
+      (key) => key.toLowerCase() == 'x-2fa-code',
+    );
+    final skipRefresh =
+        error.requestOptions.extra['skipAuthRefresh'] == true || has2faHeader;
+    final totpRequired = ApiException.totpRequiredFromBody(
+          error.response?.data,
+        ) ||
+        AstrBotAuthService.dataMap(error.response?.data)?['totp_required'] ==
+            true;
+    if (!isUnauthorized || alreadyRetried || skipRefresh || totpRequired) {
       handler.next(error);
       return;
     }

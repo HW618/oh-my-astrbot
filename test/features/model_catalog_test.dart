@@ -45,6 +45,12 @@ class _CatalogClient extends AstrBotApiClient {
       ];
 
   @override
+  Future<List<ModelInfo>> fetchProviderSourceModels(String sourceId) =>
+      fetchProviderModels(
+        ProviderInfo(id: sourceId, name: sourceId, sourceId: sourceId),
+      );
+
+  @override
   Future<List<ModelInfo>> fetchProviderModels(ProviderInfo provider) async {
     final sourceId =
         provider.sourceId.trim().isEmpty ? provider.id : provider.sourceId;
@@ -64,6 +70,32 @@ class _CatalogClient extends AstrBotApiClient {
   Future<List<ChatConfigProfile>> fetchConfigProfiles() async => const [
         ChatConfigProfile(id: 'cfg', name: 'Default', isDefault: true),
       ];
+}
+
+class _PartialCatalogClient extends _CatalogClient {
+  @override
+  Future<List<ModelInfo>> fetchProviderModels(ProviderInfo provider) async {
+    final sourceId =
+        provider.sourceId.trim().isEmpty ? provider.id : provider.sourceId;
+    if (sourceId == 'src-other') {
+      fetchedSourceIds.add(sourceId);
+      throw Exception('source down');
+    }
+    return super.fetchProviderModels(provider);
+  }
+
+  @override
+  Future<List<ModelInfo>> fetchProviderSourceModels(String sourceId) =>
+      fetchProviderModels(
+        ProviderInfo(id: sourceId, name: sourceId, sourceId: sourceId),
+      );
+}
+
+class _FailingCatalogClient extends _CatalogClient {
+  @override
+  Future<List<ProviderInfo>> fetchProviders() async {
+    throw Exception('providers down');
+  }
 }
 
 void main() {
@@ -113,6 +145,68 @@ void main() {
     // reuse the warm snapshot instead.
     final cached = ChatConfigCatalogCache.read('p1');
     expect(cached?.configs.single.id, 'cfg');
+  });
+
+  test('manual detailed refresh dedupes sources and prefers inline models',
+      () async {
+    final client = _CatalogClient();
+    final result = await loadProviderModelsDetailed(
+      client,
+      providers: const [
+        ProviderInfo(
+          id: 'prov-inline',
+          name: 'inline',
+          sourceId: 'src-inline',
+          models: [ModelInfo(id: 'local', name: 'Local')],
+        ),
+        ProviderInfo(id: 'prov-a', name: 'a', sourceId: 'src-shared'),
+        ProviderInfo(id: 'prov-b', name: 'b', sourceId: 'src-shared'),
+      ],
+    );
+    expect(result.status, ModelRefreshStatus.success);
+    expect(client.fetchedSourceIds, ['src-shared']);
+    expect(
+      result.models.map((model) => model.id),
+      containsAll(['local', 'glm', 'deepseek']),
+    );
+  });
+
+  test('partial refresh keeps failed source history and does not stale it',
+      () async {
+    final client = _PartialCatalogClient();
+    final previous = {
+      'src:src-shared': const [
+        ModelInfo(id: 'glm', name: 'GLM', providerId: 'prov-a'),
+      ],
+    };
+    final result = await loadProviderModelsDetailed(
+      client,
+      previousBySource: previous,
+    );
+    expect(result.status, ModelRefreshStatus.partial);
+    expect(result.error, '部分模型源刷新失败');
+    expect(
+      result.models.where((model) => model.providerId == 'prov-a').map((m) => m.id),
+      contains('glm'),
+    );
+    expect(result.failedSources, contains('src:src-other'));
+    expect(
+      result.models.any((model) => model.providerId == 'prov-c'),
+      isFalse,
+    );
+  });
+
+  test('failed refresh does not invent an empty catalog', () async {
+    final client = _FailingCatalogClient();
+    final result = await loadProviderModelsDetailed(
+      client,
+      previousBySource: {
+        'src:src-shared': const [ModelInfo(id: 'glm', name: 'GLM')],
+      },
+    );
+    expect(result.status, ModelRefreshStatus.failed);
+    expect(result.models, isEmpty);
+    expect(result.modelsBySource['src:src-shared']?.single.id, 'glm');
   });
 
   test('ChatConfigCatalogCache rehydrates from disk after process death',

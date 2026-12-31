@@ -5,6 +5,7 @@ import 'package:oh_my_astrbot/app/providers.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
 import 'package:oh_my_astrbot/app/theme/app_theme.dart';
 import 'package:oh_my_astrbot/core/models/chat_models.dart';
+import 'package:oh_my_astrbot/core/network/chat_history_parser.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
 import 'package:oh_my_astrbot/features/sessions/application/sessions_controller.dart';
 import 'package:oh_my_astrbot/shared/utils/formatters.dart';
@@ -206,7 +207,7 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
     final activeSessionId = ref.watch(
       chatControllerProvider.select((chat) => chat.session?.id),
     );
-    final width = MediaQuery.sizeOf(context).width * 0.88;
+    final width = MediaQuery.sizeOf(context).width;
     final flatRows = <Object>[
       for (final group in state.groups) ...[
         group.label,
@@ -496,11 +497,20 @@ class _SessionsDrawerState extends ConsumerState<SessionsDrawer> {
                       },
                     ),
                     _FooterRow(
+                      icon: Icons.tune_outlined,
+                      title: '配置管理',
+                      subtitle: 'AI 配置与插件配置',
+                      onTap: () {
+                        _close();
+                        context.push('/config-manager');
+                      },
+                    ),
+                    _FooterRow(
                       icon: Icons.settings_outlined,
                       title: '设置',
                       subtitle: profile == null
                           ? '连接 AstrBot 实例'
-                          : '${profile.name} · v0.2.0',
+                          : '${profile.name} · v0.3.0',
                       onTap: () {
                         _close();
                         context.push('/settings');
@@ -624,10 +634,12 @@ class _SessionTile extends StatelessWidget {
                           color: colors.ink,
                         ),
                       ),
-                      if (session.preview.trim().isNotEmpty) ...[
+                      if (session.preview.trim().isNotEmpty &&
+                          session.preview.trim() !=
+                              session.displayTitle.trim()) ...[
                         const SizedBox(height: 1.5),
                         Text(
-                          session.preview,
+                          ChatHistoryParser.plainPreviewText(session.preview),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

@@ -107,7 +107,10 @@ class SessionsController extends StateNotifier<SessionsState> {
       return;
     }
     try {
-      final sessions = await client.listSessions();
+      final sessions = mergeSessionSummaries(
+        remote: await client.listSessions(),
+        local: state.sessions,
+      );
       if (!mounted) {
         return;
       }
@@ -203,6 +206,12 @@ class SessionsController extends StateNotifier<SessionsState> {
       }
     }
     _removeLocally({session.id});
+    final profileId = _profileId;
+    if (profileId != null) {
+      await _bootstrap.queuedPrompts.clearSession(profileId, session.id);
+      await _bootstrap.pendingRuns.clear(profileId, session.id);
+      await _bootstrap.drafts.clear(profileId, session.id);
+    }
   }
 
   Future<void> deleteSelected() async {
@@ -220,6 +229,14 @@ class SessionsController extends StateNotifier<SessionsState> {
       }
     }
     _removeLocally(ids);
+    final profileId = _profileId;
+    if (profileId != null) {
+      for (final id in ids) {
+        await _bootstrap.queuedPrompts.clearSession(profileId, id);
+        await _bootstrap.pendingRuns.clear(profileId, id);
+        await _bootstrap.drafts.clear(profileId, id);
+      }
+    }
     state = state.copyWith(selectionMode: false, selectedIds: const {});
   }
 
@@ -238,3 +255,31 @@ final sessionsControllerProvider =
     StateNotifierProvider<SessionsController, SessionsState>((ref) {
   return SessionsController(ref, ref.watch(bootstrapProvider));
 });
+
+/// The session list API omits previews and often leaves `display_name` empty.
+/// Keep any title or preview the client already learned locally.
+List<ChatSession> mergeSessionSummaries({
+  required List<ChatSession> remote,
+  required List<ChatSession> local,
+}) {
+  final previous = {for (final session in local) session.id: session};
+  return [
+    for (final session in remote)
+      _mergeSessionSummary(session, previous[session.id]),
+  ];
+}
+
+ChatSession _mergeSessionSummary(ChatSession remote, ChatSession? local) {
+  if (local == null) {
+    return remote;
+  }
+  final title = remote.hasCustomTitle
+      ? remote.title
+      : (local.hasCustomTitle ? local.title : remote.title);
+  final preview =
+      remote.preview.trim().isEmpty ? local.preview : remote.preview;
+  if (title == remote.title && preview == remote.preview) {
+    return remote;
+  }
+  return remote.copyWith(title: title, preview: preview);
+}

@@ -161,6 +161,8 @@ void main() {
       find.byType(SingleChildScrollView),
     );
     expect(scrollView.reverse, isTrue);
+    expect(find.text('NEW CONVERSATION'), findsNothing);
+    expect(find.text('新对话'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(EmptyChatView),
