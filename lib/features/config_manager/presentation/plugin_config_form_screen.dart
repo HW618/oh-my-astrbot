@@ -37,6 +37,10 @@ class _PluginConfigFormScreenState
   PluginConfigDraft? _draft;
   final Set<String> _revealed = {};
   bool _savingLogLevel = false;
+  List<SchemaField> _cachedFields = const [];
+  PluginConfigDraft? _cachedFieldsDraft;
+  Map<String, dynamic>? _cachedFieldsSchema;
+  Map<String, dynamic>? _cachedFieldsI18n;
 
   @override
   void initState() {
@@ -91,6 +95,9 @@ class _PluginConfigFormScreenState
     });
     try {
       final client = await ref.read(apiClientProvider.future);
+      if (!mounted) {
+        return;
+      }
       if (client == null) {
         setState(() {
           _loading = false;
@@ -98,8 +105,12 @@ class _PluginConfigFormScreenState
         });
         return;
       }
-      final payload = await client.fetchPluginConfig(widget.pluginId);
-      final schema = await client.fetchPluginConfigSchema(widget.pluginId);
+      final results = await Future.wait<PluginConfigPayload>([
+        client.fetchPluginConfig(widget.pluginId),
+        client.fetchPluginConfigSchema(widget.pluginId),
+      ]);
+      final payload = results[0];
+      final schema = results[1];
       if (!mounted) {
         return;
       }
@@ -167,6 +178,9 @@ class _PluginConfigFormScreenState
     final savedPayload = draft.payloadForSave();
     try {
       final client = await ref.read(apiClientProvider.future);
+      if (!mounted) {
+        return;
+      }
       if (client == null) {
         throw ApiException(message: '尚未配置可用的实例。');
       }
@@ -245,6 +259,9 @@ class _PluginConfigFormScreenState
     });
     try {
       final client = await ref.read(apiClientProvider.future);
+      if (!mounted) {
+        return;
+      }
       if (client == null) {
         throw ApiException(message: '尚未配置可用的实例。');
       }
@@ -277,17 +294,30 @@ class _PluginConfigFormScreenState
     }
   }
 
+  List<SchemaField> _fieldsForDraft(PluginConfigDraft? draft) {
+    if (draft == null) {
+      return const <SchemaField>[];
+    }
+    if (identical(draft, _cachedFieldsDraft) &&
+        identical(draft.schema, _cachedFieldsSchema) &&
+        identical(draft.i18n, _cachedFieldsI18n)) {
+      return _cachedFields;
+    }
+    _cachedFieldsDraft = draft;
+    _cachedFieldsSchema = draft.schema;
+    _cachedFieldsI18n = draft.i18n;
+    return _cachedFields = fieldsFromPluginMetadata(
+      draft.schema,
+      i18n: draft.i18n,
+      config: draft.draftConfig,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final draft = _draft;
-    final fields = draft == null
-        ? const <SchemaField>[]
-        : fieldsFromPluginMetadata(
-            draft.schema,
-            i18n: draft.i18n,
-            config: draft.draftConfig,
-          );
+    final fields = _fieldsForDraft(draft);
     final canSave = !_empty &&
         _capability == CapabilityStatus.available &&
         draft != null &&

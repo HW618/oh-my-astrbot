@@ -82,9 +82,62 @@ class ChatActivityGroup extends StatefulWidget {
   State<ChatActivityGroup> createState() => _ChatActivityGroupState();
 }
 
+class _ActivityDisclosureState {
+  const _ActivityDisclosureState({
+    required this.groupExpanded,
+    required this.stepStates,
+  });
+
+  final bool? groupExpanded;
+  final Map<String, bool> stepStates;
+}
+
 class _ChatActivityGroupState extends State<ChatActivityGroup> {
   bool? _userGroupExpanded;
   final Map<String, bool> _userStepStates = {};
+  bool _restoredFromStorage = false;
+
+  String? get _storageKey => widget.activity.steps.isEmpty
+      ? null
+      : 'chat-activity:${widget.activity.steps.first.key}';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restoredFromStorage) {
+      return;
+    }
+    _restoredFromStorage = true;
+    final key = _storageKey;
+    if (key == null) {
+      return;
+    }
+    final stored = PageStorage.maybeOf(context)?.readState(
+      context,
+      identifier: key,
+    );
+    if (stored is _ActivityDisclosureState) {
+      _userGroupExpanded = stored.groupExpanded;
+      _userStepStates
+        ..clear()
+        ..addAll(stored.stepStates);
+    }
+  }
+
+  void _persistState() {
+    final key = _storageKey;
+    if (key == null) {
+      return;
+    }
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      _ActivityDisclosureState(
+        groupExpanded: _userGroupExpanded,
+        stepStates: Map<String, bool>.from(_userStepStates),
+      ),
+      identifier: key,
+    );
+  }
 
   bool get _autoGroupExpanded =>
       widget.activity.failedCount > 0 ||
@@ -114,6 +167,7 @@ class _ChatActivityGroupState extends State<ChatActivityGroup> {
     setState(() {
       _userGroupExpanded = !_groupExpanded;
     });
+    _persistState();
   }
 
   void _toggleStep(ActivityStep step, int index) {
@@ -121,6 +175,7 @@ class _ChatActivityGroupState extends State<ChatActivityGroup> {
       _userStepStates[step.key] = !_stepExpanded(step, index);
       _userGroupExpanded ??= true;
     });
+    _persistState();
   }
 
   String get _summary {

@@ -135,4 +135,71 @@ void main() {
     await measure(ChatRole.assistant);
     await measure(ChatRole.user);
   });
+
+  test('benchmark: incremental split, artifact scan, and preview formatting',
+      () {
+    final paragraph = _longAnswer(1);
+    final growing = StringBuffer();
+    MarkdownBlockSplit? prev;
+    final fullSamples = <int>[];
+    final incSamples = <int>[];
+    for (var i = 0; i < 200; i++) {
+      growing.write(paragraph);
+      final current = growing.toString();
+      if (i >= 160) {
+        final w1 = Stopwatch()..start();
+        splitMarkdownBlocks(current, targetChunkSize: 360);
+        w1.stop();
+        fullSamples.add(w1.elapsedMicroseconds);
+
+        final w2 = Stopwatch()..start();
+        prev = splitMarkdownBlocksIncremental(
+          current,
+          previous: prev,
+          targetChunkSize: 360,
+        );
+        w2.stop();
+        incSamples.add(w2.elapsedMicroseconds);
+      } else {
+        prev = splitMarkdownBlocksIncremental(
+          current,
+          previous: prev,
+          targetChunkSize: 360,
+        );
+      }
+    }
+    final largeDoc = growing.toString();
+    // ignore: avoid_print
+    print('BENCH splitMarkdownBlocks(${largeDoc.length} chars): '
+        '${_medianMs(fullSamples).toStringAsFixed(3)} ms/call');
+    // ignore: avoid_print
+    print('BENCH splitMarkdownBlocksIncremental(${largeDoc.length} chars): '
+        '${_medianMs(incSamples).toStringAsFixed(3)} ms/call');
+
+    final artifactSamples = <int>[];
+    for (var i = 0; i < 20; i++) {
+      final w = Stopwatch()..start();
+      ArtifactDocument.extractFromMarkdown(largeDoc, messageId: 'b');
+      w.stop();
+      artifactSamples.add(w.elapsedMicroseconds);
+    }
+    // ignore: avoid_print
+    print('BENCH extractFromMarkdown(${largeDoc.length} chars): '
+        '${_medianMs(artifactSamples).toStringAsFixed(3)} ms/call');
+
+    final previews = List.generate(
+      500,
+      (i) => '## Title ${i % 50} **bold** [link](https://example.com/$i) `code`',
+    );
+    final previewWatch = Stopwatch()..start();
+    for (final preview in previews) {
+      ChatHistoryParser.plainPreviewText(preview);
+    }
+    previewWatch.stop();
+    // ignore: avoid_print
+    print('BENCH plainPreviewText(500 previews, repeated): '
+        '${(previewWatch.elapsedMicroseconds / 1000.0).toStringAsFixed(3)} ms');
+
+    expect(prev?.chunks, splitMarkdownBlocks(largeDoc, targetChunkSize: 360));
+  });
 }

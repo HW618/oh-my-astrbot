@@ -116,12 +116,12 @@ class ChatConfigCatalogCache {
   static SharedPreferences? _prefs;
   static bool _diskHydrated = false;
 
-  /// Wire [SharedPreferences] during [AppBootstrap.load] so reads can hydrate
-  /// synchronously after the first bind.
+  /// Wire [SharedPreferences] during [AppBootstrap.load] so reads hydrate
+  /// lazily on first access without blocking frame 1 on JSON decoding.
   static void bind(SharedPreferences preferences) {
-    _prefs = preferences;
-    if (!_diskHydrated) {
-      _hydrateFromDisk();
+    if (!identical(_prefs, preferences)) {
+      _prefs = preferences;
+      _diskHydrated = false;
     }
   }
 
@@ -312,7 +312,9 @@ class ChatConfigCatalogCache {
   static void invalidate([String? profileId]) {
     if (profileId == null) {
       _byProfile.clear();
+      _diskHydrated = true;
     } else {
+      _hydrateFromDisk();
       _byProfile.remove(profileId);
     }
     unawaited(_persistDisk());
@@ -655,19 +657,23 @@ Future<ModelRefreshResult> loadProviderModelsDetailed(
   );
 }
 
-/// Fetches configs + models and stores them under [profileId].
+/// Fetches configs + models concurrently and stores them under [profileId].
 Future<ChatConfigSnapshot> refreshChatConfigCatalog({
   required AstrBotApiClient client,
   required String profileId,
 }) async {
-  List<ChatConfigProfile> configs = const [];
-  try {
-    configs = await client.fetchConfigProfiles();
-    ChatConfigCatalogCache.writeConfigs(profileId, configs);
-  } catch (_) {
-    configs = ChatConfigCatalogCache.read(profileId)?.configs ?? const [];
-  }
-  final detailed = await loadProviderModelsDetailed(client);
+  final configsFuture = client.fetchConfigProfiles().then<List<ChatConfigProfile>>(
+    (configs) {
+      ChatConfigCatalogCache.writeConfigs(profileId, configs);
+      return configs;
+    },
+    onError: (Object _) =>
+        ChatConfigCatalogCache.read(profileId)?.configs ?? const [],
+  );
+  final modelsFuture = loadProviderModelsDetailed(client);
+  final results = await Future.wait<Object>([configsFuture, modelsFuture]);
+  final configs = results[0] as List<ChatConfigProfile>;
+  final detailed = results[1] as ModelRefreshResult;
   if (detailed.status != ModelRefreshStatus.failed &&
       detailed.models.isNotEmpty) {
     ChatConfigCatalogCache.writeModels(profileId, detailed.models);

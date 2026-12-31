@@ -344,11 +344,13 @@ String? _lookupNestedI18n(Map<String, dynamic> i18n, String key) {
   return null;
 }
 
+final RegExp _i18nKeyPattern = RegExp(r'^[A-Za-z0-9_.-]+$');
+
 bool _looksLikeI18nKey(String value) {
   if (value.contains(' ') || value.contains('/')) {
     return false;
   }
-  return value.contains('.') && RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(value);
+  return value.contains('.') && _i18nKeyPattern.hasMatch(value);
 }
 
 String _humanizePath(String path) {

@@ -46,20 +46,264 @@ class MessageListView extends StatefulWidget {
   State<MessageListView> createState() => _MessageListViewState();
 }
 
+class _AssistantHeaderItem {
+  const _AssistantHeaderItem({
+    required this.key,
+    required this.message,
+  });
+
+  final ValueKey<String> key;
+  final ChatMessage message;
+}
+
+class _AssistantChunkItem {
+  const _AssistantChunkItem({
+    required this.key,
+    required this.data,
+    required this.bottomPadding,
+  });
+
+  final ValueKey<String> key;
+  final String data;
+  final double bottomPadding;
+}
+
+class _AssistantBlockItem {
+  const _AssistantBlockItem({
+    required this.key,
+    required this.block,
+    required this.streaming,
+  });
+
+  final ValueKey<String> key;
+  final Object block;
+  final bool streaming;
+}
+
+class _AssistantFooterItem {
+  const _AssistantFooterItem({
+    required this.key,
+    required this.message,
+    required this.isLast,
+    required this.hasEmbeddedArtifact,
+    required this.hasVisibleActivity,
+  });
+
+  final ValueKey<String> key;
+  final ChatMessage message;
+  final bool isLast;
+  final bool hasEmbeddedArtifact;
+  final bool hasVisibleActivity;
+}
+
+bool _hasNonWhitespace(String text) {
+  final length = text.length;
+  for (var i = 0; i < length; i++) {
+    final c = text.codeUnitAt(i);
+    if (c != 0x20 && c != 0x0A && c != 0x0D && c != 0x09) {
+      return text.substring(i).trimLeft().isNotEmpty;
+    }
+  }
+  return false;
+}
+
 class _MessageListViewState extends State<MessageListView> {
+  static const int _virtualChunkSize = 360;
+
   List<ChatMessage>? _lastMessages;
+  ActivityDisplay? _lastActivityDisplay;
   List<Object> _items = const [];
   Map<Key, int> _itemKeyIndices = const {};
+  int _lastTailItemStart = 0;
+  final Map<String, MarkdownBlockSplit> _chunkSplits = {};
+
+  static bool _sameLocalDay(DateTime a, DateTime b) {
+    final la = a.toLocal();
+    final lb = b.toLocal();
+    return la.year == lb.year && la.month == lb.month && la.day == lb.day;
+  }
+
+  void _appendMessageItems({
+    required ChatMessage message,
+    required bool isLast,
+    required List<Object> items,
+    required Map<Key, int> keyIndices,
+    required Set<String> activeSplitKeys,
+  }) {
+    if (message.isAssistant) {
+      final blocks = _buildAssistantBlocks(
+        message,
+        widget.activityDisplay,
+      );
+      final blockSplits = <int, MarkdownBlockSplit>{};
+      var hasMultiChunk = false;
+      for (var bi = 0; bi < blocks.length; bi++) {
+        final block = blocks[bi];
+        if (block is TextPart && _hasNonWhitespace(block.text)) {
+          final splitKey = '${message.id}::b$bi';
+          activeSplitKeys.add(splitKey);
+          final split = _chunkSplits[splitKey] = splitMarkdownBlocksIncremental(
+            block.text,
+            previous: _chunkSplits[splitKey],
+            targetChunkSize: _virtualChunkSize,
+          );
+          blockSplits[bi] = split;
+          if (split.prefixChunks.isNotEmpty) {
+            hasMultiChunk = true;
+          }
+        }
+      }
+
+      if (hasMultiChunk) {
+        final headerKey = ValueKey<String>('${message.id}::hdr');
+        keyIndices[headerKey] = items.length;
+        items.add(_AssistantHeaderItem(key: headerKey, message: message));
+
+        final hasEmbeddedArtifact =
+            message.parts.any((part) => part is ArtifactPart);
+        final hasVisibleActivity = blocks.any((block) => block is ChatActivity);
+
+        for (var bi = 0; bi < blocks.length; bi++) {
+          final block = blocks[bi];
+          if (block is TextPart && _hasNonWhitespace(block.text)) {
+            final split = blockSplits[bi]!;
+            final count = split.length;
+            for (var ci = 0; ci < count; ci++) {
+              final chunkKey = ValueKey<String>('${message.id}::b$bi::c$ci');
+              keyIndices[chunkKey] = items.length;
+              items.add(
+                _AssistantChunkItem(
+                  key: chunkKey,
+                  data: split.chunkAt(ci),
+                  bottomPadding: ci < count - 1 ? 11.0 : 0.0,
+                ),
+              );
+            }
+          } else if (block is TextPart) {
+            continue;
+          } else {
+            final blockKey = ValueKey<String>('${message.id}::b$bi');
+            keyIndices[blockKey] = items.length;
+            items.add(
+              _AssistantBlockItem(
+                key: blockKey,
+                block: block,
+                streaming: message.streaming,
+              ),
+            );
+          }
+        }
+
+        final footerKey = ValueKey<String>('${message.id}::ftr');
+        keyIndices[footerKey] = items.length;
+        items.add(
+          _AssistantFooterItem(
+            key: footerKey,
+            message: message,
+            isLast: isLast,
+            hasEmbeddedArtifact: hasEmbeddedArtifact,
+            hasVisibleActivity: hasVisibleActivity,
+          ),
+        );
+        return;
+      }
+    }
+
+    keyIndices[ValueKey<String>(message.id)] = items.length;
+    items.add(message);
+  }
+
+  bool _canUseTailFastPath(List<ChatMessage> messages) {
+    final previous = _lastMessages;
+    if (previous == null ||
+        _lastActivityDisplay != widget.activityDisplay ||
+        messages.isEmpty ||
+        messages.length != previous.length) {
+      return false;
+    }
+    final lastIdx = messages.length - 1;
+    for (var i = 0; i < lastIdx; i++) {
+      if (!identical(messages[i], previous[i])) {
+        return false;
+      }
+    }
+    final oldLast = previous[lastIdx];
+    final newLast = messages[lastIdx];
+    return oldLast.id == newLast.id &&
+        _sameLocalDay(oldLast.createdAt, newLast.createdAt);
+  }
 
   List<Object> _buildItems(List<ChatMessage> messages) {
-    if (identical(messages, _lastMessages)) {
+    if (identical(messages, _lastMessages) &&
+        _lastActivityDisplay == widget.activityDisplay) {
       return _items;
     }
+
+    if (_canUseTailFastPath(messages)) {
+      _lastMessages = messages;
+      final tailMessage = messages.last;
+      final newTailItems = <Object>[];
+      final newTailIndices = <Key, int>{};
+      final activeTailSplitKeys = <String>{};
+      _appendMessageItems(
+        message: tailMessage,
+        isLast: true,
+        items: newTailItems,
+        keyIndices: newTailIndices,
+        activeSplitKeys: activeTailSplitKeys,
+      );
+
+      final items = _items;
+      final keyIndices = _itemKeyIndices;
+      final start = _lastTailItemStart;
+      final oldTailLen = items.length - start;
+      if (oldTailLen == newTailItems.length) {
+        List<Key>? removedKeys;
+        for (var i = 0; i < oldTailLen; i++) {
+          final existingKey = _keyOfItem(items[start + i]);
+          final next = newTailItems[i];
+          items[start + i] = next;
+          if (existingKey != _keyOfItem(next)) {
+            (removedKeys ??= <Key>[]).add(existingKey);
+          }
+        }
+        if (removedKeys != null) {
+          for (final oldKey in removedKeys) {
+            keyIndices.remove(oldKey);
+          }
+          for (final entry in newTailIndices.entries) {
+            keyIndices[entry.key] = start + entry.value;
+          }
+        }
+      } else {
+        for (var i = start; i < items.length; i++) {
+          keyIndices.remove(_keyOfItem(items[i]));
+        }
+        items.length = start;
+        items.addAll(newTailItems);
+        for (final entry in newTailIndices.entries) {
+          keyIndices[entry.key] = start + entry.value;
+        }
+      }
+      if (tailMessage.isAssistant) {
+        final tailPrefix = '${tailMessage.id}::';
+        _chunkSplits.removeWhere(
+          (key, _) =>
+              key.startsWith(tailPrefix) && !activeTailSplitKeys.contains(key),
+        );
+      }
+      return items;
+    }
+
     _lastMessages = messages;
+    _lastActivityDisplay = widget.activityDisplay;
     final items = <Object>[];
     final keyIndices = <Key, int>{};
+    final activeSplitKeys = <String>{};
     DateTime? previousDay;
-    for (final message in messages) {
+    var lastTailStart = 0;
+    for (var i = 0; i < messages.length; i++) {
+      final message = messages[i];
       final local = message.createdAt.toLocal();
       final day = DateTime(local.year, local.month, local.day);
       if (previousDay == null || day != previousDay) {
@@ -67,11 +311,34 @@ class _MessageListViewState extends State<MessageListView> {
         items.add(message.createdAt);
         previousDay = day;
       }
-      keyIndices[ValueKey<String>(message.id)] = items.length;
-      items.add(message);
+      if (i == messages.length - 1) {
+        lastTailStart = items.length;
+      }
+      _appendMessageItems(
+        message: message,
+        isLast: i == messages.length - 1,
+        items: items,
+        keyIndices: keyIndices,
+        activeSplitKeys: activeSplitKeys,
+      );
     }
+    _chunkSplits.removeWhere((key, _) => !activeSplitKeys.contains(key));
+    _lastTailItemStart = lastTailStart;
     _itemKeyIndices = keyIndices;
     return _items = items;
+  }
+
+  static Key _keyOfItem(Object item) {
+    if (item is _AssistantHeaderItem) return item.key;
+    if (item is _AssistantChunkItem) return item.key;
+    if (item is _AssistantBlockItem) return item.key;
+    if (item is _AssistantFooterItem) return item.key;
+    if (item is DateTime) {
+      final local = item.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
+      return ValueKey<int>(day.millisecondsSinceEpoch);
+    }
+    return ValueKey<String>((item as ChatMessage).id);
   }
 
   @override
@@ -81,9 +348,9 @@ class _MessageListViewState extends State<MessageListView> {
     // A recovery started before any assistant bubble exists (cold start with
     // only the user message restored) still needs to show its status, so it
     // gets a trailing row of its own instead of being attached to a message.
+    final lastMsg = widget.messages.isEmpty ? null : widget.messages.last;
     final standaloneRecovery = widget.recoveryPhase != ChatRecoveryPhase.none &&
-        (items.isEmpty ||
-            (items.last is ChatMessage && (items.last as ChatMessage).isUser));
+        (lastMsg == null || lastMsg.isUser);
     final extra = standaloneRecovery ? 1 : 0;
     final totalCount = items.length + extra;
 
@@ -137,6 +404,49 @@ class _MessageListViewState extends State<MessageListView> {
               date: item,
             );
           }
+          if (item is _AssistantHeaderItem) {
+            return RepaintBoundary(
+              key: item.key,
+              child: _MemoizedAssistantHeaderRow(
+                message: item.message,
+                onRegenerate: widget.onRegenerate,
+              ),
+            );
+          }
+          if (item is _AssistantChunkItem) {
+            return RepaintBoundary(
+              key: item.key,
+              child: _MemoizedMarkdownChunkRow(
+                data: item.data,
+                bottomPadding: item.bottomPadding,
+              ),
+            );
+          }
+          if (item is _AssistantBlockItem) {
+            return RepaintBoundary(
+              key: item.key,
+              child: _AssistantBlockTile(
+                block: item.block,
+                streaming: item.streaming,
+                activityDisplay: widget.activityDisplay,
+                imageHeaders: widget.imageHeaders,
+              ),
+            );
+          }
+          if (item is _AssistantFooterItem) {
+            return RepaintBoundary(
+              key: item.key,
+              child: _AssistantFooter(
+                message: item.message,
+                isLast: item.isLast,
+                hasEmbeddedArtifact: item.hasEmbeddedArtifact,
+                hasVisibleActivity: item.hasVisibleActivity,
+                recoveryPhase: widget.recoveryPhase,
+                serverRunning: widget.serverRunning,
+                onResume: widget.onResume,
+              ),
+            );
+          }
           final message = item as ChatMessage;
           final isLast = itemIndex == items.length - 1;
           return RepaintBoundary(
@@ -154,6 +464,115 @@ class _MessageListViewState extends State<MessageListView> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _MemoizedAssistantHeaderRow extends StatefulWidget {
+  const _MemoizedAssistantHeaderRow({
+    required this.message,
+    this.onRegenerate,
+  });
+
+  final ChatMessage message;
+  final ValueChanged<ChatMessage>? onRegenerate;
+
+  @override
+  State<_MemoizedAssistantHeaderRow> createState() =>
+      _MemoizedAssistantHeaderRowState();
+}
+
+class _MemoizedAssistantHeaderRowState
+    extends State<_MemoizedAssistantHeaderRow> {
+  Widget? _cached;
+  AppColors? _lastColors;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final colors = AppColors.of(context);
+    if (!identical(colors, _lastColors)) {
+      _lastColors = colors;
+      _cached = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MemoizedAssistantHeaderRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _latestText = widget.message.text;
+    if (widget.message.streaming != oldWidget.message.streaming ||
+        widget.message.modelName != oldWidget.message.modelName ||
+        widget.message.createdAt != oldWidget.message.createdAt ||
+        widget.message.id != oldWidget.message.id ||
+        widget.onRegenerate != oldWidget.onRegenerate ||
+        (!widget.message.streaming &&
+            !identical(widget.message, oldWidget.message))) {
+      _cached = null;
+    }
+  }
+
+  late String _latestText = widget.message.text;
+
+  @override
+  Widget build(BuildContext context) {
+    _latestText = widget.message.text;
+    return _cached ??= Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 11),
+      child: _AssistantHeader(
+        message: widget.message,
+        onRegenerate: widget.onRegenerate,
+        copyTextGetter: () => _latestText,
+      ),
+    );
+  }
+}
+
+class _MemoizedMarkdownChunkRow extends StatefulWidget {
+  const _MemoizedMarkdownChunkRow({
+    required this.data,
+    required this.bottomPadding,
+  });
+
+  final String data;
+  final double bottomPadding;
+
+  @override
+  State<_MemoizedMarkdownChunkRow> createState() =>
+      _MemoizedMarkdownChunkRowState();
+}
+
+class _MemoizedMarkdownChunkRowState extends State<_MemoizedMarkdownChunkRow> {
+  Widget? _cached;
+  AppColors? _lastColors;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final colors = AppColors.of(context);
+    if (!identical(colors, _lastColors)) {
+      _lastColors = colors;
+      _cached = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MemoizedMarkdownChunkRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.data != oldWidget.data ||
+        widget.bottomPadding != oldWidget.bottomPadding) {
+      _cached = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cached ??= Padding(
+      padding: EdgeInsets.only(bottom: widget.bottomPadding),
+      child: MarkdownChunkView(
+        data: widget.data,
+        selectable: false,
       ),
     );
   }
@@ -428,170 +847,220 @@ class _UserMessage extends StatelessWidget {
   }
 }
 
-class _AssistantMessage extends StatelessWidget {
-  const _AssistantMessage({
+List<Object> _buildAssistantBlocks(
+  ChatMessage message,
+  ActivityDisplay activityDisplay,
+) {
+  final parts = message.parts;
+  if (activityDisplay == ActivityDisplay.hidden) {
+    return [
+      for (final part in parts)
+        if (part is! ReasoningPart && part is! ToolCallPart) part,
+    ];
+  }
+  final blocks = <Object>[];
+  final steps = <ActivityStep>[];
+  void flush() {
+    if (steps.isEmpty) {
+      return;
+    }
+    blocks.add(ChatActivity(steps: List.unmodifiable(steps)));
+    steps.clear();
+  }
+
+  for (var index = 0; index < parts.length; index++) {
+    final part = parts[index];
+    if (part is ReasoningPart) {
+      steps.add(
+        ActivityStep.reasoning(
+          key: '${message.id}-r$index',
+          text: part.text,
+          durationMs: part.durationMs,
+        ),
+      );
+    } else if (part is ToolCallPart) {
+      steps.add(
+        ActivityStep.tool(
+          key: '${message.id}-t$index-${part.call.id}',
+          call: part.call,
+        ),
+      );
+    } else if (part is TextPart && !_hasNonWhitespace(part.text)) {
+      // An empty text part must not split the activity block.
+    } else {
+      flush();
+      blocks.add(part);
+    }
+  }
+  flush();
+  return blocks;
+}
+
+class _AssistantHeader extends StatelessWidget {
+  const _AssistantHeader({
     required this.message,
-    required this.activityDisplay,
-    this.recoveryPhase = ChatRecoveryPhase.none,
-    this.serverRunning = false,
-    this.imageHeaders,
-    required this.isLast,
     this.onRegenerate,
+    this.copyTextGetter,
+  });
+
+  final ChatMessage message;
+  final ValueChanged<ChatMessage>? onRegenerate;
+  final String Function()? copyTextGetter;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Row(
+      children: [
+        const AppLogo(size: 28),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'AstrBot',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.ink,
+                ),
+              ),
+              Text(
+                [
+                  if (message.modelName?.trim().isNotEmpty == true)
+                    message.modelName!,
+                  formatMessageHeaderTime(message.createdAt),
+                ].join(' · '),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: colors.subtle,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _MessageAction(
+          icon: Icons.copy_rounded,
+          tooltip: '复制 Markdown',
+          onTap: () {
+            Clipboard.setData(
+              ClipboardData(text: copyTextGetter?.call() ?? message.text),
+            );
+            showAppSnack(context, '已复制 Markdown');
+          },
+        ),
+        if (!message.streaming && _hasNonWhitespace(message.text))
+          _ReadAloudAction(text: message.text),
+        if (!message.streaming &&
+            onRegenerate != null &&
+            !message.id.startsWith('local-'))
+          _MessageAction(
+            icon: Icons.refresh_rounded,
+            tooltip: '重新生成',
+            onTap: () => onRegenerate!(message),
+          ),
+      ],
+    );
+  }
+}
+
+class _AssistantBlockTile extends StatelessWidget {
+  const _AssistantBlockTile({
+    required this.block,
+    required this.streaming,
+    required this.activityDisplay,
+    this.imageHeaders,
+  });
+
+  final Object block;
+  final bool streaming;
+  final ActivityDisplay activityDisplay;
+  final Map<String, String>? imageHeaders;
+
+  @override
+  Widget build(BuildContext context) {
+    if (block is ChatActivity) {
+      return ChatActivityGroup(
+        activity: block as ChatActivity,
+        streaming: streaming,
+        display: activityDisplay,
+      );
+    }
+    if (block is TextPart) {
+      final textPart = block as TextPart;
+      if (!_hasNonWhitespace(textPart.text)) {
+        return const SizedBox.shrink();
+      }
+      return MarkdownMessage(
+        data: textPart.text,
+        selectable: false,
+      );
+    }
+    if (block is ImagePart) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: _AttachmentImage(
+          attachment: (block as ImagePart).attachment,
+          headers: imageHeaders,
+          large: true,
+        ),
+      );
+    }
+    if (block is ArtifactPart) {
+      return ArtifactCard(artifact: (block as ArtifactPart).artifact);
+    }
+    if (block is ErrorPart) {
+      return _ErrorBox(message: (block as ErrorPart).message);
+    }
+    return const SizedBox.shrink();
+  }
+}
+
+class _AssistantFooter extends StatelessWidget {
+  const _AssistantFooter({
+    required this.message,
+    required this.isLast,
+    required this.hasEmbeddedArtifact,
+    required this.hasVisibleActivity,
+    required this.recoveryPhase,
+    required this.serverRunning,
     this.onResume,
   });
 
   final ChatMessage message;
-  final ActivityDisplay activityDisplay;
+  final bool isLast;
+  final bool hasEmbeddedArtifact;
+  final bool hasVisibleActivity;
   final ChatRecoveryPhase recoveryPhase;
   final bool serverRunning;
-  final Map<String, String>? imageHeaders;
-  final bool isLast;
-  final ValueChanged<ChatMessage>? onRegenerate;
   final ValueChanged<ChatMessage>? onResume;
-
-  List<Object> _buildBlocks(List<MessagePart> parts) {
-    if (activityDisplay == ActivityDisplay.hidden) {
-      return [
-        for (final part in parts)
-          if (part is! ReasoningPart && part is! ToolCallPart) part,
-      ];
-    }
-    final blocks = <Object>[];
-    final steps = <ActivityStep>[];
-    void flush() {
-      if (steps.isEmpty) {
-        return;
-      }
-      blocks.add(ChatActivity(steps: List.unmodifiable(steps)));
-      steps.clear();
-    }
-
-    for (var index = 0; index < parts.length; index++) {
-      final part = parts[index];
-      if (part is ReasoningPart) {
-        steps.add(
-          ActivityStep.reasoning(
-            key: '${message.id}-r$index',
-            text: part.text,
-            durationMs: part.durationMs,
-          ),
-        );
-      } else if (part is ToolCallPart) {
-        steps.add(
-          ActivityStep.tool(
-            key: '${message.id}-t$index-${part.call.id}',
-            call: part.call,
-          ),
-        );
-      } else if (part is TextPart && part.text.trim().isEmpty) {
-        // An empty text part must not split the activity block.
-      } else {
-        flush();
-        blocks.add(part);
-      }
-    }
-    flush();
-    return blocks;
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final parts = message.parts;
-    final derivedArtifacts = message.artifacts;
-    final hasEmbeddedArtifact = parts.any((part) => part is ArtifactPart);
-    final blocks = _buildBlocks(parts);
-    final hasVisibleActivity = blocks.any((block) => block is ChatActivity);
+    final hasText = _hasNonWhitespace(message.text);
     final isThinkingEmpty =
-        message.streaming && message.text.trim().isEmpty && !hasVisibleActivity;
+        message.streaming && !hasText && !hasVisibleActivity;
+    final derivedArtifacts =
+        hasEmbeddedArtifact ? const <ArtifactDocument>[] : message.artifacts;
+    final showEmptyNotice = !message.streaming &&
+        !message.stopped &&
+        !hasText &&
+        !hasVisibleActivity &&
+        !parts.any((part) => part is ErrorPart);
+    final showRecovery = isLast &&
+        recoveryPhase != ChatRecoveryPhase.none &&
+        (!message.streaming || recoveryPhase == ChatRecoveryPhase.visible);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 4 : 18, top: 2),
+      padding: EdgeInsets.only(bottom: isLast ? 4 : 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const AppLogo(size: 28),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'AstrBot',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.ink,
-                      ),
-                    ),
-                    Text(
-                      [
-                        if (message.modelName?.trim().isNotEmpty == true)
-                          message.modelName!,
-                        formatMessageHeaderTime(message.createdAt),
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: colors.subtle,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _MessageAction(
-                icon: Icons.copy_rounded,
-                tooltip: '复制 Markdown',
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: message.text));
-                  showAppSnack(context, '已复制 Markdown');
-                },
-              ),
-              if (!message.streaming && message.text.trim().isNotEmpty)
-                _ReadAloudAction(text: message.text),
-              if (!message.streaming &&
-                  onRegenerate != null &&
-                  !message.id.startsWith('local-'))
-                _MessageAction(
-                  icon: Icons.refresh_rounded,
-                  tooltip: '重新生成',
-                  onTap: () => onRegenerate!(message),
-                ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          for (final block in blocks)
-            if (block is ChatActivity)
-              ChatActivityGroup(
-                activity: block,
-                streaming: message.streaming,
-                display: activityDisplay,
-              )
-            else if (block is TextPart && block.text.trim().isNotEmpty)
-              MarkdownMessage(
-                data: block.text,
-                selectable: false,
-              )
-            else if (block is ImagePart)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _AttachmentImage(
-                  attachment: block.attachment,
-                  headers: imageHeaders,
-                  large: true,
-                ),
-              )
-            else if (block is ArtifactPart)
-              ArtifactCard(artifact: block.artifact)
-            else if (block is ErrorPart)
-              _ErrorBox(message: block.message),
-          if (!message.streaming &&
-              !message.stopped &&
-              message.text.trim().isEmpty &&
-              !hasVisibleActivity &&
-              !parts.any((part) => part is ErrorPart))
+          if (showEmptyNotice)
             Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 2),
               child: Text(
@@ -619,20 +1088,16 @@ class _AssistantMessage extends StatelessWidget {
                 ],
               ),
             ),
-          if (isLast &&
-              recoveryPhase != ChatRecoveryPhase.none &&
-              (!message.streaming ||
-                  recoveryPhase == ChatRecoveryPhase.visible))
+          if (showRecovery)
             ChatRecoveryStatus(
               phase: recoveryPhase,
               serverRunning: serverRunning,
             ),
-          if (!hasEmbeddedArtifact)
-            for (final artifact in derivedArtifacts)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: ArtifactCard(artifact: artifact),
-              ),
+          for (final artifact in derivedArtifacts)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: ArtifactCard(artifact: artifact),
+            ),
           if (message.stopped)
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -677,6 +1142,66 @@ class _AssistantMessage extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AssistantMessage extends StatelessWidget {
+  const _AssistantMessage({
+    required this.message,
+    required this.activityDisplay,
+    this.recoveryPhase = ChatRecoveryPhase.none,
+    this.serverRunning = false,
+    this.imageHeaders,
+    required this.isLast,
+    this.onRegenerate,
+    this.onResume,
+  });
+
+  final ChatMessage message;
+  final ActivityDisplay activityDisplay;
+  final ChatRecoveryPhase recoveryPhase;
+  final bool serverRunning;
+  final Map<String, String>? imageHeaders;
+  final bool isLast;
+  final ValueChanged<ChatMessage>? onRegenerate;
+  final ValueChanged<ChatMessage>? onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = message.parts;
+    final hasEmbeddedArtifact = parts.any((part) => part is ArtifactPart);
+    final blocks = _buildAssistantBlocks(message, activityDisplay);
+    final hasVisibleActivity = blocks.any((block) => block is ChatActivity);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AssistantHeader(
+            message: message,
+            onRegenerate: onRegenerate,
+          ),
+          const SizedBox(height: 11),
+          for (final block in blocks)
+            _AssistantBlockTile(
+              block: block,
+              streaming: message.streaming,
+              activityDisplay: activityDisplay,
+              imageHeaders: imageHeaders,
+            ),
+          _AssistantFooter(
+            message: message,
+            isLast: isLast,
+            hasEmbeddedArtifact: hasEmbeddedArtifact,
+            hasVisibleActivity: hasVisibleActivity,
+            recoveryPhase: recoveryPhase,
+            serverRunning: serverRunning,
+            onResume: onResume,
+          ),
         ],
       ),
     );

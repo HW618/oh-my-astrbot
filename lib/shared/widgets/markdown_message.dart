@@ -127,23 +127,78 @@ MarkdownStyleSheet _styleSheetFor(
   });
 }
 
+/// Result of splitting a markdown document into finalized prefix chunks and
+/// one active trailing chunk.
+class MarkdownBlockSplit {
+  const MarkdownBlockSplit({
+    required this.prefixChunks,
+    required this.tail,
+    required this.tailStart,
+    required this.committedPrefix,
+    this.targetChunkSize = 360,
+  });
+
+  final List<String> prefixChunks;
+  final String tail;
+
+  /// Character offset in `data` where [tail] starts.
+  final int tailStart;
+
+  /// Exact prefix `data.substring(0, tailStart)` captured when [prefixChunks]
+  /// was finalized, used to validate incremental splits without re-scanning.
+  final String committedPrefix;
+
+  /// Chunk threshold used to compute this split.
+  final int targetChunkSize;
+
+  int get length => prefixChunks.length + 1;
+
+  String chunkAt(int index) =>
+      index < prefixChunks.length ? prefixChunks[index] : tail;
+
+  List<String> get chunks => prefixChunks.isEmpty
+      ? <String>[tail]
+      : <String>[...prefixChunks, tail];
+}
+
 /// Splits long markdown documents into stable, self-contained chunks at safe
 /// top-level block boundaries (never inside fenced code blocks, lists,
 /// blockquotes, tables, or indented blocks).
 ///
 /// During streaming, completed prefix chunks remain unchanged and skip
 /// re-parsing while only the trailing active chunk updates.
-List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) {
+List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) =>
+    splitMarkdownBlocksWithOffset(data, targetChunkSize: targetChunkSize).chunks;
+
+/// Splits [data] into finalized prefix chunks plus an active trailing chunk,
+/// retaining the character offset so subsequent streaming appends only scan
+/// the tail.
+MarkdownBlockSplit splitMarkdownBlocksWithOffset(
+  String data, {
+  int targetChunkSize = 360,
+}) {
   if (data.length <= targetChunkSize) {
-    return [data];
+    return MarkdownBlockSplit(
+      prefixChunks: const [],
+      tail: data,
+      tailStart: 0,
+      committedPrefix: '',
+      targetChunkSize: targetChunkSize,
+    );
   }
   // If the document might contain reference link definitions, keep it intact
   // so link resolution across sections always works.
   if (data.contains(']:')) {
-    return [data];
+    return MarkdownBlockSplit(
+      prefixChunks: const [],
+      tail: data,
+      tailStart: 0,
+      committedPrefix: '',
+      targetChunkSize: targetChunkSize,
+    );
   }
 
-  final chunks = <String>[];
+  final prefixChunks = <String>[];
   var chunkStart = 0;
   var lineStart = 0;
   var inFence = false;
@@ -182,7 +237,7 @@ List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) {
         if (canStartNewChunk) {
           final slice = data.substring(chunkStart, lineStart).trimRight();
           if (slice.isNotEmpty) {
-            chunks.add(slice);
+            prefixChunks.add(slice);
             chunkStart = lineStart;
           }
         }
@@ -209,7 +264,7 @@ List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) {
         if (canStartNewChunk) {
           final slice = data.substring(chunkStart, lineStart).trimRight();
           if (slice.isNotEmpty) {
-            chunks.add(slice);
+            prefixChunks.add(slice);
             chunkStart = lineStart;
           }
         }
@@ -224,10 +279,66 @@ List<String> splitMarkdownBlocks(String data, {int targetChunkSize = 900}) {
   }
 
   final tail = data.substring(chunkStart);
-  if (tail.isNotEmpty) {
-    chunks.add(tail);
+  if (prefixChunks.isEmpty) {
+    return MarkdownBlockSplit(
+      prefixChunks: const [],
+      tail: tail,
+      tailStart: 0,
+      committedPrefix: '',
+      targetChunkSize: targetChunkSize,
+    );
   }
-  return chunks.isEmpty ? [data] : chunks;
+  return MarkdownBlockSplit(
+    prefixChunks: List.unmodifiable(prefixChunks),
+    tail: tail,
+    tailStart: chunkStart,
+    committedPrefix: data.substring(0, chunkStart),
+    targetChunkSize: targetChunkSize,
+  );
+}
+
+/// Reuses finalized prefix chunks from [previous] and only scans from
+/// [previous.tailStart] when [data] still starts with the committed prefix and
+/// introduces no reference-link definitions in the appended tail.
+MarkdownBlockSplit splitMarkdownBlocksIncremental(
+  String data, {
+  required MarkdownBlockSplit? previous,
+  int targetChunkSize = 360,
+}) {
+  if (previous == null ||
+      previous.tailStart == 0 ||
+      previous.targetChunkSize != targetChunkSize) {
+    return splitMarkdownBlocksWithOffset(data, targetChunkSize: targetChunkSize);
+  }
+  if (data.length < previous.tailStart ||
+      !data.startsWith(previous.committedPrefix) ||
+      data.contains(']:', previous.tailStart)) {
+    return splitMarkdownBlocksWithOffset(data, targetChunkSize: targetChunkSize);
+  }
+
+  final tailInput = data.substring(previous.tailStart);
+  final tailSplit =
+      splitMarkdownBlocksWithOffset(tailInput, targetChunkSize: targetChunkSize);
+  if (tailSplit.prefixChunks.isEmpty) {
+    return MarkdownBlockSplit(
+      prefixChunks: previous.prefixChunks,
+      tail: tailSplit.tail,
+      tailStart: previous.tailStart,
+      committedPrefix: previous.committedPrefix,
+      targetChunkSize: targetChunkSize,
+    );
+  }
+  final nextTailStart = previous.tailStart + tailSplit.tailStart;
+  return MarkdownBlockSplit(
+    prefixChunks: List.unmodifiable([
+      ...previous.prefixChunks,
+      ...tailSplit.prefixChunks,
+    ]),
+    tail: tailSplit.tail,
+    tailStart: nextTailStart,
+    committedPrefix: data.substring(0, nextTailStart),
+    targetChunkSize: targetChunkSize,
+  );
 }
 
 bool _isSafeChunkStart(String rawLine, String trimmedLeft) {
@@ -282,16 +393,24 @@ class MarkdownMessage extends StatefulWidget {
 }
 
 class _MarkdownMessageState extends State<MarkdownMessage> {
-  /// Built widgets for every chunk except the live tail. Streaming only ever
-  /// rewrites the tail, so keeping these instances means the unchanged chunks
-  /// are skipped instead of rebuilt and diffed on every frame.
-  List<Widget> _prefixChildren = const [];
-  List<String> _prefixData = const [];
+  static const int _targetChunkSize = 360;
+
+  /// Cached incremental split so streaming only scans the live tail.
+  MarkdownBlockSplit? _lastSplit;
+
+  /// Single memoized widget holding every finalized prefix chunk, keeping the
+  /// outer Column at O(1) children regardless of message length.
+  Widget? _memoizedPrefixWidget;
+  List<String> _prefixChunks = const [];
   MarkdownStyleSheet? _prefixStyleSheet;
   _CodeElementBuilder? _prefixCodeBuilder;
   bool _prefixSelectable = true;
+  bool _prefixCompact = false;
 
   static bool _sameChunks(List<String> a, List<String> b) {
+    if (identical(a, b)) {
+      return true;
+    }
     if (a.length != b.length) {
       return false;
     }
@@ -312,10 +431,16 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
     final codeBuilder =
         _codeBuilderCache[colors] ??= _CodeElementBuilder(colors: colors);
 
-    final chunks = splitMarkdownBlocks(widget.data);
-    if (chunks.length == 1) {
+    final split = _lastSplit = splitMarkdownBlocksIncremental(
+      widget.data,
+      previous: _lastSplit,
+      targetChunkSize: _targetChunkSize,
+    );
+    if (split.prefixChunks.isEmpty) {
+      _memoizedPrefixWidget = null;
+      _prefixChunks = const [];
       return _MarkdownChunk(
-        data: chunks.first,
+        data: split.tail,
         selectable: widget.selectable,
         styleSheet: styleSheet,
         codeBuilder: codeBuilder,
@@ -323,44 +448,48 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
       );
     }
 
-    final tailIndex = chunks.length - 1;
-    final prefix = chunks.sublist(0, tailIndex);
-    if (!identical(styleSheet, _prefixStyleSheet) ||
+    final prefix = split.prefixChunks;
+    final gap = widget.compact ? 8.0 : 11.0;
+    if (_memoizedPrefixWidget == null ||
+        !identical(styleSheet, _prefixStyleSheet) ||
         !identical(codeBuilder, _prefixCodeBuilder) ||
         widget.selectable != _prefixSelectable ||
-        !_sameChunks(prefix, _prefixData)) {
-      final gap = widget.compact ? 8.0 : 11.0;
+        widget.compact != _prefixCompact ||
+        !_sameChunks(prefix, _prefixChunks)) {
       _prefixStyleSheet = styleSheet;
       _prefixCodeBuilder = codeBuilder;
       _prefixSelectable = widget.selectable;
-      _prefixData = prefix;
-      _prefixChildren = [
-        for (var index = 0; index < prefix.length; index++) ...[
-          if (index > 0) SizedBox(height: gap),
-          RepaintBoundary(
-            key: ValueKey<int>(index),
-            child: _MarkdownChunk(
-              data: prefix[index],
-              selectable: widget.selectable,
-              styleSheet: styleSheet,
-              codeBuilder: codeBuilder,
-              colors: colors,
-            ),
-          ),
-        ],
-      ];
+      _prefixCompact = widget.compact;
+      _prefixChunks = prefix;
+      _memoizedPrefixWidget = RepaintBoundary(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < prefix.length; index++) ...[
+              if (index > 0) SizedBox(height: gap),
+              _MarkdownChunk(
+                key: ValueKey<int>(index),
+                data: prefix[index],
+                selectable: widget.selectable,
+                styleSheet: styleSheet,
+                codeBuilder: codeBuilder,
+                colors: colors,
+              ),
+            ],
+          ],
+        ),
+      );
     }
 
-    final gap = widget.compact ? 8.0 : 11.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ..._prefixChildren,
+        _memoizedPrefixWidget!,
         SizedBox(height: gap),
         RepaintBoundary(
-          key: ValueKey<int>(tailIndex),
+          key: ValueKey<int>(prefix.length),
           child: _MarkdownChunk(
-            data: chunks.last,
+            data: split.tail,
             selectable: widget.selectable,
             styleSheet: styleSheet,
             codeBuilder: codeBuilder,
@@ -372,8 +501,45 @@ class _MarkdownMessageState extends State<MarkdownMessage> {
   }
 }
 
+/// Renders one pre-split markdown chunk using the shared cached stylesheet and
+/// code builder. Used by virtualized sliver lists for long assistant messages.
+class MarkdownChunkView extends StatelessWidget {
+  const MarkdownChunkView({
+    super.key,
+    required this.data,
+    this.selectable = false,
+    this.compact = false,
+    this.color,
+    this.fontSize,
+  });
+
+  final String data;
+  final bool selectable;
+  final bool compact;
+  final Color? color;
+  final double? fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final bodyColor = color ?? colors.ink;
+    final size = fontSize ?? (compact ? 13.5 : 15.2);
+    final styleSheet = _styleSheetFor(colors, bodyColor, size, compact);
+    final codeBuilder =
+        _codeBuilderCache[colors] ??= _CodeElementBuilder(colors: colors);
+    return _MarkdownChunk(
+      data: data,
+      selectable: selectable,
+      styleSheet: styleSheet,
+      codeBuilder: codeBuilder,
+      colors: colors,
+    );
+  }
+}
+
 class _MarkdownChunk extends StatefulWidget {
   const _MarkdownChunk({
+    super.key,
     required this.data,
     required this.selectable,
     required this.styleSheet,
@@ -443,23 +609,32 @@ class _MarkdownChunkState extends State<_MarkdownChunk> {
     String? alt,
   ) {
     if (uri.scheme == 'http' || uri.scheme == 'https') {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.network(
-          uri.toString(),
-          fit: BoxFit.contain,
-          errorBuilder: (context, error, stackTrace) => Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: colors.surfaceSoft,
-              borderRadius: BorderRadius.circular(12),
+      return Builder(
+        builder: (imgContext) {
+          final width = MediaQuery.maybeSizeOf(imgContext)?.width ?? 400.0;
+          final dpr = MediaQuery.maybeDevicePixelRatioOf(imgContext) ?? 2.0;
+          final cacheWidth = (width * dpr).round().clamp(320, 1440);
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              uri.toString(),
+              fit: BoxFit.contain,
+              cacheWidth: cacheWidth,
+              gaplessPlayback: true,
+              errorBuilder: (context, error, stackTrace) => Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  alt ?? '图片加载失败',
+                  style: TextStyle(color: colors.muted, fontSize: 12),
+                ),
+              ),
             ),
-            child: Text(
-              alt ?? '图片加载失败',
-              style: TextStyle(color: colors.muted, fontSize: 12),
-            ),
-          ),
-        ),
+          );
+        },
       );
     }
     return Text(alt ?? uri.toString());

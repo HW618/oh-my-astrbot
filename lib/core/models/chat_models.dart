@@ -155,35 +155,77 @@ class ArtifactDocument {
 
   String get displayLanguage => language.toUpperCase();
 
-  static final RegExp _fence = RegExp(
-    r'```([a-zA-Z0-9_+-]+)\r?\n([\s\S]*?)```',
-    multiLine: true,
-  );
-
   static List<ArtifactDocument> extractFromMarkdown(
     String markdown, {
     String messageId = '',
   }) {
+    if (!markdown.contains('```')) {
+      return const [];
+    }
     final artifacts = <ArtifactDocument>[];
-    for (final match in _fence.allMatches(markdown)) {
-      final language = (match.group(1) ?? '').toLowerCase();
-      if (!const {'html', 'htm', 'svg', 'mermaid'}.contains(language)) {
+    final length = markdown.length;
+    var cursor = 0;
+    while (cursor < length) {
+      final open = markdown.indexOf('```', cursor);
+      if (open == -1) {
+        break;
+      }
+      var fenceEnd = open + 3;
+      while (fenceEnd < length && markdown.codeUnitAt(fenceEnd) == 0x60) {
+        fenceEnd++;
+      }
+      final langStart = fenceEnd;
+      final lineEnd = markdown.indexOf('\n', langStart);
+      if (lineEnd == -1) {
+        break;
+      }
+      var langEnd = lineEnd;
+      if (langEnd > langStart && markdown.codeUnitAt(langEnd - 1) == 0x0D) {
+        langEnd--;
+      }
+      final rawLang = markdown.substring(langStart, langEnd);
+      if (rawLang.isEmpty || !_isValidFenceLang(rawLang)) {
+        cursor = fenceEnd;
         continue;
       }
-      final code = (match.group(2) ?? '').trimRight();
-      if (code.trim().isEmpty) {
-        continue;
+      final bodyStart = lineEnd + 1;
+      final close = markdown.indexOf('```', bodyStart);
+      if (close == -1) {
+        break;
       }
-      artifacts.add(
-        ArtifactDocument(
-          id: '$messageId-${artifacts.length}',
-          title: _titleFor(language, artifacts.length),
-          language: language,
-          code: code,
-        ),
-      );
+      final language = rawLang.toLowerCase();
+      final isArtifactLang = language == 'html' ||
+          language == 'htm' ||
+          language == 'svg' ||
+          language == 'mermaid';
+      if (isArtifactLang) {
+        final code = markdown.substring(bodyStart, close).trimRight();
+        if (code.trim().isNotEmpty) {
+          artifacts.add(
+            ArtifactDocument(
+              id: '$messageId-${artifacts.length}',
+              title: _titleFor(language, artifacts.length),
+              language: language,
+              code: code,
+            ),
+          );
+        }
+      }
+      cursor = close + 3;
     }
     return artifacts;
+  }
+
+  static bool _isValidFenceLang(String lang) {
+    for (var i = 0; i < lang.length; i++) {
+      final c = lang.codeUnitAt(i);
+      final isAlpha = (c >= 0x61 && c <= 0x7A) || (c >= 0x41 && c <= 0x5A);
+      final isDigit = c >= 0x30 && c <= 0x39;
+      if (!isAlpha && !isDigit && c != 0x5F && c != 0x2B && c != 0x2D) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static String _titleFor(String language, int index) {
