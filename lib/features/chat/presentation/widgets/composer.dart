@@ -129,6 +129,7 @@ class ComposerVisualMirror extends StatelessWidget {
     this.listening = false,
     this.hintText = '继续追问…',
     this.bottomPadding = 0,
+    this.canEnqueue = false,
   });
 
   final TextEditingController controller;
@@ -138,6 +139,7 @@ class ComposerVisualMirror extends StatelessWidget {
   final bool listening;
   final String hintText;
   final double bottomPadding;
+  final bool canEnqueue;
 
   @override
   Widget build(BuildContext context) {
@@ -162,6 +164,7 @@ class ComposerVisualMirror extends StatelessWidget {
             canSend: canSend,
             uploading: uploading,
             showMic: showMic,
+            canEnqueue: canEnqueue && canSend,
             attachments: attachments,
             inputChild: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -207,6 +210,8 @@ class Composer extends StatefulWidget {
     this.enabled = true,
     this.listening = false,
     this.hintText = '继续追问…',
+    this.onEnqueue,
+    this.canEnqueue = false,
   });
 
   final TextEditingController controller;
@@ -224,6 +229,8 @@ class Composer extends StatefulWidget {
   final bool enabled;
   final bool listening;
   final String hintText;
+  final VoidCallback? onEnqueue;
+  final bool canEnqueue;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -317,6 +324,8 @@ class _ComposerState extends State<Composer> {
       onStop: widget.onStop,
       onMic: widget.onMic,
       onRemoveAttachment: widget.onRemoveAttachment,
+      onEnqueue: widget.onEnqueue,
+      canEnqueue: widget.canEnqueue && _canSend,
       inputChild: TextField(
         controller: widget.controller,
         focusNode: widget.focusNode,
@@ -365,6 +374,8 @@ class _ComposerChromeShell extends StatelessWidget {
     this.onStop,
     this.onMic,
     this.onRemoveAttachment,
+    this.onEnqueue,
+    this.canEnqueue = false,
   });
 
   final bool sending;
@@ -380,10 +391,14 @@ class _ComposerChromeShell extends StatelessWidget {
   final VoidCallback? onStop;
   final VoidCallback? onMic;
   final ValueChanged<int>? onRemoveAttachment;
+  final VoidCallback? onEnqueue;
+  final bool canEnqueue;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final compact = MediaQuery.sizeOf(context).width <= 360;
+    final actionSize = compact ? 30.0 : 34.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -443,14 +458,36 @@ class _ComposerChromeShell extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: sending
-                          ? _RoundAction(
-                              key: const ValueKey('stop'),
-                              icon: Icons.stop_rounded,
-                              background: colors.ink,
-                              foreground: colors.bg,
-                              tooltip: '停止生成',
-                              onTap: onStop,
-                              iconSize: 19,
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (canEnqueue)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      right: compact ? 2 : 4,
+                                    ),
+                                    child: _RoundAction(
+                                      key: const ValueKey('enqueue'),
+                                      icon: Icons.playlist_add_rounded,
+                                      background: colors.accent,
+                                      foreground: colors.onAccent,
+                                      tooltip: '加入队列',
+                                      onTap: onEnqueue,
+                                      iconSize: compact ? 16 : 18,
+                                      size: actionSize,
+                                    ),
+                                  ),
+                                _RoundAction(
+                                  key: const ValueKey('stop'),
+                                  icon: Icons.stop_rounded,
+                                  background: colors.ink,
+                                  foreground: colors.bg,
+                                  tooltip: '停止生成',
+                                  onTap: onStop,
+                                  iconSize: compact ? 17 : 19,
+                                  size: actionSize,
+                                ),
+                              ],
                             )
                           : showMic
                               ? _RoundAction(
@@ -513,6 +550,7 @@ class _RoundAction extends StatelessWidget {
     required this.tooltip,
     required this.onTap,
     this.iconSize = 19,
+    this.size = 34,
   });
 
   final IconData icon;
@@ -521,6 +559,7 @@ class _RoundAction extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onTap;
   final double iconSize;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -533,8 +572,8 @@ class _RoundAction extends StatelessWidget {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox(
-            width: 34,
-            height: 34,
+            width: size,
+            height: size,
             child: Icon(icon, size: iconSize, color: foreground),
           ),
         ),

@@ -60,14 +60,11 @@ class _MessageListViewState extends State<MessageListView> {
     final keyIndices = <Key, int>{};
     DateTime? previousDay;
     for (final message in messages) {
-      final day = DateTime(
-        message.createdAt.year,
-        message.createdAt.month,
-        message.createdAt.day,
-      );
+      final local = message.createdAt.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
       if (previousDay == null || day != previousDay) {
         keyIndices[ValueKey<int>(day.millisecondsSinceEpoch)] = items.length;
-        items.add(day);
+        items.add(message.createdAt);
         previousDay = day;
       }
       keyIndices[ValueKey<String>(message.id)] = items.length;
@@ -133,8 +130,10 @@ class _MessageListViewState extends State<MessageListView> {
           final itemIndex = items.length - 1 - (index - extra);
           final item = items[itemIndex];
           if (item is DateTime) {
+            final local = item.toLocal();
+            final day = DateTime(local.year, local.month, local.day);
             return _DayDivider(
-              key: ValueKey<int>(item.millisecondsSinceEpoch),
+              key: ValueKey<int>(day.millisecondsSinceEpoch),
               date: item,
             );
           }
@@ -196,7 +195,8 @@ class _MemoizedMessageRowState extends State<_MemoizedMessageRow> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final colors = AppColors.of(context);
-    final width = widget.message.isUser ? MediaQuery.sizeOf(context).width : 0.0;
+    final width =
+        widget.message.isUser ? MediaQuery.sizeOf(context).width : 0.0;
     if (!identical(colors, _lastColors) ||
         (widget.message.isUser && width != _lastWidth)) {
       _lastColors = colors;
@@ -502,9 +502,8 @@ class _AssistantMessage extends StatelessWidget {
     final hasEmbeddedArtifact = parts.any((part) => part is ArtifactPart);
     final blocks = _buildBlocks(parts);
     final hasVisibleActivity = blocks.any((block) => block is ChatActivity);
-    final isThinkingEmpty = message.streaming &&
-        message.text.trim().isEmpty &&
-        !hasVisibleActivity;
+    final isThinkingEmpty =
+        message.streaming && message.text.trim().isEmpty && !hasVisibleActivity;
 
     return Padding(
       padding: EdgeInsets.only(bottom: isLast ? 4 : 18, top: 2),
@@ -588,6 +587,21 @@ class _AssistantMessage extends StatelessWidget {
               ArtifactCard(artifact: block.artifact)
             else if (block is ErrorPart)
               _ErrorBox(message: block.message),
+          if (!message.streaming &&
+              !message.stopped &&
+              message.text.trim().isEmpty &&
+              !hasVisibleActivity &&
+              !parts.any((part) => part is ErrorPart))
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 2),
+              child: Text(
+                '没有生成内容',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colors.muted,
+                ),
+              ),
+            ),
           if (isThinkingEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 2),

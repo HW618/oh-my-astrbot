@@ -443,6 +443,14 @@ class _OpsPanelScreenState extends ConsumerState<OpsPanelScreen> {
         onTap: () => context.push('/market'),
       ),
       const SizedBox(height: 14),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('插件配置'),
+        subtitle: const Text('编辑已安装插件的配置与日志级别'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push('/config-plugins?from=ops'),
+      ),
+      const SizedBox(height: 8),
       _SectionHeader(
         label: '插件',
         trailing:

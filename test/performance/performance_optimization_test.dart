@@ -16,6 +16,7 @@ import 'package:oh_my_astrbot/core/models/server_profile.dart';
 import 'package:oh_my_astrbot/core/network/api_client.dart';
 import 'package:oh_my_astrbot/core/storage/app_bootstrap.dart';
 import 'package:oh_my_astrbot/core/storage/pending_run_store.dart';
+import 'package:oh_my_astrbot/features/chat/data/queued_prompt_store.dart';
 import 'package:oh_my_astrbot/core/storage/profile_repository.dart';
 import 'package:oh_my_astrbot/core/storage/secure_storage.dart';
 import 'package:oh_my_astrbot/features/chat/application/chat_controller.dart';
@@ -229,6 +230,7 @@ void main() {
       drafts: DraftRepository(preferences: prefs),
       sessionCache: SessionCache(preferences: prefs),
       pendingRuns: PendingRunStore(preferences: prefs),
+      queuedPrompts: QueuedPromptStore(preferences: prefs),
     );
     final container = ProviderContainer(
       overrides: [bootstrapProvider.overrideWithValue(bootstrap)],

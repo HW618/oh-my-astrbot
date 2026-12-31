@@ -56,7 +56,7 @@ class PendingRun {
       );
 }
 
-/// Stores at most one unfinished generation per profile.
+/// Stores at most one unfinished generation per profile + session.
 class PendingRunStore {
   PendingRunStore({required SharedPreferences preferences})
       : _preferences = preferences;
@@ -64,8 +64,13 @@ class PendingRunStore {
   final SharedPreferences _preferences;
   Map<String, PendingRun>? _cache;
   Map<String, dynamic>? _rawCache;
+  bool _migrated = false;
 
   static const _key = 'chat_pending_runs_v1';
+  static const _separator = '::';
+
+  static String storageKey(String profileId, String sessionId) =>
+      '$profileId$_separator$sessionId';
 
   void _ensureLoaded() {
     if (_cache != null) {
@@ -85,8 +90,17 @@ class PendingRunStore {
               final map = Map<String, dynamic>.from(value);
               final run = PendingRun.fromJson(map);
               if (run.sessionId.isNotEmpty && run.assistantId.isNotEmpty) {
-                cache[key] = run;
-                rawCache[key] = map;
+                final migratedKey = key.contains(_separator)
+                    ? key
+                    : storageKey(
+                        run.profileId.isNotEmpty ? run.profileId : key,
+                        run.sessionId,
+                      );
+                cache[migratedKey] = run;
+                rawCache[migratedKey] = run.toJson();
+                if (migratedKey != key) {
+                  _migrated = true;
+                }
               }
             }
           }
@@ -98,11 +112,29 @@ class PendingRunStore {
     }
     _cache = cache;
     _rawCache = rawCache;
+    if (_migrated) {
+      _preferences.setString(_key, jsonEncode(_rawCache));
+      _migrated = false;
+    }
   }
 
-  PendingRun? read(String profileId) {
+  /// Reads a pending run. When [sessionId] is omitted, returns any pending run
+  /// for [profileId] so cold-start restore can reopen the unfinished session.
+  PendingRun? read(String profileId, [String? sessionId]) {
     _ensureLoaded();
-    return _cache![profileId];
+    if (sessionId != null && sessionId.isNotEmpty) {
+      return _cache![storageKey(profileId, sessionId)];
+    }
+    PendingRun? latest;
+    for (final run in _cache!.values) {
+      if (run.profileId != profileId) {
+        continue;
+      }
+      if (latest == null || run.startedAt.isAfter(latest.startedAt)) {
+        latest = run;
+      }
+    }
+    return latest;
   }
 
   Future<void> write(PendingRun run) async {
@@ -112,18 +144,36 @@ class PendingRunStore {
       return;
     }
     _ensureLoaded();
-    _cache![run.profileId] = run;
-    _rawCache![run.profileId] = run.toJson();
+    final key = storageKey(run.profileId, run.sessionId);
+    _cache![key] = run;
+    _rawCache![key] = run.toJson();
     await _preferences.setString(_key, jsonEncode(_rawCache));
   }
 
-  Future<void> clear(String profileId) async {
+  /// Clears one session when [sessionId] is given, otherwise every pending run
+  /// for [profileId]. Existing tests call `clear(profileId)`.
+  Future<void> clear(String profileId, [String? sessionId]) async {
     _ensureLoaded();
-    if (!_cache!.containsKey(profileId) && !_rawCache!.containsKey(profileId)) {
-      return;
+    if (sessionId != null && sessionId.isNotEmpty) {
+      final key = storageKey(profileId, sessionId);
+      if (!_cache!.containsKey(key) && !_rawCache!.containsKey(key)) {
+        return;
+      }
+      _cache!.remove(key);
+      _rawCache!.remove(key);
+    } else {
+      final keys = _cache!.keys
+          .where((key) =>
+              key == profileId || key.startsWith('$profileId$_separator'))
+          .toList();
+      if (keys.isEmpty) {
+        return;
+      }
+      for (final key in keys) {
+        _cache!.remove(key);
+        _rawCache!.remove(key);
+      }
     }
-    _cache!.remove(profileId);
-    _rawCache!.remove(profileId);
     await _preferences.setString(_key, jsonEncode(_rawCache));
   }
 }

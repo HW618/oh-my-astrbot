@@ -11,6 +11,7 @@ class OpsState {
     this.warnings = const [],
     this.busy = const {},
     this.lastUpdated,
+    this.loadedProfileId,
   });
 
   final OpsSnapshot snapshot;
@@ -19,6 +20,7 @@ class OpsState {
   final List<String> warnings;
   final Set<String> busy;
   final DateTime? lastUpdated;
+  final String? loadedProfileId;
 
   bool isBusy(String id) => busy.contains(id);
 
@@ -30,6 +32,8 @@ class OpsState {
     List<String>? warnings,
     Set<String>? busy,
     DateTime? lastUpdated,
+    String? loadedProfileId,
+    bool clearLoadedProfileId = false,
   }) =>
       OpsState(
         snapshot: snapshot ?? this.snapshot,
@@ -38,6 +42,9 @@ class OpsState {
         warnings: warnings ?? this.warnings,
         busy: busy ?? this.busy,
         lastUpdated: lastUpdated ?? this.lastUpdated,
+        loadedProfileId: clearLoadedProfileId
+            ? null
+            : (loadedProfileId ?? this.loadedProfileId),
       );
 }
 
@@ -46,16 +53,45 @@ class OpsController extends StateNotifier<OpsState> {
 
   final Ref _ref;
   bool _loading = false;
+  String? _loadingProfileId;
 
-  Future<void> load({bool silent = false}) async {
-    if (_loading) {
+  Future<void> ensurePluginsLoaded() async {
+    final profileId = _ref.read(activeProfileProvider)?.id;
+    if (profileId == null) {
       return;
     }
+    if (state.loadedProfileId != profileId) {
+      state = const OpsState();
+    }
+    if (state.loadedProfileId == profileId &&
+        state.snapshot.plugins.isNotEmpty) {
+      return;
+    }
+    await load(silent: state.snapshot.plugins.isNotEmpty);
+  }
+
+  Future<void> load({bool silent = false}) async {
+    final profileId = _ref.read(activeProfileProvider)?.id;
+    if (_loading && _loadingProfileId == profileId) {
+      return;
+    }
+    if (state.loadedProfileId != null && state.loadedProfileId != profileId) {
+      state = const OpsState();
+    }
     _loading = true;
+    _loadingProfileId = profileId;
     state = state.copyWith(loading: !silent, clearError: true);
     final client = await _ref.read(apiClientProvider.future);
+    if (!mounted || _ref.read(activeProfileProvider)?.id != profileId) {
+      if (_loadingProfileId == profileId) {
+        _loading = false;
+        _loadingProfileId = null;
+      }
+      return;
+    }
     if (client == null) {
       _loading = false;
+      _loadingProfileId = null;
       state = state.copyWith(
         loading: false,
         error: '尚未配置可用的 AstrBot 实例。',
@@ -79,8 +115,11 @@ class OpsController extends StateNotifier<OpsState> {
     final imBots = await imFuture;
     final stats = await statsFuture;
 
-    _loading = false;
-    if (!mounted) {
+    if (_loadingProfileId == profileId) {
+      _loading = false;
+      _loadingProfileId = null;
+    }
+    if (!mounted || _ref.read(activeProfileProvider)?.id != profileId) {
       return;
     }
     final summary = stats?['summary'] is Map
@@ -117,6 +156,7 @@ class OpsController extends StateNotifier<OpsState> {
       warnings: warnings,
       lastUpdated: DateTime.now(),
       busy: state.busy,
+      loadedProfileId: profileId,
     );
   }
 

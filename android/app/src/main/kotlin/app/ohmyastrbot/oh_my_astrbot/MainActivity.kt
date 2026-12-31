@@ -105,8 +105,20 @@ class MainActivity : FlutterActivity() {
             onSend = { text ->
                 methodChannel?.invokeMethod("onSend", text)
             }
+            onEnqueue = { text ->
+                methodChannel?.invokeMethod("onEnqueue", text)
+            }
             onStop = {
                 methodChannel?.invokeMethod("onStop", null)
+            }
+            onQueueEdit = { index ->
+                methodChannel?.invokeMethod("onQueueEdit", index)
+            }
+            onQueueDelete = { index ->
+                methodChannel?.invokeMethod("onQueueDelete", index)
+            }
+            onQueueContinue = {
+                methodChannel?.invokeMethod("onQueueContinue", null)
             }
             onAttachTap = {
                 methodChannel?.invokeMethod("onAttachTap", null)
@@ -307,6 +319,9 @@ class MainActivity : FlutterActivity() {
                 val listening = call.argument<Boolean>("listening") ?: false
                 val enabled = call.argument<Boolean>("enabled") ?: true
                 val hintText = call.argument<String>("hintText") ?: "继续追问…"
+                val canEnqueue = call.argument<Boolean>("canEnqueue") ?: false
+                val queuePhase = call.argument<String>("queuePhase") ?: "idle"
+                val queuePauseReason = call.argument<String>("queuePauseReason")
                 val rawAttachments = call.argument<List<*>>("attachments") ?: emptyList<Any>()
                 val parsedAttachments = rawAttachments.mapNotNull { entry ->
                     val map = entry as? Map<*, *> ?: return@mapNotNull null
@@ -319,12 +334,25 @@ class MainActivity : FlutterActivity() {
                         hasError = map["hasError"] as? Boolean ?: false,
                     )
                 }
+                val rawQueue = call.argument<List<*>>("queue") ?: emptyList<Any>()
+                val parsedQueue = rawQueue.mapNotNull { entry ->
+                    val map = entry as? Map<*, *> ?: return@mapNotNull null
+                    NativeQueueItem(
+                        id = map["id"] as? String ?: "",
+                        summary = map["summary"] as? String ?: "",
+                        attachmentCount = (map["attachmentCount"] as? Number)?.toInt() ?: 0,
+                    )
+                }
                 nativeComposer.updateState(
                     sending = sending,
                     listening = listening,
                     enabled = enabled,
                     hintText = hintText,
                     attachments = parsedAttachments,
+                    canEnqueue = canEnqueue,
+                    queueItems = parsedQueue,
+                    queuePhase = queuePhase,
+                    queuePauseReason = queuePauseReason,
                 )
                 result.success(null)
             }

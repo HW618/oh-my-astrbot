@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "message": "",
+  "data": {
+    "plugin_name": "astrbot_plugin_demo",
+    "log_level": null,
+    "metadata": {
+      "enabled": {"type": "bool", "description": "启用"},
+      "api_key": {"type": "string", "description": "API Key", "secret": true},
+      "payload": {"type": "file", "description": "配置文件"}
+    },
+    "config": {
+      "enabled": true,
+      "api_key": "plugin-secret-REDACTED",
+      "payload": ""
+    },
+    "i18n": {}
+  }
+}

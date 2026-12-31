@@ -78,6 +78,10 @@ class ProfilesController extends StateNotifier<ProfilesState> {
     final profiles =
         state.profiles.where((profile) => profile.id != profileId).toList();
     await _bootstrap.profiles.deleteCredentials(profileId);
+    await _bootstrap.queuedPrompts.clearProfile(profileId);
+    await _bootstrap.pendingRuns.clear(profileId);
+    await _bootstrap.drafts.clearProfile(profileId);
+    await _bootstrap.sessionCache.clear(profileId);
     var activeId = state.activeId;
     if (activeId == profileId) {
       activeId = profiles.isNotEmpty ? profiles.first.id : null;

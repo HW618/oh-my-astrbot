@@ -273,6 +273,9 @@ class AstrBotAuthService implements AccessTokenProvider {
     );
   }
 
+  /// Public alias so the API interceptor can reuse the same envelope parsing.
+  static Map<String, dynamic>? dataMap(dynamic body) => _dataMap(body);
+
   static Map<String, dynamic>? _dataMap(dynamic body) {
     dynamic current = body;
     if (current is String) {

@@ -47,7 +47,7 @@ class EmptyChatView extends StatelessWidget {
           const AppLogo(size: 60),
           const SizedBox(height: 20),
           Text(
-            'NEW CONVERSATION',
+            '新对话',
             style: AppTheme.mono(
               size: 10,
               letterSpacing: 1.5,

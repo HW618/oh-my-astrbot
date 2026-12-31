@@ -299,7 +299,11 @@ void main() {
     await controller.openSession(
       ChatSession(id: 's1', title: '对话', updatedAt: DateTime(2026, 12, 9)),
     );
-    expect(scope.read(chatControllerProvider).messages, hasLength(1));
+    expect(scope.read(chatControllerProvider).messages, hasLength(2));
+    expect(
+      scope.read(chatControllerProvider).messages.last.text,
+      isEmpty,
+    );
 
     await controller.reloadCurrentSession();
 

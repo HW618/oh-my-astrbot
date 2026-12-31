@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:oh_my_astrbot/app/theme/app_colors.dart';
+import 'package:oh_my_astrbot/features/chat/domain/queued_prompt.dart';
 import 'package:oh_my_astrbot/features/chat/presentation/widgets/composer.dart';
 
 /// Settled geometry reported by Android's native chat chrome after layout or
@@ -95,16 +96,22 @@ class NativeChatChromeBridge {
   bool? _lastComposerEnabled;
   String? _lastHintText;
   String? _lastAttachmentSig;
+  bool? _lastCanEnqueue;
+  String? _lastQueueSig;
 
   VoidCallback? onMenuTap;
   VoidCallback? onSubtitleTap;
   VoidCallback? onMoreTap;
   ValueChanged<String>? onTextChanged;
   ValueChanged<String>? onSend;
+  ValueChanged<String>? onEnqueue;
   VoidCallback? onStop;
   VoidCallback? onAttachTap;
   VoidCallback? onMicTap;
   ValueChanged<int>? onRemoveAttachment;
+  VoidCallback? onQueueContinue;
+  ValueChanged<int>? onQueueEdit;
+  ValueChanged<int>? onQueueDelete;
 
   bool get isAttached => _attached;
 
@@ -205,16 +212,23 @@ class NativeChatChromeBridge {
     required bool enabled,
     required String hintText,
     required List<ComposerAttachment> attachments,
+    bool canEnqueue = false,
+    List<QueuedPrompt> queue = const [],
+    QueuePhase queuePhase = QueuePhase.idle,
+    String? queuePauseReason,
   }) async {
     if (!_attached || _disposed) {
       return;
     }
     final sig = _attachmentSignature(attachments);
+    final queueSig = _queueSignature(queue, queuePhase, queuePauseReason);
     if (_lastSending == sending &&
         _lastListening == listening &&
         _lastComposerEnabled == enabled &&
         _lastHintText == hintText &&
-        _lastAttachmentSig == sig) {
+        _lastAttachmentSig == sig &&
+        _lastCanEnqueue == canEnqueue &&
+        _lastQueueSig == queueSig) {
       return;
     }
     _lastSending = sending;
@@ -222,11 +236,24 @@ class NativeChatChromeBridge {
     _lastComposerEnabled = enabled;
     _lastHintText = hintText;
     _lastAttachmentSig = sig;
+    _lastCanEnqueue = canEnqueue;
+    _lastQueueSig = queueSig;
     await _invokeSafe('updateComposerState', {
       'sending': sending,
       'listening': listening,
       'enabled': enabled,
       'hintText': hintText,
+      'canEnqueue': canEnqueue,
+      'queuePhase': queuePhase.name,
+      'queuePauseReason': queuePauseReason,
+      'queue': [
+        for (final item in queue)
+          {
+            'id': item.id,
+            'summary': item.summary,
+            'attachmentCount': item.attachments.length,
+          },
+      ],
       'attachments': [
         for (final item in attachments)
           {
@@ -310,8 +337,22 @@ class NativeChatChromeBridge {
         onTextChanged?.call((call.arguments as String?) ?? '');
       case 'onSend':
         onSend?.call((call.arguments as String?) ?? '');
+      case 'onEnqueue':
+        onEnqueue?.call((call.arguments as String?) ?? '');
       case 'onStop':
         onStop?.call();
+      case 'onQueueContinue':
+        onQueueContinue?.call();
+      case 'onQueueEdit':
+        final editIndex = call.arguments;
+        if (editIndex is int) {
+          onQueueEdit?.call(editIndex);
+        }
+      case 'onQueueDelete':
+        final deleteIndex = call.arguments;
+        if (deleteIndex is int) {
+          onQueueDelete?.call(deleteIndex);
+        }
       case 'onAttachTap':
         onAttachTap?.call();
       case 'onMicTap':
@@ -323,6 +364,28 @@ class NativeChatChromeBridge {
         }
     }
     return null;
+  }
+
+  String _queueSignature(
+    List<QueuedPrompt> items,
+    QueuePhase phase,
+    String? pauseReason,
+  ) {
+    final buffer = StringBuffer()
+      ..write(phase.name)
+      ..write('|')
+      ..write(pauseReason ?? '')
+      ..write('|');
+    for (final item in items) {
+      buffer
+        ..write(item.id)
+        ..write(':')
+        ..write(item.summary)
+        ..write(':')
+        ..write(item.attachments.length)
+        ..write(';');
+    }
+    return buffer.toString();
   }
 
   String _attachmentSignature(List<ComposerAttachment> items) {

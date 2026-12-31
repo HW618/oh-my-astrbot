@@ -46,6 +46,7 @@ Dio createAstrBotDio(
       receiveTimeout: receiveTimeout,
       headers: {
         'Accept': 'application/json',
+        'Accept-Language': 'zh-CN',
         'X-Client': 'oh-my-astrbot',
       },
     ),

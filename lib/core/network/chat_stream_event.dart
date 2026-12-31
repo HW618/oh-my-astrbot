@@ -306,6 +306,17 @@ class ChatStreamEventMapper {
       final message = map['message'] ?? map['detail'] ?? map['msg'];
       return message?.toString() ?? '生成失败';
     }
+    // `/chat` reports ChatServiceError as HTTP 200 JSON, not SSE. Those
+    // envelopes have no event type, so they must be recognized here or the
+    // `message` field is rendered as assistant text and then wiped by recovery.
+    final status = map['status']?.toString().toLowerCase();
+    if (eventName.isEmpty && (status == 'error' || map['success'] == false)) {
+      final message = map['message'] ?? map['error'] ?? map['detail'];
+      if (message is Map) {
+        return (message['message'] ?? message['detail'] ?? '请求失败').toString();
+      }
+      return message?.toString() ?? '请求失败';
+    }
     return null;
   }
 

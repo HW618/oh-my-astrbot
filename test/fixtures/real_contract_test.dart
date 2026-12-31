@@ -126,7 +126,7 @@ void main() {
     final parsed = await client.getSession('<session_id>-5');
 
     expect(parsed.session.id, '<session_id>-5');
-    expect(parsed.session.title, isEmpty);
+    expect(parsed.session.title, '<text>');
     expect(parsed.messages, hasLength(2));
     expect(parsed.messages.first.role, ChatRole.user);
     expect(parsed.messages.first.text, '<text>');
